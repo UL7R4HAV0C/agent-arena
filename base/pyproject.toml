@@ -29,6 +29,7 @@ markers = [
     "integration: requires a live GEMINI_API_KEY and network access",
 ]
 testpaths = ["tests"]
+addopts = "-m 'not integration'"
 
 [build-system]
 requires = ["hatchling"]

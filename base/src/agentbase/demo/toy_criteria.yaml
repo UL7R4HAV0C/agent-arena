@@ -1,0 +1,8 @@
+- name: has_summary_and_confidence
+  type: required_fields
+  path: result
+  fields: [summary, confidence, confidence_note]
+- name: workers_ran
+  type: threshold
+  path: worker_count
+  min: 3
