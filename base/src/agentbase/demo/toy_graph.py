@@ -37,7 +37,10 @@ def research_worker(state: AgentState) -> dict:
 
 
 def lookup_worker(state: AgentState) -> dict:
-    rows = sql_query.func(f"SELECT account_id, borrower_name FROM accounts WHERE account_id = '{TOY_ACCOUNT_ID}'")
+    rows = sql_query.func(
+        "SELECT account_id, borrower_name FROM accounts WHERE account_id = :account_id",
+        {"account_id": TOY_ACCOUNT_ID},
+    )
     return {"worker_outputs": [{"worker": "lookup", "rows": rows}]}
 
 
