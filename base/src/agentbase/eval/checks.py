@@ -9,15 +9,30 @@ class CheckResult(BaseModel):
     detail: str
 
 
+class _PathNotFound:
+    """Sentinel returned by `_get_path` when the path can't be resolved."""
+
+
+_PATH_NOT_FOUND = _PathNotFound()
+
+
 def _get_path(data: dict, path: str) -> Any:
+    """Traverse a dotted path into `data`. Returns the `_PATH_NOT_FOUND` sentinel
+    (rather than raising) if any segment is missing or not indexable, so a bad
+    path fails just the one check instead of aborting the whole eval run."""
     value: Any = data
-    for part in path.split("."):
-        value = value[part]
+    try:
+        for part in path.split("."):
+            value = value[part]
+    except (KeyError, TypeError, IndexError):
+        return _PATH_NOT_FOUND
     return value
 
 
 def check_threshold(data: dict, name: str, path: str, min: float | None = None, max: float | None = None) -> CheckResult:
     value = _get_path(data, path)
+    if value is _PATH_NOT_FOUND:
+        return CheckResult(name=name, passed=False, detail=f"path '{path}' not found in results")
     ok = True
     if min is not None and value < min:
         ok = False
@@ -28,12 +43,16 @@ def check_threshold(data: dict, name: str, path: str, min: float | None = None, 
 
 def check_required_fields(data: dict, name: str, path: str, fields: list[str]) -> CheckResult:
     value = _get_path(data, path)
+    if value is _PATH_NOT_FOUND:
+        return CheckResult(name=name, passed=False, detail=f"path '{path}' not found in results")
     missing = [f for f in fields if f not in value]
     return CheckResult(name=name, passed=not missing, detail=f"missing={missing}" if missing else "all present")
 
 
 def check_set_coverage(data: dict, name: str, path: str, min_count: int) -> CheckResult:
     value = _get_path(data, path)
+    if value is _PATH_NOT_FOUND:
+        return CheckResult(name=name, passed=False, detail=f"path '{path}' not found in results")
     count = len(set(value))
     return CheckResult(name=name, passed=count >= min_count, detail=f"covered={count} (min={min_count})")
 

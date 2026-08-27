@@ -32,3 +32,23 @@ def test_run_eval_mixed_pass_fail(tmp_path):
     assert outcomes[1].passed is False
     assert outcomes[2].passed is False
     assert print_report(outcomes) is False
+
+
+def test_check_with_missing_path_fails_gracefully(tmp_path):
+    """A bad `path` in a criterion must fail just that one check, not crash the
+    whole eval run with a KeyError/TypeError (this is what let the toy demo's
+    output-shape bug go undetected)."""
+    criteria_file = tmp_path / "criteria.yaml"
+    criteria_file.write_text(
+        """
+- name: missing_path
+  type: required_fields
+  path: does.not.exist
+  fields: [summary]
+"""
+    )
+
+    outcomes = run_eval({"result": {"summary": "ok"}}, str(criteria_file))
+
+    assert outcomes[0].passed is False
+    assert "not found" in outcomes[0].detail

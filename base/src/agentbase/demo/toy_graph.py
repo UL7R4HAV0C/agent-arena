@@ -84,6 +84,7 @@ def run_toy_demo() -> dict:
     )
 
     final_state = graph.invoke({"input": "What is Asha Rao's situation?", "worker_outputs": []})
-    result = dict(final_state["result"])
-    result["worker_count"] = len(final_state["worker_outputs"])
-    return result
+    return {
+        "result": dict(final_state["result"]),
+        "worker_count": len(final_state["worker_outputs"]),
+    }
