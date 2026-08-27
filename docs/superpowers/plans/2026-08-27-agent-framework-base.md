@@ -1431,7 +1431,7 @@ Borrower Vikram Shah agreed to pay the full outstanding amount by Friday. He sou
 - name: workers_ran
   type: threshold
   path: worker_count
-  min: 2
+  min: 3
 ```
 
 - [ ] **Step 4: Write `base/src/agentbase/demo/toy_graph.py`**
@@ -1446,6 +1446,7 @@ from agentbase.llm.factory import get_llm
 from agentbase.rag.ingest import ingest_path
 from agentbase.rag.retriever import retrieve
 from agentbase.schemas.common import DisclaimerMixin
+from agentbase.tools.examples import calculator
 from pathlib import Path
 
 
@@ -1456,6 +1457,8 @@ class ToyResult(DisclaimerMixin):
 TOY_DATA_PATH = str(Path(__file__).parent / "toy_data")
 TOY_COLLECTION = "toy_demo_notes"
 TOY_ACCOUNT_ID = "TOY-DEMO-001"
+TOY_OVERDUE_DAYS = 22
+TOY_GRACE_PERIOD_DAYS = 30
 
 
 def _seed() -> None:
@@ -1477,6 +1480,11 @@ def lookup_worker(state: AgentState) -> dict:
     return {"worker_outputs": [{"worker": "lookup", "rows": rows}]}
 
 
+def analysis_worker(state: AgentState) -> dict:
+    days_remaining = calculator.invoke({"expression": f"{TOY_GRACE_PERIOD_DAYS} - {TOY_OVERDUE_DAYS}"})
+    return {"worker_outputs": [{"worker": "analysis", "days_remaining_in_grace_period": days_remaining}]}
+
+
 def make_synthesize():
     llm = get_llm().with_structured_output(ToyResult)
 
@@ -1494,7 +1502,7 @@ def make_synthesize():
 
 
 def make_router():
-    plan = ["research", "lookup", "synthesize"]
+    plan = ["research", "lookup", "analysis", "synthesize"]
     state_holder = {"i": 0}
 
     def router(state: AgentState) -> str:
@@ -1509,7 +1517,7 @@ def run_toy_demo() -> dict:
     _seed()
 
     graph = build_supervisor(
-        workers={"research": research_worker, "lookup": lookup_worker},
+        workers={"research": research_worker, "lookup": lookup_worker, "analysis": analysis_worker},
         router=make_router(),
         synthesize=make_synthesize(),
     )
