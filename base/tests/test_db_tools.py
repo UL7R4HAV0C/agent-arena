@@ -1,5 +1,6 @@
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from agentbase.db.tools import NonSelectQueryError, sql_query
 from agentbase.db.models import Account
@@ -9,6 +10,14 @@ from agentbase.db.session import get_session
 def test_sql_query_rejects_non_select():
     with pytest.raises(NonSelectQueryError):
         sql_query.func("DELETE FROM accounts")
+
+
+def test_sql_query_blocks_multi_statement_write_attempt():
+    # This query passes _assert_select_only (it starts with "select"), so it
+    # exercises the DB-level "SET TRANSACTION READ ONLY" defense: Postgres
+    # itself must reject the smuggled DELETE, not the prefix check.
+    with pytest.raises(DBAPIError, match="read-only transaction"):
+        sql_query.func("SELECT 1; DELETE FROM accounts;")
 
 
 def test_sql_query_returns_rows():
