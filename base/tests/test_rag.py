@@ -1,6 +1,6 @@
 from langchain_core.embeddings import Embeddings
 
-from agentbase.rag.ingest import ingest_path
+from agentbase.rag.ingest import get_vectorstore, ingest_path
 from agentbase.rag.retriever import retrieve
 
 
@@ -57,3 +57,22 @@ def test_ingest_supports_csv_and_json_and_skips_unsupported(tmp_path, monkeypatc
     captured = capsys.readouterr()
     assert "Skipped 1 unsupported file(s)" in captured.out
     assert ".pdf" in captured.out
+
+
+def test_get_vectorstore_default_embeddings_construct_without_network(tmp_path, monkeypatch):
+    """get_vectorstore(collection_name) with no explicit `embeddings` should build a real
+    GoogleGenerativeAIEmbeddings without hitting the network — construction only validates
+    that *some* API key string is present, it doesn't call out to Google. We can't test this
+    with no key at all (the provider validates non-empty at construction time), so this uses
+    a dummy key value and just confirms Chroma/embeddings wiring doesn't raise before any
+    actual embedding call is made."""
+    monkeypatch.setenv("CHROMA_PERSIST_DIR", str(tmp_path / "chroma"))
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-not-a-real-key")
+    import agentbase.config as config_module
+    monkeypatch.setattr(config_module, "settings", config_module.Settings())
+    import agentbase.rag.ingest as ingest_module
+    monkeypatch.setattr(ingest_module, "settings", config_module.settings)
+
+    store = get_vectorstore("default_embeddings_test_collection")
+
+    assert store is not None

@@ -1,3 +1,4 @@
+from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import BaseModel, Field
 
 from agentbase.llm.factory import get_llm
@@ -9,7 +10,7 @@ class Verdict(BaseModel):
     passed: bool
 
 
-def judge(output: str, rubric: str, llm=None) -> Verdict:
+def judge(output: str, rubric: str, llm: BaseChatModel | None = None) -> Verdict:
     """Grade `output` against `rubric` using an LLM, returning a structured Verdict."""
     model = (llm or get_llm()).with_structured_output(Verdict)
     prompt = (

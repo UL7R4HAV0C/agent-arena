@@ -1,3 +1,5 @@
+import pytest
+
 from agentbase.graphs.supervisor import build_supervisor
 
 
@@ -36,3 +38,12 @@ def test_supervisor_visits_workers_then_synthesizes():
     final_state = graph.invoke({"input": "case #1", "worker_outputs": []})
 
     assert final_state["result"] == {"visited": ["research", "analysis"]}
+
+
+def test_build_supervisor_rejects_reserved_synthesize_worker_name():
+    with pytest.raises(ValueError, match="reserved name"):
+        build_supervisor(
+            workers={"synthesize": research},
+            router=make_router(),
+            synthesize=synthesize,
+        )

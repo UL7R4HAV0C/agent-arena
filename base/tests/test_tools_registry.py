@@ -1,6 +1,6 @@
 import pytest
 
-from agentbase.tools.examples import calculator
+from agentbase.tools.examples import calculator, lookup_stub
 from agentbase.tools.registry import call_trace, clear_trace
 
 
@@ -37,3 +37,12 @@ def test_calculator_division_by_zero_raises_clean_value_error():
 
     with pytest.raises(ValueError, match="Division by zero"):
         calculator.invoke({"expression": "1/0"})
+
+
+def test_lookup_stub_returns_placeholder_and_traces():
+    clear_trace()
+
+    result = lookup_stub.invoke({"term": "grace period"})
+
+    assert "grace period" in result
+    assert call_trace[-1]["tool"] == "lookup_stub"

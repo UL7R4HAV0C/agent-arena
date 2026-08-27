@@ -1,6 +1,9 @@
+"""Supervisor-workers graph template — a router picks the next worker (or synthesize) each step."""
+
 from collections.abc import Callable
 
 from langgraph.graph import END, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from agentbase.graphs.state import AgentState
 
@@ -8,8 +11,11 @@ Worker = Callable[[AgentState], dict]
 Router = Callable[[AgentState], str]
 
 
-def build_supervisor(workers: dict[str, Worker], router: Router, synthesize: Worker):
+def build_supervisor(workers: dict[str, Worker], router: Router, synthesize: Worker) -> CompiledStateGraph:
     """Build a supervisor graph: `router` picks the next worker (by name) or 'synthesize' after each step."""
+    if "synthesize" in workers:
+        raise ValueError('workers dict cannot contain the reserved name "synthesize"')
+
     graph = StateGraph(AgentState)
 
     for name, fn in workers.items():

@@ -1,3 +1,4 @@
+from agentbase.eval.checks import check_threshold
 from agentbase.eval.runner import print_report, run_eval
 
 
@@ -52,3 +53,12 @@ def test_check_with_missing_path_fails_gracefully(tmp_path):
 
     assert outcomes[0].passed is False
     assert "not found" in outcomes[0].detail
+
+
+def test_check_threshold_max_branch():
+    # Only the `min` branch was previously exercised anywhere; cover `max` too.
+    passing = check_threshold({"latency_ms": 50}, "latency_ok", "latency_ms", max=100)
+    failing = check_threshold({"latency_ms": 150}, "latency_ok", "latency_ms", max=100)
+
+    assert passing.passed is True
+    assert failing.passed is False

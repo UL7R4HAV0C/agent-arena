@@ -1,3 +1,5 @@
+import pytest
+
 from agentbase.graphs.pipeline import build_pipeline
 
 
@@ -16,3 +18,8 @@ def test_pipeline_runs_stages_in_order():
 
     assert final_state["worker_outputs"] == [{"stage": "one", "note": "saw input: hello"}]
     assert final_state["result"] == {"final": True, "stage_count": 1}
+
+
+def test_build_pipeline_rejects_empty_stages():
+    with pytest.raises(ValueError, match="at least one stage"):
+        build_pipeline([])
