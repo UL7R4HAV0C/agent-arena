@@ -18,5 +18,22 @@ def test_calculator_rejects_disallowed_characters():
 
     # Observed behavior with the installed langchain-core (1.6.0): StructuredTool.invoke()
     # re-raises the underlying function's ValueError rather than returning an error string.
-    with pytest.raises(ValueError, match="disallowed characters"):
+    with pytest.raises(ValueError, match="disallowed construct"):
         calculator.invoke({"expression": "__import__('os')"})
+
+
+def test_calculator_rejects_power_operator_dos():
+    # ** (ast.Pow) is deliberately excluded from the allowlist: something like
+    # 9**9**9 would produce a ~370-million-digit integer, a CPU/memory DoS
+    # reachable from LLM-generated input.
+    clear_trace()
+
+    with pytest.raises(ValueError, match="disallowed construct"):
+        calculator.invoke({"expression": "9**9**9"})
+
+
+def test_calculator_division_by_zero_raises_clean_value_error():
+    clear_trace()
+
+    with pytest.raises(ValueError, match="Division by zero"):
+        calculator.invoke({"expression": "1/0"})
