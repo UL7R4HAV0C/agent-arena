@@ -2,9 +2,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from agentbase.db.tools import NonSelectQueryError, sql_query
 from agentbase.db.models import Account
 from agentbase.db.session import get_readonly_session, get_session
+from agentbase.db.tools import NonSelectQueryError, sql_query
 
 
 def test_sql_query_rejects_non_select():
