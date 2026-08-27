@@ -34,3 +34,26 @@ def test_ingest_and_retrieve_roundtrip(tmp_path, monkeypatch):
     assert len(results) == 1
     assert "Asha Rao" in results[0]["text"]
     assert results[0]["metadata"]["source"] == str(doc)
+
+
+def test_ingest_supports_csv_and_json_and_skips_unsupported(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CHROMA_PERSIST_DIR", str(tmp_path / "chroma"))
+    import agentbase.config as config_module
+    monkeypatch.setattr(config_module, "settings", config_module.Settings())
+    import agentbase.rag.ingest as ingest_module
+    monkeypatch.setattr(ingest_module, "settings", config_module.settings)
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "notes.csv").write_text("name,note\nAsha Rao,lost her job\n")
+    (data_dir / "notes.json").write_text('{"borrower": "Asha Rao", "note": "cannot pay this week"}')
+    (data_dir / "ignored.pdf").write_text("not really a pdf, just unsupported")
+
+    embeddings = FakeEmbeddings()
+    chunk_count = ingest_path(str(data_dir), "test_collection_csv_json", embeddings=embeddings)
+
+    assert chunk_count == 2
+
+    captured = capsys.readouterr()
+    assert "Skipped 1 unsupported file(s)" in captured.out
+    assert ".pdf" in captured.out

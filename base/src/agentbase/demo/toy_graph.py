@@ -1,14 +1,18 @@
+"""Toy end-to-end multi-agent demo proving the base's full stack (LLM, RAG, DB,
+supervisor graph, eval) fits together. Replace with the real problem on hackathon day."""
+
+from pathlib import Path
+
 from agentbase.db.models import Account
 from agentbase.db.session import get_session
 from agentbase.db.tools import sql_query
 from agentbase.graphs.state import AgentState
 from agentbase.graphs.supervisor import build_supervisor
 from agentbase.llm.factory import get_llm
-from agentbase.rag.ingest import ingest_path
+from agentbase.rag.ingest import get_vectorstore, ingest_path
 from agentbase.rag.retriever import retrieve
 from agentbase.schemas.common import DisclaimerMixin
 from agentbase.tools.examples import calculator
-from pathlib import Path
 
 
 class ToyResult(DisclaimerMixin):
@@ -23,7 +27,12 @@ TOY_GRACE_PERIOD_DAYS = 30
 
 
 def _seed() -> None:
-    ingest_path(TOY_DATA_PATH, TOY_COLLECTION)
+    # ingest_path() is non-idempotent (it always appends), so re-running the
+    # demo without this check would duplicate chunks in the Chroma
+    # collection on every run, degrading retrieval quality over time. Only
+    # ingest when the collection is still empty.
+    if get_vectorstore(TOY_COLLECTION)._collection.count() == 0:
+        ingest_path(TOY_DATA_PATH, TOY_COLLECTION)
     with get_session() as session:
         existing = session.query(Account).filter_by(account_id=TOY_ACCOUNT_ID).first()
         if not existing:
@@ -45,7 +54,7 @@ def lookup_worker(state: AgentState) -> dict:
 
 
 def analysis_worker(state: AgentState) -> dict:
-    days_remaining = calculator.invoke({"expression": f"{TOY_GRACE_PERIOD_DAYS} - {TOY_OVERDUE_DAYS}"})
+    days_remaining = int(calculator.invoke({"expression": f"{TOY_GRACE_PERIOD_DAYS} - {TOY_OVERDUE_DAYS}"}))
     return {"worker_outputs": [{"worker": "analysis", "days_remaining_in_grace_period": days_remaining}]}
 
 
@@ -65,16 +74,12 @@ def make_synthesize():
     return synthesize
 
 
-def make_router():
+def router(state: AgentState) -> str:
+    """State-driven (not closure-counter-driven): picks the next step from how many
+    worker outputs have accumulated so far. This makes the compiled graph safely
+    re-invokable/reentrant, unlike a closure holding its own call counter."""
     plan = ["research", "lookup", "analysis", "synthesize"]
-    state_holder = {"i": 0}
-
-    def router(state: AgentState) -> str:
-        step = plan[state_holder["i"]]
-        state_holder["i"] += 1
-        return step
-
-    return router
+    return plan[len(state.get("worker_outputs", []))]
 
 
 def run_toy_demo() -> dict:
@@ -82,7 +87,7 @@ def run_toy_demo() -> dict:
 
     graph = build_supervisor(
         workers={"research": research_worker, "lookup": lookup_worker, "analysis": analysis_worker},
-        router=make_router(),
+        router=router,
         synthesize=make_synthesize(),
     )
 
@@ -91,3 +96,15 @@ def run_toy_demo() -> dict:
         "result": dict(final_state["result"]),
         "worker_count": len(final_state["worker_outputs"]),
     }
+
+
+if __name__ == "__main__":
+    import sys
+
+    from agentbase.eval.runner import print_report, run_eval
+
+    results = run_toy_demo()
+    criteria_path = str(Path(__file__).parent / "toy_criteria.yaml")
+    outcomes = run_eval(results, criteria_path)
+    passed = print_report(outcomes)
+    sys.exit(0 if passed else 1)

@@ -1,3 +1,6 @@
+"""Chroma-backed RAG ingestion: chunk supported files and add them to a collection."""
+
+from collections.abc import Callable
 from pathlib import Path
 
 from langchain_chroma import Chroma
@@ -6,6 +9,16 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from agentbase.config import settings
+
+# Suffix -> loader function returning the file's text content. .pdf isn't
+# implemented (avoids pulling in a heavy new dependency) — unsupported files
+# are counted and reported by ingest_path rather than silently skipped.
+LOADERS: dict[str, Callable[[Path], str]] = {
+    ".txt": lambda p: p.read_text(encoding="utf-8"),
+    ".md": lambda p: p.read_text(encoding="utf-8"),
+    ".csv": lambda p: p.read_text(encoding="utf-8"),
+    ".json": lambda p: p.read_text(encoding="utf-8"),
+}
 
 
 def _default_embeddings() -> Embeddings:
@@ -22,18 +35,29 @@ def get_vectorstore(collection_name: str, embeddings: Embeddings | None = None) 
 
 
 def ingest_path(path: str, collection_name: str, embeddings: Embeddings | None = None) -> int:
-    """Chunk every .txt/.md file under `path` (or the file itself) and add it to a Chroma collection.
+    """Chunk every supported file under `path` (or the file itself) and add it to a Chroma collection.
 
+    Supported suffixes are the keys of LOADERS (.txt/.md/.csv/.json). Files under `path`
+    with any other suffix are counted and reported, not silently ignored.
     Returns the number of chunks ingested.
     """
     p = Path(path)
-    files = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file() and f.suffix in {".txt", ".md"})
+    if p.is_file():
+        files = [p]
+        skipped_suffixes: list[str] = [] if p.suffix in LOADERS else [p.suffix]
+    else:
+        all_files = sorted(f for f in p.rglob("*") if f.is_file())
+        files = [f for f in all_files if f.suffix in LOADERS]
+        skipped_suffixes = [f.suffix for f in all_files if f.suffix not in LOADERS]
+
+    if skipped_suffixes:
+        print(f"Skipped {len(skipped_suffixes)} unsupported file(s): {sorted(set(skipped_suffixes))}")
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     texts: list[str] = []
     metadatas: list[dict] = []
     for file in files:
-        content = file.read_text(encoding="utf-8")
+        content = LOADERS[file.suffix](file)
         for chunk in splitter.split_text(content):
             texts.append(chunk)
             metadatas.append({"source": str(file)})
