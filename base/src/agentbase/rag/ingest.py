@@ -43,7 +43,7 @@ def ingest_path(path: str, collection_name: str, embeddings: Embeddings | None =
     """
     p = Path(path)
     if p.is_file():
-        files = [p]
+        files = [p] if p.suffix in LOADERS else []
         skipped_suffixes: list[str] = [] if p.suffix in LOADERS else [p.suffix]
     else:
         all_files = sorted(f for f in p.rglob("*") if f.is_file())
