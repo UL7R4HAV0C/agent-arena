@@ -1,2 +1,1 @@
-def hello() -> str:
-    return "Hello from agentbase!"
+"""agentbase: a reusable local AI agent framework base — LangGraph + Gemini + Chroma + Postgres."""

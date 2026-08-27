@@ -1,3 +1,5 @@
+"""Example SQLAlchemy models — replace with real domain tables on hackathon day."""
+
 from datetime import date
 
 from sqlalchemy import Date, ForeignKey, Numeric, String

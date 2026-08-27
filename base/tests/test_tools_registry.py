@@ -46,3 +46,14 @@ def test_lookup_stub_returns_placeholder_and_traces():
 
     assert "grace period" in result
     assert call_trace[-1]["tool"] == "lookup_stub"
+
+
+def test_register_tool_records_error_in_trace_before_reraising():
+    clear_trace()
+
+    with pytest.raises(ValueError):
+        calculator.invoke({"expression": "1/0"})
+
+    assert call_trace[-1]["tool"] == "calculator"
+    assert "error" in call_trace[-1]
+    assert "ValueError" in call_trace[-1]["error"]

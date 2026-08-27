@@ -1,3 +1,5 @@
+"""Shared LangGraph state shape used by both the pipeline and supervisor graph templates."""
+
 import operator
 from typing import Annotated, TypedDict
 

@@ -1,7 +1,13 @@
+"""App-wide settings, loaded from environment variables and .env."""
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # env_file=".env" resolves relative to the process's current working
+    # directory, not this file's location. Works today since every documented
+    # command runs from /app inside the container; would need to be resolved
+    # relative to this package if that assumption ever changes.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     gemini_api_key: str = ""

@@ -29,6 +29,10 @@ def _get_path(data: dict, path: str) -> Any:
     return value
 
 
+# `min`/`max` param names intentionally shadow the builtins to match the YAML
+# criteria keys 1:1 with run_eval's `**kwargs`-style dispatch (kwargs = {k: v
+# for k, v in c.items() if k != "type"}) — renaming them here would require a
+# separate kwarg-renaming layer in runner.py for no real benefit.
 def check_threshold(data: dict, name: str, path: str, min: float | None = None, max: float | None = None) -> CheckResult:
     value = _get_path(data, path)
     if value is _PATH_NOT_FOUND:
