@@ -25,6 +25,16 @@ Steps 1–4 have been verified from a cold start (`docker compose down -v` + `up
 - `eval/` — criteria-driven checks (`eval/checks.py` + `eval/runner.py`, YAML-defined) and an LLM-as-judge helper (`eval/judge.py`) for subjective criteria.
 - `demo/` — the toy end-to-end proof (`demo/toy_graph.py` + `demo/toy_criteria.yaml` + `demo/toy_data/`). Replace this whole directory's content with the real problem on hackathon day; run it directly with `python -m agentbase.demo.toy_graph`.
 
+## Open-source stack
+
+The full LangChain OSS stack is installed and ready to use directly — no wiring needed beyond `import`:
+
+- **LangChain** (`langchain`, pinned `>=1.4.2`) — core agent loops (`langchain.agents.create_agent`), model abstractions, integrations. Installed with the `mcp` extra, so `langchain.mcp.MCPAdapter` (built on FastMCP) is available for connecting agents to MCP servers — see [LangChain MCP docs](https://docs.langchain.com/mcp).
+- **LangGraph** (`langgraph`, pinned `>=1.2,<2.0`) — the graph orchestration runtime this base's `graphs/` module is already built on.
+- **Deep Agents** (`deepagents`, pinned `>=0.7.15`) — higher-level harness on top of LangChain/LangGraph for autonomous, long-horizon tasks (planning, filesystem tools). Use `deepagents.create_deep_agent` when a worker needs to plan across many steps rather than run a single fixed graph.
+
+All three are declared in `pyproject.toml` / locked in `uv.lock`, so `docker compose up -d --build` picks them up automatically — no Dockerfile changes needed.
+
 ## Known limitations
 
 - **RAG ingestion** only handles `.txt`, `.md`, `.csv`, and `.json` (via `rag/ingest.py`'s `LOADERS` map). No PDF support yet — deliberately skipped to avoid pulling in a heavy new dependency under time pressure. Unsupported files under an ingested directory are counted and reported (`Skipped N unsupported file(s): [...]`), not silently dropped.

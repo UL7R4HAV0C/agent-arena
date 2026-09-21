@@ -17,6 +17,8 @@ dependencies = [
     "pydantic-settings>=2.6",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
+    "langchain[mcp]>=1.4.2",
+    "deepagents>=0.7.15",
 ]
 
 [dependency-groups]
