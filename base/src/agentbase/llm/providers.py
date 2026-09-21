@@ -17,4 +17,5 @@ def get_chat_model(model: str | None = None, temperature: float | None = None) -
         model=model or settings.agent_llm_model,
         google_api_key=settings.gemini_api_key,
         temperature=temperature if temperature is not None else 0.2,
+        max_retries=settings.agent_llm_max_retries,
     )

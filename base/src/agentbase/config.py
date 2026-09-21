@@ -12,6 +12,11 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     agent_llm_model: str = "gemini-3.1-flash"
+    # Passed straight through to ChatGoogleGenerativeAI, which already retries
+    # transient errors with exponential backoff via the underlying Google GenAI
+    # SDK — this just makes that count visible/tunable instead of relying on
+    # the library's hidden default (also 6).
+    agent_llm_max_retries: int = 6
     agent_embedding_model: str = "models/text-embedding-004"
     database_url: str = "postgresql+psycopg://agentbase:agentbase@postgres:5432/agentbase_dev"
     chroma_persist_dir: str = "./chroma_data"

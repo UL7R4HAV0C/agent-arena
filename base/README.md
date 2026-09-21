@@ -2,6 +2,10 @@
 
 Reusable local AI agent framework base — LangGraph + Gemini + Chroma + Postgres, fully Dockerized. Not tied to any specific hackathon problem.
 
+## CI
+
+`.gitlab-ci.yml` (repo root, not `base/`) runs on any push touching `base/**/*`: a `lint` stage (`ruff check .`) and a `test` stage (`alembic upgrade head` + full `pytest -v` against a real `postgres:17` CI service, same as local Docker Compose). No `GEMINI_API_KEY` needed — all LLM-touching unit tests construct with a fake key via `monkeypatch`.
+
 ## Local setup
 
 All commands below run from inside `base/` (including step 1).
@@ -20,7 +24,7 @@ Steps 1–4 have been verified from a cold start (`docker compose down -v` + `up
 
 ## Module map
 
-- `llm/` — Gemini-backed `get_llm()`. Always use this instead of calling a provider client directly, so provider swaps stay in one place (see `llm/providers.py`). `llm/tracing.py`'s `enable_tracing()` points MLflow at the `mlflow` service and turns on LangChain autologging — call it once at process start to get every LLM/tool call traced, visible at `http://localhost:5000`.
+- `llm/` — Gemini-backed `get_llm()`. Always use this instead of calling a provider client directly, so provider swaps stay in one place (see `llm/providers.py`). Retries (exponential backoff on transient errors) are already built into `ChatGoogleGenerativeAI` itself via the underlying Google GenAI SDK — `agent_llm_max_retries` (`Settings`, default 6, matching the library default) just makes that count visible/tunable rather than relying on a hidden default. `llm/tracing.py`'s `enable_tracing()` points MLflow at the `mlflow` service and turns on LangChain autologging — call it once at process start to get every LLM/tool call traced, visible at `http://localhost:5000`.
 - `tools/` — `register_tool` decorator (wraps a function as a LangChain tool, logs every call — and any error — to `call_trace`) plus a couple of example tools in `tools/examples.py`.
 - `rag/` — Chroma-backed ingest/retrieve. Handles `.txt`/`.md`/`.csv`/`.json`/`.pdf` (see Known limitations below).
 - `db/` — SQLAlchemy models/session (`db/session.py`), a read-only `sql_query` tool (`db/tools.py`) that runs on a separate connection-level-read-only engine, never the main read-write one, and a Postgres-backed LangGraph checkpointer (`db/checkpointer.py`'s `get_checkpointer()`) for stateful/multi-turn graphs — `with get_checkpointer() as cp: graph = builder.compile(checkpointer=cp)`.

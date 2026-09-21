@@ -1,0 +1,32 @@
+stages:
+  - lint
+  - test
+
+default:
+  image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+  rules:
+    - changes:
+        - base/**/*
+        - .gitlab-ci.yml
+  before_script:
+    - cd base
+
+lint:
+  stage: lint
+  script:
+    - uv run ruff check .
+
+test:
+  stage: test
+  services:
+    - name: postgres:17
+      alias: postgres
+  variables:
+    POSTGRES_USER: agentbase
+    POSTGRES_PASSWORD: agentbase
+    POSTGRES_DB: agentbase_dev
+    DATABASE_URL: "postgresql+psycopg://agentbase:agentbase@postgres:5432/agentbase_dev"
+  script:
+    - uv sync
+    - uv run alembic upgrade head
+    - uv run pytest -v
