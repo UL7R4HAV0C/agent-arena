@@ -19,8 +19,8 @@ Steps 1–4 have been verified from a cold start (`docker compose down -v` + `up
 
 - `llm/` — Gemini-backed `get_llm()`. Always use this instead of calling a provider client directly, so provider swaps stay in one place (see `llm/providers.py`).
 - `tools/` — `register_tool` decorator (wraps a function as a LangChain tool, logs every call — and any error — to `call_trace`) plus a couple of example tools in `tools/examples.py`.
-- `rag/` — Chroma-backed ingest/retrieve. Handles `.txt`/`.md`/`.csv`/`.json` only (see Known limitations below).
-- `db/` — SQLAlchemy models/session (`db/session.py`) and a read-only `sql_query` tool (`db/tools.py`) that runs on a separate connection-level-read-only engine, never the main read-write one.
+- `rag/` — Chroma-backed ingest/retrieve. Handles `.txt`/`.md`/`.csv`/`.json`/`.pdf` (see Known limitations below).
+- `db/` — SQLAlchemy models/session (`db/session.py`), a read-only `sql_query` tool (`db/tools.py`) that runs on a separate connection-level-read-only engine, never the main read-write one, and a Postgres-backed LangGraph checkpointer (`db/checkpointer.py`'s `get_checkpointer()`) for stateful/multi-turn graphs — `with get_checkpointer() as cp: graph = builder.compile(checkpointer=cp)`.
 - `graphs/` — `pipeline.py` (fixed sequential stages) and `supervisor.py` (router-driven workers + synthesize) templates, both built on the shared `graphs/state.py` `AgentState`.
 - `eval/` — criteria-driven checks (`eval/checks.py` + `eval/runner.py`, YAML-defined) and an LLM-as-judge helper (`eval/judge.py`) for subjective criteria.
 - `demo/` — the toy end-to-end proof (`demo/toy_graph.py` + `demo/toy_criteria.yaml` + `demo/toy_data/`). Replace this whole directory's content with the real problem on hackathon day; run it directly with `python -m agentbase.demo.toy_graph`.
@@ -37,7 +37,8 @@ All three are declared in `pyproject.toml` / locked in `uv.lock`, so `docker com
 
 ## Known limitations
 
-- **RAG ingestion** only handles `.txt`, `.md`, `.csv`, and `.json` (via `rag/ingest.py`'s `LOADERS` map). No PDF support yet — deliberately skipped to avoid pulling in a heavy new dependency under time pressure. Unsupported files under an ingested directory are counted and reported (`Skipped N unsupported file(s): [...]`), not silently dropped.
+- **RAG ingestion** handles `.txt`, `.md`, `.csv`, `.json`, and `.pdf` (via `rag/ingest.py`'s `LOADERS` map; PDF text extraction uses `pypdf`, page-by-page, no OCR). Unsupported files under an ingested directory are counted and reported (`Skipped N unsupported file(s): [...]`), not silently dropped.
+- **`db/checkpointer.py`'s `get_checkpointer()`** creates its own Postgres tables (`checkpoints`, `checkpoint_writes`, `checkpoint_migrations`) via `PostgresSaver.setup()` on every call — idempotent (migration-versioned), separate from the Alembic-managed app schema in `db/models.py`. No Alembic migration needed for these tables.
 - **`toy_graph.py`'s `_seed()`** is idempotent by checking `get_vectorstore(...)._collection.count() == 0` before re-ingesting the toy notes, so re-running the demo doesn't duplicate chunks in Chroma. This relies on a private `_collection` attribute of the installed `langchain-chroma` version — if a future upgrade removes it, fall back to calling `get_vectorstore(...).delete_collection()` before every `ingest_path()` call for a guaranteed-clean re-seed instead.
 - **The supervisor router** (`toy_graph.py`'s `router`) is state-driven — it derives the next step from `len(state["worker_outputs"])` — rather than closure-counter-driven, so the compiled graph is safe to invoke more than once.
 - **`config.py`'s `Settings`** uses `env_file=".env"`, which resolves relative to the process's current working directory, not this package's location. Works today since every documented command runs from `/app` inside the container.

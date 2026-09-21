@@ -19,6 +19,8 @@ dependencies = [
     "python-dotenv>=1.0",
     "langchain[mcp]>=1.4.2",
     "deepagents>=0.7.15",
+    "pypdf>=6.19.0",
+    "langgraph-checkpoint-postgres>=3.1.2",
 ]
 
 [dependency-groups]

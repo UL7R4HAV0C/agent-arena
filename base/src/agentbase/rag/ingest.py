@@ -7,17 +7,23 @@ from langchain_chroma import Chroma
 from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pypdf import PdfReader
 
 from agentbase.config import settings
 
-# Suffix -> loader function returning the file's text content. .pdf isn't
-# implemented (avoids pulling in a heavy new dependency) — unsupported files
-# are counted and reported by ingest_path rather than silently skipped.
+
+def _load_pdf(path: Path) -> str:
+    return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
+
+
+# Suffix -> loader function returning the file's text content. Unsupported
+# files are counted and reported by ingest_path rather than silently skipped.
 LOADERS: dict[str, Callable[[Path], str]] = {
     ".txt": lambda p: p.read_text(encoding="utf-8"),
     ".md": lambda p: p.read_text(encoding="utf-8"),
     ".csv": lambda p: p.read_text(encoding="utf-8"),
     ".json": lambda p: p.read_text(encoding="utf-8"),
+    ".pdf": _load_pdf,
 }
 
 
