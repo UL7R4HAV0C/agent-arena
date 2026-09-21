@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     agent_embedding_model: str = "models/text-embedding-004"
     database_url: str = "postgresql+psycopg://agentbase:agentbase@postgres:5432/agentbase_dev"
     chroma_persist_dir: str = "./chroma_data"
+    mlflow_tracking_uri: str = "http://mlflow:5000"
 
 
 settings = Settings()

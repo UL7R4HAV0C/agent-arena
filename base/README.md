@@ -12,12 +12,15 @@ All commands below run from inside `base/` (including step 1).
 4. `docker compose exec app pytest -v` — unit tests should all pass with no API key needed (the `integration`-marked test is deselected by default).
 5. `docker compose exec app pytest -m integration -v` — requires a real `GEMINI_API_KEY` in `.env`; runs the toy multi-agent demo end-to-end against the live Gemini API.
 6. `docker compose exec app python -m agentbase.demo.toy_graph` — runs the same toy demo directly and prints an eval report (see `demo/toy_criteria.yaml`); also requires a real `GEMINI_API_KEY`, otherwise it fails cleanly at the Gemini call with an "API key required" error.
+7. MLflow UI (traces, once `agentbase.llm.tracing.enable_tracing()` has been called): [http://localhost:5000](http://localhost:5000).
 
-Steps 1–4 have been verified from a cold start (`docker compose down -v` + `up -d --build`, fresh volumes): both containers come up healthy, migrations apply cleanly, and the full unit suite passes with 1 test correctly deselected. Step 5/6 have not been run end-to-end in this environment — no `GEMINI_API_KEY` was available — though `pytest -m integration --collect-only -v` confirms the test collects without error, and step 6 was confirmed to fail at the expected point (Gemini API key check), not with an import error.
+Steps 1–4 have been verified from a cold start (`docker compose down -v` + `up -d --build`, fresh volumes): all three containers (`postgres`, `mlflow`, `app`) come up healthy, migrations apply cleanly, and the full unit suite passes (36 tests) with 1 test correctly deselected. Step 5/6 have not been run end-to-end in this environment — no `GEMINI_API_KEY` was available — though `pytest -m integration --collect-only -v` confirms the test collects without error, and step 6 was confirmed to fail at the expected point (Gemini API key check), not with an import error.
+
+**If step 2 fails with `error getting credentials - err: exec: "docker-credential-desktop.exe": executable file not found in $PATH`** (common on WSL + Docker Desktop when pulling from a registry other than Docker Hub, e.g. `ghcr.io` for the `mlflow` service): this is a WSL/Docker Desktop credential-helper integration issue in `~/.docker/config.json` (`credsStore: "desktop.exe"`), not specific to this project. Either fix the WSL↔Docker Desktop credential helper integration, or scope around it for just this build: `DOCKER_CONFIG=$(mktemp -d) sh -c 'echo "{}" > $DOCKER_CONFIG/config.json && docker compose up -d --build'`.
 
 ## Module map
 
-- `llm/` — Gemini-backed `get_llm()`. Always use this instead of calling a provider client directly, so provider swaps stay in one place (see `llm/providers.py`).
+- `llm/` — Gemini-backed `get_llm()`. Always use this instead of calling a provider client directly, so provider swaps stay in one place (see `llm/providers.py`). `llm/tracing.py`'s `enable_tracing()` points MLflow at the `mlflow` service and turns on LangChain autologging — call it once at process start to get every LLM/tool call traced, visible at `http://localhost:5000`.
 - `tools/` — `register_tool` decorator (wraps a function as a LangChain tool, logs every call — and any error — to `call_trace`) plus a couple of example tools in `tools/examples.py`.
 - `rag/` — Chroma-backed ingest/retrieve. Handles `.txt`/`.md`/`.csv`/`.json`/`.pdf` (see Known limitations below).
 - `db/` — SQLAlchemy models/session (`db/session.py`), a read-only `sql_query` tool (`db/tools.py`) that runs on a separate connection-level-read-only engine, never the main read-write one, and a Postgres-backed LangGraph checkpointer (`db/checkpointer.py`'s `get_checkpointer()`) for stateful/multi-turn graphs — `with get_checkpointer() as cp: graph = builder.compile(checkpointer=cp)`.
@@ -32,8 +35,9 @@ The full LangChain OSS stack is installed and ready to use directly — no wirin
 - **LangChain** (`langchain`, pinned `>=1.4.2`) — core agent loops (`langchain.agents.create_agent`), model abstractions, integrations. Installed with the `mcp` extra, so `langchain.mcp.MCPAdapter` (built on FastMCP) is available for connecting agents to MCP servers — see [LangChain MCP docs](https://docs.langchain.com/mcp).
 - **LangGraph** (`langgraph`, pinned `>=1.2,<2.0`) — the graph orchestration runtime this base's `graphs/` module is already built on.
 - **Deep Agents** (`deepagents`, pinned `>=0.7.15`) — higher-level harness on top of LangChain/LangGraph for autonomous, long-horizon tasks (planning, filesystem tools). Use `deepagents.create_deep_agent` when a worker needs to plan across many steps rather than run a single fixed graph.
+- **MLflow Tracing** (`mlflow-tracing`, pinned `>=3.16.1` in the `app` service; a separate `mlflow` Docker Compose service runs the full `mlflow` server, `ghcr.io/mlflow/mlflow:v3.16.1` + `psycopg2-binary`, see `Dockerfile.mlflow`) — self-hosted, fully open-source alternative to LangSmith (which is proprietary SaaS, not OSS). One-line `mlflow.langchain.autolog()` traces every LangChain/LangGraph call: prompts, responses, tool calls, latency, token usage. The `app` service only needs `mlflow-tracing` (the lightweight tracing-only SDK — plain `mlflow`/`mlflow-skinny` pull in pandas via the LangChain model-logging flavor, which isn't needed here). UI at `http://localhost:5000`.
 
-All three are declared in `pyproject.toml` / locked in `uv.lock`, so `docker compose up -d --build` picks them up automatically — no Dockerfile changes needed.
+All four are declared in `pyproject.toml` / locked in `uv.lock`, so `docker compose up -d --build` picks them up automatically.
 
 ## Known limitations
 
@@ -42,6 +46,8 @@ All three are declared in `pyproject.toml` / locked in `uv.lock`, so `docker com
 - **`toy_graph.py`'s `_seed()`** is idempotent by checking `get_vectorstore(...)._collection.count() == 0` before re-ingesting the toy notes, so re-running the demo doesn't duplicate chunks in Chroma. This relies on a private `_collection` attribute of the installed `langchain-chroma` version — if a future upgrade removes it, fall back to calling `get_vectorstore(...).delete_collection()` before every `ingest_path()` call for a guaranteed-clean re-seed instead.
 - **The supervisor router** (`toy_graph.py`'s `router`) is state-driven — it derives the next step from `len(state["worker_outputs"])` — rather than closure-counter-driven, so the compiled graph is safe to invoke more than once.
 - **`config.py`'s `Settings`** uses `env_file=".env"`, which resolves relative to the process's current working directory, not this package's location. Works today since every documented command runs from `/app` inside the container.
+- **`db-init/01-create-mlflow-db.sh`** (creates the separate `mlflow` Postgres database) only runs via Postgres's `docker-entrypoint-initdb.d` convention on a *fresh* `pgdata` volume. If you already had a `pgdata` volume before this file was added, it won't fire — run `docker compose exec postgres psql -U agentbase -d agentbase_dev -c "CREATE DATABASE mlflow;"` once manually, or `docker compose down -v` for a clean re-init (destroys existing local dev data).
+- **MLflow server's `--allowed-hosts`** is pinned to `mlflow:5000,mlflow,localhost:5000,127.0.0.1:5000` (`docker-compose.yml`'s `mlflow` service command) — MLflow 3.x rejects requests whose `Host` header isn't in this list (DNS-rebinding protection), and setting `--allowed-hosts` *replaces* the default rather than extending it. If you rename the service or add another caller, add its host:port here too.
 
 ## Day-of-hackathon checklist
 
