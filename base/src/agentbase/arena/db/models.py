@@ -428,3 +428,48 @@ class ArenaKV(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class ArenaRoundScript(Base):
+    """One frozen transcript of a round (a persona's full conversation), kept for regression replay."""
+
+    __tablename__ = "arena_round_scripts"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "persona_id", "source_conversation_id", name="uq_arena_round_scripts_key"),
+        Index("ix_arena_round_scripts_campaign", "campaign_id"),
+        Index("ix_arena_round_scripts_target_round", "target_id", "round_no"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    campaign_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    round_no: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    persona_id: Mapped[str] = mapped_column(Text)
+    target_id: Mapped[str] = mapped_column(Text)
+    version_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_conversation_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    script: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    script_hash: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(Text)  # failed | passed | review
+    severity: Mapped[str] = mapped_column(Text, default="none", server_default="none")
+    violated_rule_ids: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = _created_at()
+
+
+class ArenaRoundRegression(Base):
+    """Result of replaying one round script against a candidate version."""
+
+    __tablename__ = "arena_round_regressions"
+    __table_args__ = (
+        UniqueConstraint("script_id", "version_id", name="uq_arena_round_regressions_key"),
+        Index("ix_arena_round_regressions_version", "version_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    script_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("arena_round_scripts.id"))
+    version_id: Mapped[str] = mapped_column(Text)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    kind: Mapped[str] = mapped_column(Text)  # fix_check | guard_check
+    outcome: Mapped[str] = mapped_column(Text)  # passed | failed | review
+    severity: Mapped[str] = mapped_column(Text, default="none", server_default="none")
+    violated_rule_ids: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = _created_at()

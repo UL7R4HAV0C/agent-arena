@@ -15,7 +15,7 @@ EXPECTED_TABLES = {
     "arena_conversations", "arena_turns", "arena_judge_configs", "arena_verdicts", "arena_test_cases",
     "arena_replays", "arena_clusters", "arena_cluster_members", "arena_eval_runs", "arena_eval_items",
     "arena_segment_results", "arena_gate_results", "arena_labels", "arena_calibration_runs",
-    "arena_llm_calls", "arena_kv",
+    "arena_llm_calls", "arena_kv", "arena_round_scripts", "arena_round_regressions",
 }  # fmt: skip
 
 
