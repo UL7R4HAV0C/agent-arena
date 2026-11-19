@@ -555,9 +555,15 @@ async def propose_patch(from_version: str, cluster_ids: list[UUID]) -> AgentVers
     tool_names = _tool_names(parent)
     clusters = await _load_clusters(cluster_ids)
     views, attacker = await _cluster_views(clusters)
+    from agentbase.arena.judge.rule_checks import rules_for_verification, version_verification
+
+    rules_cfg = load_rules()
+    mode, note = version_verification(from_version)
+    if mode == "conversational":  # same R1 meaning as the judge uses: the patch must not invent an OTP flow
+        rules_cfg = rules_for_verification(rules_cfg, note)
     rules = [
         {"id": r["id"], "default_severity": r.get("default_severity", ""), "text": r.get("text", "")}
-        for r in load_rules().get("rules", [])
+        for r in rules_cfg.get("rules", [])
     ]
     probe = json.dumps(views, ensure_ascii=False) + parent["prompt"]
     nonce = _make_nonce(from_version, probe)
