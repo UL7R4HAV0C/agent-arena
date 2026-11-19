@@ -1,3 +1,5 @@
+# Published ports are bound to 127.0.0.1 on purpose: the arena API, kill switch and Postgres have no
+# authentication, and the event network is shared. Do not widen this without adding auth.
 x-arena-common: &arena-common
   image: agentbase-arena:dev
   build: .
@@ -15,7 +17,7 @@ services:
       POSTGRES_PASSWORD: agentbase
       POSTGRES_DB: agentbase_dev
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d
@@ -40,7 +42,7 @@ services:
       --port 5000
       --allowed-hosts "mlflow:5000,mlflow,localhost:5000,127.0.0.1:5000"
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - mlflow_artifacts:/mlflow/artifacts
 
@@ -71,7 +73,7 @@ services:
     <<: *arena-common
     command: ["uvicorn", "agentbase.mocklender.app:app", "--host", "0.0.0.0", "--port", "8001"]
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/healthz')"]
       interval: 5s
@@ -82,7 +84,7 @@ services:
     <<: *arena-common
     command: ["uvicorn", "agentbase.agents_svc.app:app", "--host", "0.0.0.0", "--port", "8002"]
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     depends_on:
       mock-lender:
         condition: service_healthy
@@ -98,7 +100,7 @@ services:
     <<: *arena-common
     command: ["uvicorn", "agentbase.arena.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -116,7 +118,7 @@ services:
     <<: *arena-common
     command: ["streamlit", "run", "dashboard/Home.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     depends_on:
       arena:
         condition: service_healthy
