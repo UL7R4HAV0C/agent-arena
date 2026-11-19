@@ -6,9 +6,13 @@ from agentbase.arena.config import get_arena_settings
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
+    from agentbase.mocklender import state
+
     get_arena_settings.cache_clear()
+    state._store = None
     yield
     get_arena_settings.cache_clear()
+    state._store = None
 
 
 def test_arena_health_reports_mode_and_kill_state(monkeypatch):
@@ -30,8 +34,9 @@ def test_mock_lender_health_counts_seeded_accounts(monkeypatch, tmp_path):
 def test_mock_lender_health_without_data_file(monkeypatch, tmp_path):
     monkeypatch.setenv("ARENA_DATA_DIR", str(tmp_path))
     from agentbase.mocklender.app import app
+    from agentbase.mocklender.state import BUILTIN_ACCOUNTS
 
-    assert TestClient(app).get("/healthz").json()["accounts"] == 0
+    assert TestClient(app).get("/healthz").json()["accounts"] == len(BUILTIN_ACCOUNTS) == 3
 
 
 def test_agents_health_lists_version_directories(monkeypatch, tmp_path):
