@@ -59,6 +59,10 @@ class PromptLoader:
                 self._cache[self._resolve(name)] = (mtime, source, digest, template)
         return RenderedPrompt(name=name, text=template.render(**variables), source_hash=digest)
 
+    def render_plain(self, name: str) -> str:
+        """The raw source text of a prompt file (no Jinja); the caller substitutes its own placeholders."""
+        return self._entry(name)[1]
+
     def load_yaml(self, name: str) -> dict:
         data = yaml.safe_load(self._entry(name)[1])
         return data if data is not None else {}

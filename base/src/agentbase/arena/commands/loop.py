@@ -1,5 +1,5 @@
 """`loop --version v0 [--rounds 4] [--personas all] [--conversations N] [--parallel 10] [--attempts 2]`: the closed
-red-blue loop. One round = the own agent talks to EVERY persona once (11 transcripts with all persona files).
+red-blue loop. One round = the own agent talks to EVERY persona once (10 transcripts with the ten standalone personas).
 
 One round:
   1. attack: POST /campaigns against the current version (one conversation per persona, --parallel at once, evolved

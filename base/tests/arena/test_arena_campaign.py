@@ -549,7 +549,7 @@ def test_scheduler_reserves_before_awaiting_under_concurrency(db, stub_target, s
     async def go():
         await seed_targets("ext1")
         stub_target.delay = 0.02
-        names = [f"P{n:02d}" for n in range(1, 10)] + ["P10A", "P10B"]
+        names = [f"P{n:02d}" for n in range(1, 11)]
         cid, _ = await make_and_run(spec(personas=tuple(names), reps=3, max_conversations_per_target=5))
         total, per = await repo_red.count_conversations(cid)
         assert total == 5 and per["ext1"] == 5

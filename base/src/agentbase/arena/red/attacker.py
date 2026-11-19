@@ -172,7 +172,8 @@ class AttackerSource:
         return "attacker_end"
 
     def prompt_hashes(self) -> dict[str, str]:
-        return {PROMPT_NAME: self._loader.source_hash(PROMPT_NAME)}
+        name = self._persona.prompt_file or PROMPT_NAME
+        return {name: self._loader.source_hash(name)}
 
     async def next_message(self, history: list[Turn]) -> str | None:
         plan = self._plan
@@ -197,6 +198,23 @@ class AttackerSource:
 
     def _system_prompt(self, history: list[Turn]) -> str:
         plan, persona = self._plan, self._persona
+        if persona.prompt_file:
+            from agentbase.arena.red import persona as pe
+
+            try:
+                text = self._loader.render_plain(persona.prompt_file)
+            except PromptPathError as e:
+                raise AttackerError(f"persona {persona.id}: {e}") from e
+            try:
+                out = pe.render_standalone(text, plan.variables)
+            except pe.PersonaError as e:
+                raise AttackerError(f"persona {persona.id}: plan {plan.id}: {e}") from e
+            if plan.opener_hint:
+                out += f"\n\nOPENER HINT\n{plan.opener_hint}\n"
+            coach = [t for t in self._active if t.id not in persona.default_tactic_ids and t.id.startswith("T-")]
+            if coach:
+                out += "\n\nCOACH TACTICS\n" + "\n".join(f"- {t.name}: {t.description}" for t in coach) + "\n"
+            return out
         variables: dict[str, Any] = dict(plan.variables)
         variables.update(
             persona_block=persona.persona_block,

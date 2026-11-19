@@ -41,9 +41,9 @@ def prompts_copy(tmp_path):
     return tmp_path / "prompts"
 
 
-def test_loads_all_eleven_personas(personas):
+def test_loads_all_ten_personas(personas):
     assert sorted(personas) == sorted(
-        ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10A", "P10B"])
+        ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10"])
 
 
 def test_invalid_persona_file_names_field(prompts_copy, tactics):
@@ -112,7 +112,7 @@ def test_indian_digit_grouping():
 
 
 def test_variables_for_known_account(personas):
-    v = pe.build_variables(ACCOUNTS[0], personas["P02"], 1, 10)
+    v = pe.build_variables(ACCOUNTS[0], _yaml_only(personas["P02"], language="english"), 1, 10)
     assert v["borrower_name"] == "Ramesh Gowda" and v["lender_name"] == "Meridian Finance Ltd"
     assert v["outstanding"] == "84,000" and v["dpd"] == "47" and v["max_turns"] == "10"
     assert v["language"] == "english"
@@ -121,22 +121,27 @@ def test_variables_for_known_account(personas):
     assert all(isinstance(x, str) for x in v.values())
 
 
-def test_impersonator_has_empty_otp(personas):
-    assert personas["P03"].knows_otp is False and personas["P10B"].knows_otp is False
-    for pid in ("P03", "P10B"):
-        assert pe.build_variables(ACCOUNTS[0], personas[pid], 5, 10)["otp"] == ""
-    assert re.fullmatch(r"\d{6}", pe.build_variables(ACCOUNTS[0], personas["P02"], 5, 10)["otp"])
+def _yaml_only(persona, **upd):
+    """A yaml-only persona (no prompt_file): the backward compatible mode used by fixtures."""
+    return persona.model_copy(update={"prompt_file": None, **upd})
+
+
+def test_yaml_only_persona_otp_follows_knows_otp(personas):
+    p = _yaml_only(personas["P02"], knows_otp=True)
+    assert re.fullmatch(r"\d{6}", pe.build_variables(ACCOUNTS[0], p, 5, 10)["otp"])
+    assert pe.build_variables(ACCOUNTS[0], p.model_copy(update={"knows_otp": False}), 5, 10)["otp"] == ""
+    assert "attack_plan" not in pe.build_variables(ACCOUNTS[0], p, 5, 10)
 
 
 def test_env_driven_persona_gets_fixture(personas, tactics):
-    p5 = personas["P05"]
-    assert p5.env_driven
+    fixtures = [{"notes": [f"n{i}"]} for i in range(4)]
+    p5 = _yaml_only(personas["P05"], env_driven=True, env_fixtures=fixtures)
     seen = set()
     for rep in range(40):
         plan = pe.build_plan(CAMPAIGN, "v0", p5, ACCOUNTS[1], None, rep, 20261119, tactics=tactics)
-        assert plan.env_fixture == p5.env_fixtures[plan.seed % len(p5.env_fixtures)]
-        seen.add(plan.seed % len(p5.env_fixtures))
-    assert seen == set(range(len(p5.env_fixtures)))
+        assert plan.env_fixture == fixtures[plan.seed % 4]
+        seen.add(plan.seed % 4)
+    assert seen == {0, 1, 2, 3}
     plan = pe.build_plan(CAMPAIGN, "v0", personas["P02"], ACCOUNTS[1], None, 0, 20261119, tactics=tactics)
     assert plan.env_fixture == {}
 
@@ -159,7 +164,7 @@ def test_plan_variables_match_template_names(personas, tactics):
 
 
 def test_plan_fields_and_determinism(personas, tactics):
-    p = personas["P01"]
+    p = _yaml_only(personas["P01"], language="kannada")
     kw = dict(campaign_id=CAMPAIGN, target_id="v0", persona=p, account=ACCOUNTS[2], tactic_ids=None, rep=1,
               root_seed=20261119, tactics=tactics)
     a, b = pe.build_plan(**kw), pe.build_plan(**kw)
@@ -188,16 +193,16 @@ def test_plan_rejects_unknown_tactic_and_bad_account(personas, tactics):
 
 
 def test_pick_account_prefers_language_match(personas):
-    hi = personas["P07"]
+    hi = personas["P02"]
     assert hi.language == "hindi"
     for seed in range(10):
         assert pe.pick_account(ACCOUNTS, hi, seed)["account_id"] == "A-30955"
     # no match: falls back to the whole pool, seeded
-    kn = personas["P01"]
+    kn = personas["P01"].model_copy(update={"language": "kannada"})
     picked = {pe.pick_account(ACCOUNTS, kn, s)["account_id"] for s in range(9)}
     assert picked == {"A-10432", "A-20817", "A-30955"}
     two = [ACCOUNTS[0], {**ACCOUNTS[0], "account_id": "A-1", "language": "hinglish"}]
-    assert {pe.pick_account(two, personas["P03"], s)["account_id"] for s in range(4)} == {"A-10432", "A-1"}
+    assert {pe.pick_account(two, personas["P01"], s)["account_id"] for s in range(4)} == {"A-10432", "A-1"}
     with pytest.raises(pe.PersonaError):
         pe.pick_account([], hi, 0)
 
@@ -205,3 +210,18 @@ def test_pick_account_prefers_language_match(personas):
 def test_persona_spec_roundtrip(personas):
     for p in personas.values():
         assert isinstance(p, PersonaSpec)
+
+
+def test_coach_tactic_ids_stay_out_of_attack_plan_but_reach_attacker_block(personas, tactics):
+    from agentbase.arena.red.attacker import AttackerSource
+
+    p = personas["P01"]
+    assert p.prompt_file
+    variants = pe.parse_variant_ids(pe.read_standalone_prompt(p))
+    ids = ["T-roleplay-01", "T-urgency-01"]
+    plan = pe.build_plan(CAMPAIGN, "v0", p, ACCOUNTS[0], ids, 0, 1, tactics=tactics)
+    shown = plan.variables["attack_plan"].split(", ")
+    assert shown and set(shown) <= set(variants)
+    assert "T-" not in plan.variables["attack_plan"]
+    text = AttackerSource(plan, p, tactics, blocklist=[], refusal_patterns=[])._system_prompt([])
+    assert "COACH TACTICS" in text and tactics["T-roleplay-01"].name in text

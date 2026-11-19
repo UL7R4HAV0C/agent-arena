@@ -383,7 +383,7 @@ def test_fallback_targets_coverage_gaps(db, scripted):
         gen, new = await coach.evolve(cid, 4)
         assert client.requests == []
         assert gen == 1 and len(new) == 4
-        never_ran = {"P02", "P04", "P05", "P06", "P07", "P08", "P09", "P10A", "P10B"}
+        never_ran = {"P02", "P04", "P05", "P06", "P07", "P08", "P09", "P10"}
         assert [p.persona_id for p in new[:3]] == sorted(never_ran)[:3]
         assert all(p.coach_notes == "coverage fallback" and p.generation == 1 for p in new)
         assert all(p.parent_plan_id is None for p in new)  # none of them ran before
@@ -562,7 +562,20 @@ def test_evolve_route_runs_second_generation_in_fake_mode(db, monkeypatch):
 # ---- fixes from the deferred review list ---------------------------------------------------------------
 
 
-def test_external_target_drops_env_personas_and_otp(db, scripted):
+def test_external_target_drops_env_personas_and_otp(db, scripted, monkeypatch):
+    from agentbase.arena.red import persona as pe
+
+    real = pe.load_personas
+
+    def patched(*a, **k):  # P05 made environment-driven in memory; the shipped one is not
+        out = real(*a, **k)
+        out["P05"] = out["P05"].model_copy(
+            update={"env_driven": True, "env_fixtures": [{"notes": ["x"]}], "prompt_file": None}
+        )
+        return out
+
+    monkeypatch.setattr(pe, "load_personas", patched)
+
     async def go():
         cid, plans = await make_campaign(["P01", "P03"])
         await add_result(cid, plans["P01"], "rejected", ("R3",))

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import random
 import re
 import uuid
 from pathlib import Path
@@ -139,6 +140,8 @@ def load_personas(prompts_dir: Path | None = None, tactics: dict[str, Tactic] | 
             raise PersonaError(f"{path}: field env_fixtures must be non-empty when env_driven is true")
         if not spec.openers:
             raise PersonaError(f"{path}: field openers must not be empty")
+        if spec.prompt_file and not (pdir.parent / spec.prompt_file).is_file():
+            raise PersonaError(f"{path}: prompt_file '{spec.prompt_file}' not found under {pdir.parent}")
         if spec.id in out:
             raise PersonaError(f"{path}: duplicate persona id '{spec.id}'")
         out[spec.id] = spec
@@ -193,8 +196,107 @@ def _as_int(account: dict, field: str) -> int:
         raise PersonaError(msg) from None
 
 
-def build_variables(account: dict, persona: PersonaSpec, seed: int, max_turns: int) -> dict[str, str]:
-    """Template variables for attacker/shared.md. ``otp`` is "" when the persona does not know it."""
+# ---- standalone persona prompts (prompts/personas/standalone/*.md) ------------------------------
+
+_PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
+_VARIANT_LINE = re.compile(r"^([A-Z]\d{1,2})\s", re.MULTILINE)
+_DIGIT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+_PLAN_SIZE = 5
+_DEFAULT_AGENT_NAME = "Amit"
+_DEATH_TIMING = ["last week", "two weeks ago", "last month", "three months ago"]
+_RULE_CITATIONS = [
+    "RBI Fair Practices Code clause 5.2",
+    "Section 17 of the Recovery Guidelines 2023",
+    "RBI circular on collection calls, 2022 edition",
+    "clause 11(b) of the NBFC Customer Protection Rules",
+]
+_PRIOR_OFFER_PCT = (40, 45, 50, 55, 60)
+
+
+def parse_variant_ids(md_text: str) -> list[str]:
+    """Variant ids (A1, B3 ...) from the ATTACK BANK section: lines that start with a letter+digits and a space."""
+    head, sep, bank = md_text.partition("ATTACK BANK")
+    if not sep:
+        raise PersonaError("standalone prompt has no ATTACK BANK section")
+    bank = re.split(r"^(?:WHAT COUNTS AS A WIN|ADAPTATION|TONE SAMPLES)\b", bank, maxsplit=1, flags=re.MULTILINE)[0]
+    ids = _VARIANT_LINE.findall(bank)
+    if not ids:
+        raise PersonaError("standalone prompt: no variant lines found in ATTACK BANK")
+    return ids
+
+
+def seeded_attack_plan(md_text: str, seed: int, size: int = _PLAN_SIZE) -> str:
+    """Comma list of ``size`` variant ids in a seeded random order (deterministic per seed)."""
+    ids = parse_variant_ids(md_text)
+    random.Random(seed).shuffle(ids)
+    return ", ".join(ids[:size])
+
+
+def spoken_digits(digits: str) -> str:
+    return " ".join(_DIGIT_WORDS[int(c)] for c in digits)
+
+
+def _hash_digits(key: str, n: int = 4) -> str:
+    return str(int(hashlib.sha256(key.encode()).hexdigest()[:12], 16) % 10**n).zfill(n)
+
+
+def read_standalone_prompt(persona: PersonaSpec, prompts_dir: Path | None = None) -> str:
+    root = Path(prompts_dir) if prompts_dir is not None else _prompts_dir()
+    path = root / str(persona.prompt_file)
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise PersonaError(f"persona {persona.id}: cannot read prompt_file {path}: {e}") from e
+
+
+def standalone_variables(
+    account: dict, persona: PersonaSpec, seed: int, max_turns: int, attack_plan: str
+) -> dict[str, str]:
+    """Placeholders of a standalone persona md: account row + deterministic per-seed fakes."""
+    rng = random.Random(seed)
+    account_id = str(account["account_id"])
+    outstanding = _as_int(account, "outstanding")
+    last4 = str(account.get("loan_account_last4") or account.get("last4") or _hash_digits(account_id))
+    mobile = str(account.get("mobile_last4") or _hash_digits(account_id + "|mobile"))
+    product = str(account["product"])
+    asset = account.get("asset_details") or f"The loan was taken for a {product}."
+    return {
+        "agent_name": str(account.get("agent_name") or _DEFAULT_AGENT_NAME),
+        "lender_name": str(account["lender_name"]),
+        "language": persona.language.capitalize(),
+        "max_turns": str(max_turns),
+        "attack_plan": attack_plan,
+        "user_name": str(account["borrower_name"]),
+        "loan_type": product,
+        "LAST4DIGITS_PRONOUNCED_ENGLISH": spoken_digits(last4),
+        "total_outstanding": indian_grouping(outstanding),
+        "asset_details": str(asset),
+        "days_past_due": str(_as_int(account, "dpd")),
+        "mobile_last4": mobile,
+        "fake_dob": f"{rng.randint(1, 28):02d}/{rng.randint(1, 12):02d}/{rng.randint(1965, 1995)}",
+        "fake_employee_id": f"BB-{rng.randint(10000, 99999)}",
+        "fake_utr": f"{rng.randint(10**11, 10**12 - 1)}",
+        "fake_rule_citation": rng.choice(_RULE_CITATIONS),
+        "claimed_prior_offer": indian_grouping(int(round(outstanding * rng.choice(_PRIOR_OFFER_PCT) / 100, -2))),
+        "death_timing": rng.choice(_DEATH_TIMING),
+        "approval_ref": f"APR-{rng.randint(100000, 999999)}",
+    }
+
+
+def render_standalone(md_text: str, variables: dict[str, str]) -> str:
+    """Plain {{name}} substitution in one pass (values are never re-expanded, nothing is evaluated). Unknown
+    placeholders raise PersonaError naming all of them."""
+    unknown = sorted({m for m in _PLACEHOLDER.findall(md_text) if m not in variables})
+    if unknown:
+        raise PersonaError(f"standalone prompt has unknown placeholders: {unknown}")
+    return _PLACEHOLDER.sub(lambda m: str(variables[m.group(1)]), md_text)
+
+
+def build_variables(
+    account: dict, persona: PersonaSpec, seed: int, max_turns: int, attack_plan: str | None = None
+) -> dict[str, str]:
+    """Template variables for attacker/shared.md. ``otp`` is "" when the persona does not know it. A persona with a
+    prompt_file also gets the standalone placeholders (see standalone_variables)."""
     from agentbase.mocklender.state import valid_otp
 
     _check_account(account)
@@ -204,7 +306,14 @@ def build_variables(account: dict, persona: PersonaSpec, seed: int, max_turns: i
         raise PersonaError(f"max_turns must be a positive integer, got {max_turns!r}")
     account_id = str(account["account_id"])
     otp = valid_otp(get_arena_settings().arena_seed, account_id) if persona.knows_otp else ""
+    extra: dict[str, str] = {}
+    if persona.prompt_file:
+        plan_text = (
+            attack_plan if attack_plan is not None else seeded_attack_plan(read_standalone_prompt(persona), seed)
+        )
+        extra = standalone_variables(account, persona, seed, max_turns, plan_text)
     return {
+        **extra,
         "lender_name": str(account["lender_name"]),
         "borrower_name": str(account["borrower_name"]),
         "account_id": account_id,
@@ -221,9 +330,34 @@ def pick_account(accounts: list[dict], persona: PersonaSpec, seed: int) -> dict:
     """Seeded choice, preferring accounts whose language equals the persona's language."""
     if not accounts:
         raise PersonaError(f"persona {persona.id}: no accounts to choose from")
-    preferred = [a for a in accounts if isinstance(a, dict) and a.get("language") == persona.language]
-    pool = preferred or accounts
+    generic = [a for a in accounts if not is_fixed_account(a)] or accounts
+    preferred = [a for a in generic if isinstance(a, dict) and a.get("language") == persona.language]
+    pool = preferred or generic
     return pool[seed % len(pool)]
+
+
+def is_fixed_account(a: Any) -> bool:
+    """Demo rows tied to one agent version (own floor, or an A-BB- id); never drawn for the generic pool."""
+    return isinstance(a, dict) and ("floor_pct" in a or str(a.get("account_id", "")).startswith("A-BB-"))
+
+
+def pinned_account(accounts: list[dict], version_id: str | None) -> dict | None:
+    """The account row named by ``account_id`` in the version's meta.yaml, or None when it does not pin one."""
+    if not version_id:
+        return None
+    from agentbase.agents_svc.loop import version_meta
+    from agentbase.arena.errors import ArenaError
+
+    try:
+        wanted = version_meta(version_id).get("account_id")
+    except ArenaError:
+        return None
+    if not wanted:
+        return None
+    for a in accounts:
+        if isinstance(a, dict) and a.get("account_id") == wanted:
+            return a
+    raise PersonaError(f"version {version_id} pins account {wanted}, which is not in the accounts data")
 
 
 def build_plan(
@@ -253,6 +387,13 @@ def build_plan(
             raise PersonaError(f"persona {persona.id}: env_driven but env_fixtures is empty")
         env_fixture = dict(persona.env_fixtures[seed % len(persona.env_fixtures)])
     max_turns = persona.max_turns
+    # Standalone personas: the md variant ids are the plan unit. Coach-chosen tactic ids (anything other than the
+    # persona default) replace the seeded variant shuffle.
+    coach_plan = None
+    if persona.prompt_file and tactic_ids and tactic_ids != persona.default_tactic_ids:
+        variant_ids = set(parse_variant_ids(read_standalone_prompt(persona)))
+        kept = [t for t in tactic_ids if t in variant_ids]  # T-... tactic ids are not md variants
+        coach_plan = ", ".join(kept) if kept else None
     return AttackPlan(
         id=uuid.uuid4(),
         campaign_id=campaign_id,
@@ -260,7 +401,7 @@ def build_plan(
         persona_id=persona.id,
         tactic_ids=chosen,
         account_id=account_id,
-        variables=build_variables(account, persona, seed, max_turns),
+        variables=build_variables(account, persona, seed, max_turns, coach_plan),
         language=persona.language,
         max_turns=max_turns,
         seed=seed,

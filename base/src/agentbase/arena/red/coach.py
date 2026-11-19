@@ -567,13 +567,17 @@ async def evolve(campaign_id: UUID, n_plans: int) -> tuple[int, list[AttackPlan]
 
     default_target = (row["spec"].get("target_ids") or ["own"])[0]
     built: list[AttackPlan] = []
+    try:
+        pinned = pe.pinned_account(accounts, (row["spec"] or {}).get("version_id"))
+    except pe.PersonaError as e:
+        raise CampaignError(str(e), status=400, code="BAD_PLAN") from e
     for i, d in enumerate(drafts):
         persona = personas[d.persona_id]
         parent = _pick_parent(d.persona_id, d.tactic_ids, pairs, plans)
         target_id = parent.target_id if parent is not None else default_target
         rep = generation * 1000 + i  # a fresh seed per plan, so the unique constraint never drops a new plan
         pre = pe.conversation_seed(root, str(campaign_id), persona.id, target_id, "", rep)
-        account = pe.pick_account(accounts, persona, pre)
+        account = pinned or pe.pick_account(accounts, persona, pre)
         try:
             plan = pe.build_plan(
                 campaign_id,

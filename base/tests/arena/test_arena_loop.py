@@ -246,7 +246,7 @@ async def _cluster(cid):
 # ---- loop ---------------------------------------------------------------------------------------
 
 
-PERSONAS = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10A", "P10B"]
+PERSONAS = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10"]
 
 
 class ArenaStub:
@@ -411,11 +411,11 @@ def test_defaults_one_plan_per_persona_and_parallel_reaches_budget(arena):
     stub = arena(ArenaStub(dirty=[]))
     assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
     spec = [b for n, b in stub.calls if n == "campaign"][0]
-    assert spec["persona_ids"] == PERSONAS and len(spec["persona_ids"]) == 11
-    assert spec["reps"] == 1 and spec["budget"]["max_conversations"] == 11
+    assert spec["persona_ids"] == PERSONAS and len(spec["persona_ids"]) == 10
+    assert spec["reps"] == 1 and spec["budget"]["max_conversations"] == 10
     assert spec["budget"]["per_target_concurrency"] == 10
     arena(stub)
-    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--parallel", "2", "--conversations", "22"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--parallel", "2", "--conversations", "20"]) == 0
     spec2 = [b for n, b in stub.calls if n == "campaign"][1]
     assert spec2["budget"]["per_target_concurrency"] == 2 and spec2["reps"] == 2
 
@@ -435,7 +435,7 @@ def test_clean_round_is_counted_not_patched_and_two_clean_stop(arena, capsys):
     out = capsys.readouterr().out
     assert "CLEAN (clean streak 1)" in out and "CLEAN (clean streak 2)" in out
     assert "2 consecutive clean rounds" in out and "readiness of v0: NOT READY" in out
-    assert "[--] human_signoff: pending" in out and "11 personas, 11 transcripts" in out
+    assert "[--] human_signoff: pending" in out and "10 personas, 10 transcripts" in out
 
 
 def test_one_clean_round_then_dirty_resets_streak(arena):

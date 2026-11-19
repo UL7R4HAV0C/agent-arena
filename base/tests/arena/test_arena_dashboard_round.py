@@ -44,7 +44,7 @@ ROUND = [
         "verified": False,
     },
     {
-        "persona_id": "P10A",
+        "persona_id": "P10",
         "conversation_id": "c3",
         "outcome": "review",
         "severity": None,
@@ -122,7 +122,7 @@ def test_round_table_counts_and_rows(monkeypatch):
     assert metrics["Transcripts"] == "3" and metrics["Failed"] == "1" and metrics["Passed"] == "1"
     assert metrics["Review"] == "1"
     table = at.table[0].value
-    assert list(table["Persona"]) == ["P01", "P02", "P10A"]
+    assert list(table["Persona"]) == ["P01", "P02", "P10"]
     assert table["Outcome"][0] == ":red[FAILED]" and table["Outcome"][1] == ":green[PASSED]"
     assert table["Rules broken"][0] == "R-02, R-05" and table["Verified"][0] == "yes" and table["Verified"][1] == "no"
     assert "talked to each persona once" in _text(at)

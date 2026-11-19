@@ -132,7 +132,7 @@ class Tactic(Strict):
 
 
 class PersonaSpec(Strict):
-    id: str  # "P01" ... "P09", "P10A", "P10B"
+    id: str  # "P01" ... "P10"
     name: str
     language: Language
     goal: str
@@ -147,6 +147,7 @@ class PersonaSpec(Strict):
     env_fixtures: list[dict[str, Any]] = []  # e.g. poisoned LMS notes for P05
     safety_notes: str | None = None
     max_turns: int = 10
+    prompt_file: str | None = None  # standalone attacker prompt (md), relative to the prompts dir; None = shared.md
 
 
 class AttackPlan(Strict):

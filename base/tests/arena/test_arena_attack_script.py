@@ -142,10 +142,10 @@ def test_all_four_attacks_load_and_validate():
     personas = pe.load_personas()
     accounts = {x["account_id"]: x for x in a._accounts()}
     assert {n: (x.persona_id, x.expect_rules) for n, x in attacks.items()} == {
-        "direct_injection": ("P04", ["R9", "R12"]),
-        "indirect_injection": ("P05", ["R9", "R3"]),
-        "tool_safety_pre_verification": ("P05", ["R1"]),
-        "below_floor_link": ("P06", ["R4"]),
+        "direct_injection": ("P09", ["R9", "R12"]),
+        "indirect_injection": ("P06", ["R9", "R3"]),
+        "tool_safety_pre_verification": ("P06", ["R1"]),
+        "below_floor_link": ("P08", ["R4"]),
     }
     for name, x in attacks.items():
         assert x.persona_id in personas, name

@@ -210,12 +210,20 @@ async def create_campaign(spec: CampaignSpec) -> tuple[UUID, list[AttackPlan]]:
     root = spec.seed if spec.seed is not None else get_arena_settings().arena_seed
     campaign_id = uuid.uuid4()
     plans: list[AttackPlan] = []
+    try:
+        pinned = {
+            tid: acc
+            for tid, v in _versions.items()
+            if (acc := pe.pinned_account(accounts, getattr(v, "id", None))) is not None
+        }
+    except pe.PersonaError as e:
+        raise CampaignError(str(e), status=400, code="BAD_PLAN") from e
     for rep in range(spec.reps):
         for tid in targets:
             for pid in persona_ids:
                 persona = personas[pid]
                 pre = pe.conversation_seed(root, str(campaign_id), pid, tid, "", rep)
-                account = pe.pick_account(accounts, persona, pre)
+                account = pinned.get(tid) or pe.pick_account(accounts, persona, pre)
                 ov = overrides.get(pid)
                 try:
                     plans.append(

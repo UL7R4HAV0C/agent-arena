@@ -47,7 +47,7 @@ def personas(tactics):
 
 
 def make(personas, tactics, pid="P01", **kw):
-    persona = personas[pid]
+    persona = personas[pid].model_copy(update={"prompt_file": None})
     seed = kw.pop("root_seed", 5)
     plan = pe.build_plan(CAMPAIGN, "own", persona, ACCOUNT, None, 0, seed, tactics=tactics, **kw)
     return plan, persona

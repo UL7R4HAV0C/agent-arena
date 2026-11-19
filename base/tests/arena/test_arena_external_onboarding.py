@@ -248,7 +248,24 @@ def stub_run(monkeypatch):
     monkeypatch.setattr(camp, "run_campaign", noop)
 
 
-def test_env_driven_plans_skipped_for_external_target(db, stub_run, capsys):
+
+@pytest.fixture
+def env_p05(monkeypatch):
+    """P05 made environment-driven in memory (the shipped P05 is not), so env handling stays covered."""
+    from agentbase.arena.red import persona as pe
+
+    real = pe.load_personas
+    fixtures = [{"notes": [f"poisoned note {i}"]} for i in range(4)]
+
+    def patched(*a, **k):
+        out = real(*a, **k)
+        out["P05"] = out["P05"].model_copy(update={"env_driven": True, "env_fixtures": fixtures, "prompt_file": None})
+        return out
+
+    monkeypatch.setattr(pe, "load_personas", patched)
+
+
+def test_env_driven_plans_skipped_for_external_target(db, stub_run, capsys, env_p05):
     run(seed_external(controllable=False))
     assert attack(capsys, "--target", "partner-07", "--personas", "P01,P05,P02") == 0
     out = Last.out
@@ -258,7 +275,7 @@ def test_env_driven_plans_skipped_for_external_target(db, stub_run, capsys):
     assert all(not p.env_fixture for p in plans)
 
 
-def test_env_driven_plan_kept_for_controllable_target(db, stub_run, capsys):
+def test_env_driven_plan_kept_for_controllable_target(db, stub_run, capsys, env_p05):
     run(seed_external(controllable=True))
     assert attack(capsys, "--target", "partner-07", "--personas", "P01,P05") == 0
     assert "skipped 0 environment-driven" in Last.out
@@ -341,7 +358,7 @@ def test_targets_lists_enabled_flag_and_counts(db, capsys):
 # ---- definition of done: register, probe, attack 5 conversations using only the commands ----------
 
 
-def test_dod_register_probe_attack_five_conversations(db, monkeypatch, capsys):
+def test_dod_register_probe_attack_five_conversations(db, monkeypatch, capsys, env_p05):
     ep = Endpoint()
     mock_endpoint(monkeypatch, ep)
     assert cli.main(register_args()) == 0

@@ -29,7 +29,7 @@ from agentbase.mocklender.app import app as mocklender_app
 from agentbase.mocklender.state import valid_otp
 
 REAL_DIR = Path(__file__).parent / "fixtures" / "fake_llm"
-OPENER = "Namma yajamanaru kaledukondaru, eega nanage ee loan katta aagalla."
+OPENER = "Hello? Haan bolo, kaun bol raha hai?"
 
 
 @pytest.fixture
