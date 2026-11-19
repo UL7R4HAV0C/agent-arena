@@ -19,9 +19,9 @@ with sync_playwright() as p:
         ctx = browser.new_context(viewport={"width": w, "height": 900})
         page = ctx.new_page()
         errors = []
-        page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+        page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text else None)  # 404 GET /calibration is documented; 4xx/5xx /api responses are checked below
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-        page.on("response", lambda r: errors.append(f"HTTP {r.status} {r.url}") if r.status >= 500 else None)
+        page.on("response", lambda r: errors.append(f"HTTP {r.status} {r.url}") if "/api/" in r.url and r.status >= 400 and not r.url.endswith("/api/calibration") else None)
         for r in ROUTES:
             errors.clear()
             page.goto(f"{BASE}/#/{r}")

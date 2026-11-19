@@ -89,7 +89,7 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
             <Stat value={version} label="version" tone="good" />
             <Stat value={agent.data?.config_hash ? agent.data.config_hash.slice(0, 10) : '-'} label="prompt hash" />
             <Stat value={run.rounds.length} label="rounds" />
-            <Stat value={run.calls_used} label="LLM calls" detail={run.calls_cap ? `of ${run.calls_cap}` : undefined} />
+            <Stat value={run.calls_used} label="arena calls" detail={run.calls_cap ? `of ${run.calls_cap}` : undefined} />
             <Stat value={humanEdits(events)} label="human edits" />
           </StatRow>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 text-[13.5px]"><span className="text-ink-soft">Failure-rate trend</span><span className="flex items-center gap-3"><Sparkline values={trend} max={1} tone="good" label={`Failure rate per round: ${trend.map((t) => pct(t)).join(', ')}`} /><b className="font-mono font-medium">{trend.map((t) => pct(t)).join(' → ') || 'n/a'}</b></span></div>

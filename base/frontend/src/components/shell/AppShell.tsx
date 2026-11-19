@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { GitCompare, OctagonX, Pause, Play, Square, Swords, TriangleAlert, WifiOff } from 'lucide-react';
 import { useActiveRunId } from '../../state/activeRun';
 import { useRun } from '../../api/runStore';
 import { useAdminStatus, usePauseRun, useResumeRun, useStopRun, useUnkill } from '../../api/hooks';
 import { TERMINAL_RUN_STATUSES } from '../../api/types';
-import { Banner, Button, Chip, useToast } from '../ui';
+import { Banner, Button, Chip, ConfirmModal, useToast } from '../ui';
 import { NavPill } from './NavPill';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from './status';
 import { ApiError } from '../../api/client';
@@ -30,6 +30,7 @@ export function AppShell() {
   const { toast } = useToast();
   const pause = usePauseRun(), resume = useResumeRun(), stop = useStopRun(), unkill = useUnkill();
   const run = r.run;
+  const [askStop, setAskStop] = useState(false);
 
   // a stale stored id (db wiped, unknown id) must not stick forever
   useEffect(() => { if (r.notFound && selected) select(null); }, [r.notFound, selected, select]);
@@ -52,7 +53,7 @@ export function AppShell() {
         <NavPill dotFor={decision ? '/decision' : undefined} />
         <KillIndicator />
         <button type="button" onClick={() => nav(run ? '/live' : '/new')} aria-label="Agent under test and active run"
-          className="flex max-w-[190px] shrink-0 cursor-pointer items-center gap-2 overflow-hidden whitespace-nowrap rounded-full border border-line bg-surface-2 py-1.5 pl-1.5 pr-3 text-[13px] font-semibold text-ink transition hover:border-ink/20 hover:shadow-[0_3px_10px_-4px_var(--shadow-2)] active:scale-[0.97]">
+          className="flex max-w-[240px] shrink-0 cursor-pointer items-center gap-2 overflow-hidden whitespace-nowrap rounded-full border border-line bg-surface-2 py-1.5 pl-1.5 pr-3 text-[13px] font-semibold text-ink transition hover:border-ink/20 hover:shadow-[0_3px_10px_-4px_var(--shadow-2)] active:scale-[0.97]">
           <span aria-hidden className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-accent font-display text-[11px] font-bold text-white">{(run?.current_version ?? run?.start_version ?? 'A').charAt(0).toUpperCase()}</span>
           <span className="truncate max-[900px]:hidden">{run ? `${run.current_version} · ${STATUS_LABEL[run.status].toLowerCase()}` : 'No run yet'}</span>
         </button>
@@ -64,13 +65,13 @@ export function AppShell() {
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
-            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{run.calls_used}/{run.calls_cap || '?'} calls</span>
+            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{run.calls_used}/{run.calls_cap || '?'} arena calls</span>
             {live && (
               <>
                 {run.status === 'paused'
                   ? <Button size="sm" icon={<Play size={14} />} loading={resume.isPending} onClick={() => act(resume.mutateAsync(run.id))}>Resume</Button>
                   : <Button size="sm" icon={<Pause size={14} />} loading={pause.isPending} disabled={run.status === 'awaiting_decision'} onClick={() => act(pause.mutateAsync(run.id))} title="Takes effect at the next stage boundary">Pause</Button>}
-                <Button size="sm" variant="danger" icon={<Square size={13} />} loading={stop.isPending} onClick={() => { if (window.confirm('Stop this run?')) void act(stop.mutateAsync(run.id)); }}>Stop</Button>
+                <Button size="sm" variant="danger" icon={<Square size={13} />} loading={stop.isPending} onClick={() => setAskStop(true)}>Stop</Button>
               </>
             )}
           </div>
@@ -90,6 +91,12 @@ export function AppShell() {
         {r.error && !r.notFound && runId && <Banner tone="warn" icon={<TriangleAlert size={16} />}>Cannot reach run {runId.slice(0, 8)}: {r.error.message}. Retrying.</Banner>}
       </div>
 
+      {run && (
+        <ConfirmModal open={askStop} onClose={() => setAskStop(false)} title="Stop this run?" confirmLabel="Stop run" cancelLabel="Keep running" danger loading={stop.isPending}
+          onConfirm={() => void act(stop.mutateAsync(run.id)).then(() => setAskStop(false))}>
+          The run ends at its current point. Findings and versions created so far are kept, but no further rounds will start. A stopped run cannot be resumed.
+        </ConfirmModal>
+      )}
       <main id="main-content" className="relative mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
     </>
   );

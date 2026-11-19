@@ -3,7 +3,7 @@ import { ArrowRight, Check, Pencil, Undo2, X } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useAgent, useDecide } from '../../api/hooks';
 import type { Decision } from '../../api/types';
-import { Banner, Button, Card, Chip, DiffView, ErrorState, Loading, useToast } from '../../components/ui';
+import { Banner, Button, Card, Chip, ConfirmModal, DiffView, ErrorState, Loading, useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { diffLines } from '../../lib/diff';
 import { wordCount } from '../../lib/format';
@@ -29,6 +29,7 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
   const { toast } = useToast();
   const [draft, setDraft] = useState<string | null>(null); // null = not editing
   const editing = draft !== null;
+  const [askReject, setAskReject] = useState(false);
 
   const act = (action: 'go' | 'edit' | 'reject', system_prompt?: string) =>
     decide.mutate({ runId, decisionId: d.id, action, system_prompt }, {
@@ -106,7 +107,7 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
               <div className="max-w-[56ch] text-[13px] text-ink-soft">The run stays paused at this step until you choose. Editing opens an inline editor with a live diff against {d.parent_version}.</div>
             </div>
             <div className="flex flex-wrap justify-end gap-2.5">
-              <Button variant="danger" icon={<X size={15} />} loading={decide.isPending && decide.variables?.action === 'reject'} onClick={() => { if (window.confirm('Reject this patch? The run discards it and moves to the next attempt or ends the round.')) act('reject'); }}>Reject patch</Button>
+              <Button variant="danger" icon={<X size={15} />} loading={decide.isPending && decide.variables?.action === 'reject'} onClick={() => setAskReject(true)}>Reject patch</Button>
               <Button icon={<Pencil size={15} />} onClick={startEdit}>Edit</Button>
               <Button variant="primary" icon={<Check size={15} />} loading={decide.isPending && decide.variables?.action === 'go'} onClick={() => act('go')}>Go with recommendation</Button>
             </div>
@@ -114,6 +115,9 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
           {err && <Banner tone="bad" className="border-t"><b>Could not record the decision</b> ({err.code}). <span className="font-mono text-[12.5px]">{err.message}</span></Banner>}
         </Card>
       )}
+      <ConfirmModal open={askReject} onClose={() => setAskReject(false)} title="Reject this patch?" confirmLabel="Reject patch" cancelLabel="Keep reviewing" danger loading={decide.isPending} onConfirm={() => { setAskReject(false); act('reject'); }}>
+        The run discards {d.patch_version} and moves to the next attempt, or ends the round if no attempts are left.
+      </ConfirmModal>
     </div>
   );
 }

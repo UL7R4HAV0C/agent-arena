@@ -17,6 +17,11 @@ export const qk = {
   suites: ['eval', 'suites'] as const,
 };
 
+/** Test artefacts (ids starting with `zz-`) are hidden from every list unless the page was opened with ?test=1. */
+export const TEST_MODE = (() => { try { return /[?&]test=1(?:[&#]|$)/.test(window.location.href); } catch { return false; } })();
+export const isTestId = (id?: string | null) => !!id && id.startsWith('zz-');
+const visible = <D,>(items: D[], idOf: (d: D) => string) => (TEST_MODE ? items : items.filter((d) => !isTestId(idOf(d))));
+
 type Opt<D> = Omit<UseQueryOptions<D>, 'queryKey' | 'queryFn'>;
 
 // ---------- health / admin ----------
@@ -77,7 +82,7 @@ export function useDecide() {
 export const fetchRunEvents = (runId: string, after: number, limit = 500) => get<T.RunEventsPage>(`/runs/${runId}/events`, { after, limit });
 
 // ---------- agents / personas / suites ----------
-export const useAgents = () => useQuery({ queryKey: qk.agents, queryFn: () => getOr<T.AgentListItem[]>('/agents', []) });
+export const useAgents = () => useQuery({ queryKey: qk.agents, queryFn: () => getOr<T.AgentListItem[]>('/agents', []), select: (d) => visible(d, (a) => a.id) });
 export const useAgent = (id?: string | null) => useQuery({ queryKey: qk.agent(id ?? ''), queryFn: () => get<T.AgentDetail>(`/agents/${encodeURIComponent(id!)}`), enabled: !!id, staleTime: 60_000 });
 export function useCreateAgent() {
   const qc = useQueryClient();
@@ -109,7 +114,7 @@ export const useTestCases = (q: { target_id?: string; status?: string; cluster_i
 export const useRules = () => useQuery({ queryKey: ['labels', 'rules'], queryFn: async () => (await get<T.Rules>('/labels/rules')).rules, staleTime: 600_000 });
 
 // ---------- versions / eval / gate / readiness ----------
-export const useVersions = (targetId?: string) => useQuery({ queryKey: ['versions', targetId ?? ''], queryFn: () => get<T.VersionRow[]>('/versions', { target_id: targetId }) });
+export const useVersions = (targetId?: string) => useQuery({ queryKey: ['versions', targetId ?? ''], queryFn: () => get<T.VersionRow[]>('/versions', { target_id: targetId }), select: (d) => visible(d, (v) => v.id) });
 export const useEvalRuns = (q: { candidate_version?: string; status?: string } = {}) => useQuery({ queryKey: ['eval', 'runs', q], queryFn: () => get<T.EvalRun[]>('/eval/runs', q) });
 export const useEvalRun = (id?: string | null) => useQuery({ queryKey: ['eval', 'run', id], queryFn: () => get<T.EvalRun>(`/eval/runs/${id}`), enabled: !!id });
 export const useEvalSegments = (id?: string | null) => useQuery({ queryKey: ['eval', 'segments', id], queryFn: () => getOr<T.EvalSegment[]>(`/eval/runs/${id}/segments`, []), enabled: !!id });
@@ -134,6 +139,6 @@ export function useCreateVersion() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (b: T.VersionCreate) => post<T.VersionRow>('/versions', b), onSuccess: () => void qc.invalidateQueries({ queryKey: ['versions'] }) });
 }
-export const usePrompts = () => useQuery({ queryKey: ['prompts'], queryFn: () => get<T.PromptRegistryEntry[]>('/prompts') });
+export const usePrompts = () => useQuery({ queryKey: ['prompts'], queryFn: () => get<T.PromptRegistryEntry[]>('/prompts'), select: (d) => visible(d, (p) => p.name.replace(/^arena\.agent\./, '')) });
 export const useJudgeConfig = () => useQuery({ queryKey: ['judge', 'config'], queryFn: () => get<T.JudgeConfig>('/judge/config') });
 export const useCalibration = () => useQuery({ queryKey: ['calibration'], queryFn: () => getOr<T.CalibrationReport | null>('/calibration', null) });

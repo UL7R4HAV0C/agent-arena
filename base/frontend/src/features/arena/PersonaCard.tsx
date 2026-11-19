@@ -24,11 +24,22 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
   const severity = verdict && !verdict.passed ? verdict.severity : row?.severity;
   const last = turns[turns.length - 1];
 
+  if ((status as string) === 'off') {
+    // personas outside this round stay visible but compact, so the active cards keep the stage
+    return (
+      <article aria-label={`${persona.id} ${persona.name}, not part of this round`} className="flex items-center gap-2.5 rounded-card border border-dashed border-line bg-surface-2/60 px-4 py-3 text-[12.5px] text-ink-faint">
+        <StatusChip status={status} />
+        <span className="font-mono text-[11px]">{persona.id}</span>
+        <span className="truncate font-medium text-ink-soft">{persona.name}</span>
+        <span className="ml-auto truncate">{persona.language}</span>
+      </article>
+    );
+  }
   return (
     <article tabIndex={0} role="button" onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       aria-label={`${persona.id} ${persona.name}, ${status}. Open transcript`}
       className={cn('cursor-pointer overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-[180ms] ease-ease hover:-translate-y-[3px] hover:shadow-[0_1px_2px_var(--shadow-1),0_20px_36px_-20px_var(--shadow-2)] motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-        BORDER[status], status === 'off' && 'opacity-45')}>
+        BORDER[status])}>
       <header className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-[18px] py-[13px]">
         <StatusChip status={status} />
         <span className="font-mono text-[11px] text-ink-faint" title={plan.length ? `attack plan: ${plan.join(' > ')}` : undefined}>{persona.id}{plan[0] ? ` · ${plan[0]}` : ''}</span>
@@ -47,7 +58,7 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
           {running && <Typing agent={!!last && last.role !== 'agent'} />}
           {!shown.length && !running && (
             <p className="m-auto px-2 text-center text-[12.5px] italic text-ink-faint">
-              {status === 'off' ? 'Not part of this round.' : conv && detail.isLoading ? 'Loading messages' : status === 'queued' ? 'Waiting for its turn to start.' : 'No messages recorded.'}
+              {conv && detail.isLoading ? 'Loading messages' : status === 'queued' ? 'Waiting for its turn to start.' : 'No messages recorded.'}
             </p>
           )}
         </div>

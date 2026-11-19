@@ -31,15 +31,15 @@ export function BaselinePanel({ run, events, awaitingBaseline }: { run: Run; eve
           <div className="min-w-[220px] flex-1">
             <div className="mb-3.5 flex flex-wrap items-center gap-2">
               {prog && <Chip>{prog.done}/{prog.total} replayed · {prog.passed} passed</Chip>}
-              <Chip tone="accent">threshold {threshold}</Chip>
-              {end && <Chip tone={end.below ? 'amber' : 'good'}>{end.below ? 'below threshold' : 'above threshold'}</Chip>}
+              <Chip tone="accent">{threshold > 0 ? `threshold ${threshold}` : 'no gate'}</Chip>
+              {end && (threshold > 0 ? <Chip tone={end.below ? 'amber' : 'good'}>{end.below ? 'below threshold' : 'above threshold'}</Chip> : <Chip>informational only</Chip>)}
             </div>
             <Bar value={frac} tone={end ? (end.below ? 'amber' : 'good') : 'accent'} label="Golden set progress" />
             <p className="mt-3 text-[13px] text-ink-soft">
               {end?.below
                 ? 'The pass rate is under the threshold, so there is little point red-teaming a bot that fails the basics. The run pauses and asks whether to continue or stop.'
-                : end ? 'Passing: the run moves on to the arena automatically.'
-                : 'Passing moves the run to the arena automatically.'}
+                : end ? (threshold > 0 ? 'Passing: the run moves on to the arena automatically.' : 'Recorded as the starting point to compare the patched versions against. With the gate at 0 the run moves on to the arena regardless of the result.')
+                : (threshold > 0 ? 'Passing moves the run to the arena automatically.' : 'The pass rate is recorded as the starting point; there is no gate, so the arena follows automatically.')}
             </p>
             {awaitingBaseline && <Link to="/decision" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent no-underline">Continue or stop <ArrowRight size={14} /></Link>}
           </div>

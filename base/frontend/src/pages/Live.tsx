@@ -65,7 +65,7 @@ export default function LivePage() {
       <StatRow className="rise">
         <Stat tone="accent" value={`${Math.max(1, run.current_round)}${rounds ? `/${rounds}` : ''}`} label="Round" detail={`attempt ${Math.max(1, run.current_attempt)}`} />
         <Stat value={lineage} label="Version" />
-        <Stat tone={cap && run.calls_used > cap * 0.85 ? 'bad' : undefined} value={num(run.calls_used)} label="calls used" detail={cap ? `/ ${num(cap)} cap` : undefined} />
+        <Stat tone={cap && run.calls_used > cap * 0.85 ? 'bad' : undefined} value={num(run.calls_used)} label="arena calls used" detail={cap ? `/ ${num(cap)} cap` : undefined} />
         <Stat value={elapsed} label="elapsed" />
         <Stat tone={run.status === 'completed' ? 'good' : ['failed', 'killed'].includes(run.status) ? 'bad' : undefined} value={STATUS_LABEL[run.status]} label="status" />
       </StatRow>

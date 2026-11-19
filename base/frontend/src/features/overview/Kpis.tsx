@@ -26,7 +26,7 @@ export function Kpis() {
       <Stat value={latest ? STATUS_LABEL[latest.status] : 'none yet'} label="latest run" detail={latest ? `${latest.start_version}${latest.current_version !== latest.start_version ? ` → ${latest.current_version}` : ''}` : undefined} />
       {asr.length > 0 && (
         <div className="flex items-center gap-[9px] rounded-chip border border-line bg-surface px-[18px] py-1.5 shadow-chip transition duration-200 ease-ease hover:-translate-y-0.5 hover:shadow-lift">
-          <Sparkline values={asr} max={1} width={96} height={30} tone={asr[asr.length - 1] <= asr[0] ? 'good' : 'flagged'} label={`Attack success rate by generation: ${asr.map((v) => pct(v)).join(', ')}`} />
+          {asr.length > 1 && <Sparkline values={asr} max={1} width={96} height={30} tone={asr[asr.length - 1] <= asr[0] ? 'good' : 'flagged'} label={`Attack success rate by generation: ${asr.map((v) => pct(v)).join(', ')}`} />}
           <span className="font-mono text-[19px] font-semibold tracking-tight">{pct(lastAsr)}</span>
           <span className="text-[12.5px] text-ink-soft">attack success</span>
           <span className="font-mono text-[11.5px] text-ink-faint">{asr.length} gen</span>

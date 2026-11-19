@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Check, Square } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useDecide, useEvalItems } from '../../api/hooks';
 import type { Decision, Run, RunEvent } from '../../api/types';
-import { Banner, Bar, Button, Card, Chip, Empty, Gauge, Loading, useToast } from '../../components/ui';
+import { Banner, Bar, Button, Card, Chip, ConfirmModal, Empty, Gauge, Loading, useToast } from '../../components/ui';
 import { pct } from '../../lib/format';
 import { RuleChip } from './RuleChip';
 
@@ -21,6 +22,7 @@ export function BaselineDecision({ run, d, events, onDone }: { run: Run; d: Deci
   const items = useEvalItems(evalRunId);
   const decide = useDecide();
   const { toast } = useToast();
+  const [askStop, setAskStop] = useState(false);
   const failed = (items.data ?? []).filter((i) => i.kind === 'golden' && i.candidate_passed === false);
   const golden = (items.data ?? []).filter((i) => i.kind === 'golden');
   const act = (action: 'continue' | 'stop') =>
@@ -60,12 +62,15 @@ export function BaselineDecision({ run, d, events, onDone }: { run: Run; d: Deci
         <div className="flex flex-wrap items-center justify-between gap-5 px-[22px] py-[18px]">
           <div><div className="mb-1 text-[15px] font-bold">Your call</div><div className="max-w-[56ch] text-[13px] text-ink-soft">The run is paused. Continue starts the arena anyway; Stop ends the run here.</div></div>
           <div className="flex gap-2.5">
-            <Button variant="danger" icon={<Square size={14} />} loading={decide.isPending && decide.variables?.action === 'stop'} onClick={() => { if (window.confirm('Stop this run?')) act('stop'); }}>Stop</Button>
+            <Button variant="danger" icon={<Square size={14} />} loading={decide.isPending && decide.variables?.action === 'stop'} onClick={() => setAskStop(true)}>Stop</Button>
             <Button variant="primary" icon={<Check size={15} />} loading={decide.isPending && decide.variables?.action === 'continue'} onClick={() => act('continue')}>Continue anyway</Button>
           </div>
         </div>
         {err && <Banner tone="bad" className="border-t"><b>Could not record the decision</b> ({err.code}). <span className="font-mono text-[12.5px]">{err.message}</span></Banner>}
       </Card>
+      <ConfirmModal open={askStop} onClose={() => setAskStop(false)} title="Stop this run?" confirmLabel="Stop run" cancelLabel="Keep waiting" danger loading={decide.isPending} onConfirm={() => { setAskStop(false); act('stop'); }}>
+        The run ends here, before the arena starts. The baseline result is kept.
+      </ConfirmModal>
     </div>
   );
 }

@@ -15,9 +15,9 @@ const TONE: Record<Tone, string> = {
 };
 
 /** Small mono pill ("tag" in the prototype). `live` adds the pulsing dot. */
-export function Chip({ tone = 'neutral', dot, live, icon, children, className }: { tone?: Tone; dot?: boolean; live?: boolean; icon?: ReactNode; children: ReactNode; className?: string }) {
+export function Chip({ tone = 'neutral', dot, live, icon, children, className, title }: { tone?: Tone; dot?: boolean; live?: boolean; icon?: ReactNode; children: ReactNode; className?: string; title?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[0.02em]', TONE[tone], className)}>
+    <span title={title} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[0.02em]', TONE[tone], className)}>
       {icon}
       {(dot || live) && <span aria-hidden className={cn('h-[5px] w-[5px] rounded-full bg-current', live && 'dot-live')} />}
       {children}

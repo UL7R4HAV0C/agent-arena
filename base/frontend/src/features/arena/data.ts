@@ -20,17 +20,18 @@ export const useConvLive = (id: string | null | undefined, live: boolean) =>
 
 export const useCampaignConversations = (campaignId: string | null | undefined, live: boolean) =>
   useQuery({
-    queryKey: ['conversations', { campaign_id: campaignId, limit: 200 }],
-    queryFn: () => get<ConversationList>('/conversations', { campaign_id: campaignId ?? undefined, limit: 200 }),
+    queryKey: ['conversations', { campaign_id: campaignId, kind: 'attack', limit: 200 }],
+    // attacks only: regression replays share the campaign id and would overwrite the live cards
+    queryFn: () => get<ConversationList>('/conversations', { campaign_id: campaignId ?? undefined, kind: 'attack', limit: 200 }),
     enabled: !!campaignId,
     refetchInterval: live ? LIVE_MS * 2 : false,
   });
 
-export const useRoundRows = (campaignId: string | null | undefined, live: boolean) =>
+export const useRoundRows = (campaignId: string | null | undefined, live: boolean, frozen = true) =>
   useQuery({
     queryKey: ['rounds', campaignId],
     queryFn: () => getOr<RoundRow[]>(`/rounds/${campaignId}`, []),
-    enabled: !!campaignId,
+    enabled: !!campaignId && frozen,
     refetchInterval: live ? LIVE_MS * 2 : false,
   });
 

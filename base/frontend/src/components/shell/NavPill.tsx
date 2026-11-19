@@ -26,7 +26,7 @@ export function NavPill({ dotFor }: { dotFor?: string }) {
       {NAV.map((n, i) => {
         const Icon = n.icon;
         return (
-          <NavLink key={n.path} to={n.path}
+          <NavLink key={n.path} to={n.path} title={n.label}
             className={cn('relative z-[1] flex items-center gap-[7px] whitespace-nowrap rounded-full px-[11px] py-2 text-[13px] font-semibold text-ink-soft transition duration-150 ease-ease hover:text-ink active:scale-[0.96] aria-[current]:text-accent')}>
             <Icon size={16} aria-hidden />
             <span className="label">{n.label}</span>

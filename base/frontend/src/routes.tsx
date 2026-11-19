@@ -1,16 +1,18 @@
 /** Router + nav config in one place. Each page lives in its own file under src/pages (one owner per file). */
+import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Activity, BookMarked, CirclePlus, Flag, GitCompare, LayoutDashboard, SearchCheck, Settings2, Users, type LucideIcon } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
-import OverviewPage from './pages/Overview';
-import NewRunPage from './pages/NewRun';
-import LivePage from './pages/Live';
-import ArenaPage from './pages/Arena';
-import FindingsPage from './pages/Findings';
-import DecisionPage from './pages/Decision';
-import ResultPage from './pages/Result';
-import PromptsPage from './pages/Prompts';
-import SettingsPage from './pages/Settings';
+import { Loading } from './components/ui';
+const OverviewPage = lazy(() => import('./pages/Overview'));
+const NewRunPage = lazy(() => import('./pages/NewRun'));
+const LivePage = lazy(() => import('./pages/Live'));
+const ArenaPage = lazy(() => import('./pages/Arena'));
+const FindingsPage = lazy(() => import('./pages/Findings'));
+const DecisionPage = lazy(() => import('./pages/Decision'));
+const ResultPage = lazy(() => import('./pages/Result'));
+const PromptsPage = lazy(() => import('./pages/Prompts'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
 
 export interface NavItem { path: string; label: string; icon: LucideIcon; element: React.ReactElement }
 
@@ -32,7 +34,7 @@ export function AppRoutes() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/overview" replace />} />
-          {NAV.map((n) => <Route key={n.path} path={n.path} element={n.element} />)}
+          {NAV.map((n) => <Route key={n.path} path={n.path} element={<Suspense fallback={<Loading label="Loading page" className="py-24" />}>{n.element}</Suspense>} />)}
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Route>
       </Routes>

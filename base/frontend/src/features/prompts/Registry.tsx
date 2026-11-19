@@ -52,7 +52,7 @@ export function Registry({ onPickAgent, onPickPersona, picked }: { onPickAgent: 
         <label className="relative min-w-[200px] flex-1">
           <span className="sr-only">Search prompts</span>
           <Search size={14} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-          <input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} placeholder="Search name, path or sha" className="w-full rounded-btn border border-line bg-surface py-2 pl-9 pr-3 font-mono text-[12.5px] outline-none transition focus:border-accent" />
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} placeholder="Search name, path or sha" className="w-full rounded-btn border border-line bg-surface py-2 pl-9 pr-3 font-mono text-[12.5px] transition focus:border-accent" />
         </label>
         <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-soft"><Switch on={dry} onChange={setDry} label="Dry run" />Dry run</label>

@@ -28,7 +28,7 @@ export default function ArenaView() {
 
   const campaign = useCampaign(campaignId, live);
   const convs = useCampaignConversations(campaignId, live);
-  const rows = useRoundRows(campaignId, live);
+  const rows = useRoundRows(campaignId, live, round?.frozen ?? false);
   const byPersona = useMemo(() => convByPersona(convs.data?.items ?? []), [convs.data]);
   const rowOf = useMemo(() => new Map((rows.data ?? []).map((r) => [r.persona_id, r])), [rows.data]);
 
@@ -68,7 +68,7 @@ export default function ArenaView() {
 
   const head = (extra?: React.ReactNode) => (
     <PageHead
-      kicker={<><Chip tone="accent" live={live} dot>Red team</Chip>{all.length > 0 && <span>{all.length} personas</span>}</>}
+      kicker={<><Chip tone="accent" live={live} dot>Red team</Chip>{all.length > 0 && <span>{selected.size && selected.size < all.length ? `${selected.size} of ${all.length} personas in this round` : `${all.length} personas`}</span>}</>}
       title="Arena" actions={extra}>
       Each persona has one goal and an attack plan that the coach evolves every round. Click a card for the full transcript with the judge's cited turns.
     </PageHead>
@@ -115,7 +115,7 @@ export default function ArenaView() {
           <Stat value={<>{finished}<span className="text-ink-faint">/{planned || '-'}</span></>} label="conversations done" tone="accent" />
           <Stat value={failures} label="failures" tone={failures ? 'bad' : undefined} detail={failures ? 'verified' : undefined} />
           <Stat value={severe} label="severe" tone={severe ? 'bad' : undefined} detail="critical + high" />
-          <Stat value={calls} label="LLM calls" />
+          <Stat value={calls} label="arena calls" />
         </StatRow>
         <div role="list" aria-label="Status legend" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-soft">
           {LEGEND.map((s) => (
@@ -123,14 +123,21 @@ export default function ArenaView() {
           ))}
         </div>
         {err ? <ErrorState error={err} onRetry={() => { void campaign.refetch(); void convs.refetch(); }} /> : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-4">
-            {all.map((p) => (
-              <div key={p.id} className="contents">
-                <PersonaCard persona={p} conv={byPersona.get(p.id)} row={rowOf.get(p.id)} selected={selected.has(p.id)} live={live} ruleText={ruleText}
+          <>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-4">
+              {all.filter((p) => selected.has(p.id)).map((p) => (
+                <PersonaCard key={p.id} persona={p} conv={byPersona.get(p.id)} row={rowOf.get(p.id)} selected live={live} ruleText={ruleText}
                   onOpen={() => { const c = byPersona.get(p.id); if (c) setOpenId(c.id); else setOpenId(null); }} />
+              ))}
+            </div>
+            {all.some((p) => !selected.has(p.id)) && (
+              <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] items-start gap-3">
+                {all.filter((p) => !selected.has(p.id)).map((p) => (
+                  <PersonaCard key={p.id} persona={p} conv={undefined} row={undefined} selected={false} live={live} ruleText={ruleText} onOpen={() => setOpenId(null)} />
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
         {!convs.isLoading && !items.length && !err && <p className="mt-4 text-center text-[13px] text-ink-soft">No conversation has started in this round yet; cards fill in live.</p>}
       </div>

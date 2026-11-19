@@ -6,7 +6,8 @@ import { useActiveRunId } from '../../state/activeRun';
 import { useRun, type UseRun } from '../../api/runStore';
 import type { Run } from '../../api/types';
 
-export interface RoundRef { round: number; campaignId: string }
+/** `frozen` = the round table exists on the server (GET /rounds/{campaign} 404s until verify has frozen the round). */
+export interface RoundRef { round: number; campaignId: string; frozen: boolean }
 
 export interface RoundSource {
   /** true when ?campaign= overrides the run */
@@ -28,13 +29,17 @@ export function useRoundSource(): RoundSource {
   const rs = useRun(override ? null : runId);
   const run = override ? null : rs.run;
   const rounds = useMemo<RoundRef[]>(() => {
-    if (override) return override.split(',').map((s) => s.trim()).filter(Boolean).map((campaignId, i) => ({ round: i + 1, campaignId }));
+    if (override) return override.split(',').map((s) => s.trim()).filter(Boolean).map((campaignId, i) => ({ round: i + 1, campaignId, frozen: true }));
     if (!run) return [];
     const m = new Map<number, string>();
     for (const [k, v] of Object.entries(run.campaign_ids ?? {})) if (v) m.set(Number(k), v);
     for (const r of run.rounds ?? []) if (r.campaign_id) m.set(r.round, r.campaign_id);
-    return [...m.entries()].map(([round, campaignId]) => ({ round, campaignId })).sort((a, b) => a.round - b.round);
-  }, [override, run]);
+    const verifyDone = rs.stageStates.verify.state === 'done';
+    return [...m.entries()].map(([round, campaignId]) => ({
+      round, campaignId,
+      frozen: round < run.current_round || (run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0) || (round === run.current_round && verifyDone),
+    })).sort((a, b) => a.round - b.round);
+  }, [override, run, rs.stageStates.verify.state]);
   return {
     override: !!override, run, runState: rs, rounds, live: !override && rs.isLive, currentRound: run?.current_round ?? 0,
     loading: !override && (runsLoading || (!!runId && rs.loading && !rs.run)), error: override ? null : rs.error,

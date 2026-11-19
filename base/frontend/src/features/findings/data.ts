@@ -13,6 +13,7 @@ export function useAllRounds(rounds: RoundRef[], liveRound: number | null) {
     queries: rounds.map((r) => ({
       queryKey: ['rounds', r.campaignId],
       queryFn: () => getOr<RoundRow[]>(`/rounds/${r.campaignId}`, []),
+      enabled: r.frozen,
       refetchInterval: liveRound === r.round ? LIVE_MS * 2 : (false as const),
     })),
   });

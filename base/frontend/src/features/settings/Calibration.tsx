@@ -73,7 +73,7 @@ export function Calibration() {
         <p><b className="text-ink">This spends LLM calls.</b> It runs the judge over the human-labelled conversations of the chosen split ({judge.data ? `ensemble k=${judge.data.ensemble_k}` : 'ensemble'}), counted against the calibration cap in config/budget.yaml.</p>
         <p><b className="text-ink">It needs human labels.</b> The labelled set must already exist; if it does not, the API refuses with a calibration error.</p>
         <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Split</span>
-          <select value={split} onChange={(e) => setSplit(e.target.value as Split)} className="w-full cursor-pointer rounded-btn border border-line bg-surface px-3 py-2 font-mono text-[12.5px] text-ink outline-none focus:border-accent">
+          <select value={split} onChange={(e) => setSplit(e.target.value as Split)} className="w-full cursor-pointer rounded-btn border border-line bg-surface px-3 py-2 font-mono text-[12.5px] text-ink focus:border-accent">
             {(['tune', 'calibrate', 'holdout'] as Split[]).map((s) => <option key={s} value={s}>{s}</option>)}
           </select></label>
         <p className="text-[12.5px]">{SPLIT_HELP[split]}</p>

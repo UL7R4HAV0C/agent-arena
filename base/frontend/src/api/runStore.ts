@@ -4,7 +4,7 @@
  * One poller per run id is shared by every component that subscribes (ref counted, module-level store):
  *   - GET /runs/{id}                      every 1.5 s while the run is live (slow poll once terminal)
  *   - GET /runs/{id}/events?after=<last>  every 1.5 s, cursor based, deduped by event id
- *   - optional SSE (`useRun(id, {sse:true})`): GET /runs/{id}/stream merges events as they arrive
+ *   - SSE (default; `useRun(id, {sse:false})` to disable): GET /runs/{id}/stream merges events as they arrive, polling is the fallback
  * Everything derived (stageStates, byPersona, activeStage ...) is computed from the run + events.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
@@ -59,21 +59,38 @@ class RunChannel {
     this.timer = null;
     this.closeSse();
   }
+  /** SSE is the fast path while the run is live; polling stays as the safety net and the fallback. */
   requestSse(on: boolean) {
     this.wantSse += on ? 1 : -1;
     if (this.wantSse > 0) this.openSse();
     else this.closeSse();
   }
+  private sseErrors = 0;
   private openSse() {
-    if (this.es || this.stopped || typeof EventSource === 'undefined') return;
-    const es = new EventSource(`${API_BASE}/runs/${this.runId}/stream`);
+    if (this.es || this.stopped || this.sseDone || typeof EventSource === 'undefined') return;
+    const es = new EventSource(`${API_BASE}/runs/${this.runId}/stream${this.snap.lastId ? `?after=${this.snap.lastId}` : ''}`);
     es.addEventListener('run', (m) => {
-      try { this.merge([JSON.parse((m as MessageEvent).data) as RunEvent]); } catch { /* ignore malformed frame */ }
+      try {
+        const ev = JSON.parse((m as MessageEvent).data) as RunEvent;
+        this.merge([ev]);
+        if (ev.kind === 'run_end') { this.sseDone = true; this.closeSse(); this.refresh(); }
+        else if (ev.kind !== 'progress') this.refresh(); // stage boundary: refetch the run row right away
+      } catch { /* ignore malformed frame */ }
     });
-    es.onopen = () => this.set({ sseConnected: true });
-    es.onerror = () => this.set({ sseConnected: false }); // EventSource retries itself; polling keeps working
+    es.onopen = () => { this.sseErrors = 0; this.set({ sseConnected: true }); };
+    es.onerror = () => {
+      this.set({ sseConnected: false });
+      this.sseErrors += 1;
+      // the server closes the stream when the run is terminal: do not let EventSource reconnect forever
+      if (this.sseDone || es.readyState === EventSource.CLOSED || this.sseErrors >= 3 || (this.snap.run && TERMINAL_RUN_STATUSES.includes(this.snap.run.status))) {
+        if (this.sseErrors >= 3) this.sseGaveUp = true;
+        this.closeSse();
+      }
+    };
     this.es = es;
   }
+  private sseDone = false;
+  private sseGaveUp = false;
   private closeSse() {
     this.es?.close();
     this.es = null;
@@ -96,7 +113,7 @@ class RunChannel {
     try {
       const [run, page] = await Promise.all([
         get<Run>(`/runs/${this.runId}`),
-        get<RunEventsPage>(`/runs/${this.runId}/events`, { after: this.snap.lastId, limit: 500 }).catch(() => null),
+        this.snap.sseConnected && this.snap.events.length ? Promise.resolve(null) : get<RunEventsPage>(`/runs/${this.runId}/events`, { after: this.snap.lastId, limit: 500 }).catch(() => null),
       ]);
       if (this.stopped) return;
       this.set({ run, error: null, loading: false });
@@ -112,6 +129,8 @@ class RunChannel {
     }
     if (this.stopped) return;
     const terminal = this.snap.run && TERMINAL_RUN_STATUSES.includes(this.snap.run.status);
+    if (terminal) { this.sseDone = true; this.closeSse(); }
+    else if (this.snap.run && this.wantSse > 0 && !this.es && !this.sseGaveUp) this.openSse();
     this.timer = setTimeout(() => void this.tick(), terminal ? POLL_TERMINAL_MS : POLL_MS);
   }
 }
@@ -137,7 +156,7 @@ const n = (x: unknown) => (typeof x === 'number' ? x : 0);
 function progressMetric(stage: string, p: Record<string, unknown>): string | null {
   switch (stage) {
     case 'baseline': return `${n(p.passed)}/${n(p.done)} passed of ${n(p.total)}`;
-    case 'arena': return `${n(p.done)}/${n(p.planned)} conversations`;
+    case 'arena': return `${n(p.done)}/${n(p.planned)} convos`;
     case 'judge': return `${n(p.judged)}/${n(p.total)} judged`;
     default: return null;
   }
@@ -145,7 +164,7 @@ function progressMetric(stage: string, p: Record<string, unknown>): string | nul
 function endMetric(stage: string, p: Record<string, unknown>): { metric: string; failed?: boolean } {
   switch (stage) {
     case 'baseline': return { metric: `pass ${pct(p.pass_rate)}`, failed: p.below_threshold === true };
-    case 'arena': return { metric: p.done !== undefined ? `${n(p.done)} conversations` : 'done' };
+    case 'arena': return { metric: p.conversations !== undefined || p.done !== undefined ? `${n(p.conversations ?? p.done)} convos` : 'done' };
     case 'judge': return { metric: p.judged !== undefined ? `${n(p.judged)} judged` : 'done' };
     case 'verify': return { metric: `${n(p.verified)} verified, ${n(p.clean)} clean` };
     case 'patch': return { metric: `${String(p.version ?? '')} ${n(p.words_before)}→${n(p.words_after)}w` };
@@ -168,6 +187,7 @@ export function deriveStageStates(run: Run | null, events: RunEvent[]): StageSta
   for (const e of events) {
     const stage = e.stage as StageId | null;
     if (!stage || !(STAGE_IDS as readonly string[]).includes(stage)) continue;
+    if (stage !== 'agent' && st.agent.state === 'active') st.agent = { ...st.agent, state: 'done' }; // the agent stage never emits stage_end
     if (e.kind === 'stage_start') {
       if (stage === 'arena') reset('arena');
       else if (stage === 'patch' && !st.patch.skipped) reset('patch');
@@ -181,6 +201,7 @@ export function deriveStageStates(run: Run | null, events: RunEvent[]): StageSta
       st[stage] = { state: r.failed ? 'failed' : 'done', metric: r.metric };
     }
   }
+  if (st.agent.state === 'active' && (STAGE_IDS.some((s) => s !== 'agent' && st[s].state !== 'idle') || (run && run.stage !== 'agent' && run.stage != null) || (run && !run.stage))) st.agent = { ...st.agent, state: 'done' };
   if (run) {
     const pd = run.pending_decision;
     if (run.status === 'awaiting_decision' && pd?.status === 'pending') {
@@ -229,7 +250,7 @@ export interface UseRun {
 export function useRun(runId?: string | null, opts: { sse?: boolean } = {}): UseRun {
   const ch = runId ? channelFor(runId) : null;
   const snap = useSyncExternalStore(ch ? ch.subscribe : NONE_CHANNEL.subscribe, ch ? ch.getSnapshot : NONE_CHANNEL.getSnapshot);
-  const sse = !!opts.sse;
+  const sse = opts.sse !== false; // SSE by default, automatic polling fallback (see RunChannel)
   useEffect(() => {
     if (!ch || !sse) return;
     ch.requestSse(true);

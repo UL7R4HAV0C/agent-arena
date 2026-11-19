@@ -6,7 +6,7 @@ import { num } from '../../lib/format';
 import { NUM, TABLE, TD, TH } from '../../lib/tbl';
 
 const fmtTs = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? iso : d.toLocaleString('en-GB', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); };
-const sel = 'cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 font-mono text-[12.5px] font-semibold text-ink outline-none hover:border-line-strong focus:border-accent';
+const sel = 'cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 font-mono text-[12.5px] font-semibold text-ink hover:border-line-strong focus:border-accent';
 
 export function Ledger() {
   const [activity, setActivity] = useState('');
