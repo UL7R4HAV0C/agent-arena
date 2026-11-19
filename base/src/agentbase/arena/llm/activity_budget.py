@@ -29,6 +29,11 @@ def activity_of(scope_id: str) -> str | None:
     return prefix if prefix in ACTIVITIES else None
 
 
+def scope_for(activity: str, ident: object) -> str:
+    """`scope_for("eval", run_id)` -> `eval:<run_id>`. One prefix per run, shared by baseline and candidate."""
+    return f"{activity}:{ident}"
+
+
 def provider_of(model: str) -> str | None:
     """Map a model name to a capped provider (`sarvam`, `deepseek`); anything else is not capped."""
     low = (model or "").lower()
@@ -191,6 +196,7 @@ __all__ = [
     "PROVIDERS",
     "ActivityBudget",
     "activity_of",
+    "scope_for",
     "baseline_counts",
     "current_summary",
     "fetch_ledger_rows",

@@ -20,6 +20,8 @@ class ArenaSettings(BaseSettings):
 
     arena_llm_mode: Literal["fake", "live"] = "fake"
     arena_seed: int = 20261119
+    # Response cache for temperature-0 judge/patcher/agent calls (live mode only, never fake mode). off|on.
+    arena_llm_cache: Literal["off", "on"] = "on"
 
     # Optional second provider for the judge and the optional voice adapter.
     openai_compat_base_url: str = ""
@@ -90,7 +92,7 @@ class ArenaSettings(BaseSettings):
     agents_url: str = "http://agents:8002"
 
     # Sandbox egress allowlist (host:port, comma separated). Registered targets are always allowed too.
-    arena_internal_hosts: str = "mock-lender:8001,agents:8002,mlflow:5000"
+    arena_internal_hosts: str = "mock-lender:8001,agents:8002"
     arena_llm_hosts: str = "generativelanguage.googleapis.com:443"
 
     # Runner limits.

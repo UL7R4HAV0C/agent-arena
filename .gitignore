@@ -27,3 +27,7 @@ base/data/*
 base/sealed/
 base/data/reports/
 base/data/recordings/
+
+# LLM response cache
+data/llm_cache/
+base/data/llm_cache/

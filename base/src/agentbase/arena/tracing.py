@@ -23,6 +23,16 @@ _warned: set[str] = set()
 current_session_id: ContextVar[str | None] = ContextVar("arena_trace_session_id", default=None)
 
 
+@contextmanager
+def session_scope(session_id: str | None) -> Iterator[None]:
+    """Make `session_id` the default span session id for LLM calls made inside the block."""
+    token = current_session_id.set(session_id)
+    try:
+        yield
+    finally:
+        current_session_id.reset(token)
+
+
 def _mlflow() -> Any:
     import mlflow
 

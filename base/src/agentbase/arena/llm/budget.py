@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.errors import BudgetExceeded
 from agentbase.arena.llm import activity_budget as ab
+from agentbase.arena.llm import cache as llm_cache
 from agentbase.arena.llm.base import LLMClient, LLMRequest, LLMResponse
 from agentbase.arena.tracing import llm_span
 
@@ -202,7 +203,8 @@ class BudgetGuard:
     ) -> None:
         tokens_in = resp.input_tokens if resp else 0
         tokens_out = resp.output_tokens if resp else 0
-        self._token_use[scope_id] += tokens_in + tokens_out
+        if status != "cache":  # cache hits cost nothing: not counted against token caps
+            self._token_use[scope_id] += tokens_in + tokens_out
         row = {
             "scope_id": scope_id,
             "role": role,
@@ -259,6 +261,15 @@ class GuardedClient:
     async def _complete(self, req: LLMRequest) -> LLMResponse:
         guard = self.guard
         est = sum(len(m.content) for m in req.messages) // 4 + req.max_output_tokens
+        key = None
+        if llm_cache.enabled_for(req):
+            key = llm_cache.cache_key(
+                req, getattr(self._inner, "provider", type(self._inner).__name__), getattr(self._inner, "model", "")
+            )
+            hit = llm_cache.get(key)
+            if hit is not None:  # no acquire: not counted against caps or the hourly limit
+                await guard.record(req.scope_id, req.role, hit, "cache", 0)
+                return hit
         attempts = len(BACKOFF_SECONDS)
         for attempt in range(attempts):
             await guard.acquire(req.scope_id, req.role, est)
@@ -275,6 +286,8 @@ class GuardedClient:
                 continue
             latency = int((time.monotonic() - started) * 1000)
             await guard.record(req.scope_id, req.role, resp, "refused" if resp.refused else "ok", latency)
+            if key is not None and not resp.refused:
+                llm_cache.put(key, resp)
             return resp
         raise AssertionError("unreachable")
 

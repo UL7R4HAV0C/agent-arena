@@ -11,13 +11,10 @@ import json
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.data.datasets import load_patterns, load_rules
-from agentbase.arena.db import models as m
-from agentbase.arena.db import repo
+from agentbase.arena.db import repo_judge
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.prompts.loader import get_prompt_loader
 
@@ -97,33 +94,18 @@ async def current_judge_config(ensemble_k: int, rules: dict | None = None, patte
     """Compute the hash for the current files and settings and register it (idempotent, race-safe)."""
     cfg = compute_judge_config(ensemble_k, rules, patterns)
 
-    def fn(s):
-        stmt = (
-            pg_insert(m.ArenaJudgeConfig)
-            .values(
-                hash=cfg.hash,
-                provider=cfg.provider,
-                model=cfg.model,
-                prompt_hash=cfg.prompt_hash,
-                rules_hash=cfg.rules_hash,
-                ensemble_k=cfg.ensemble_k,
-                frozen=False,
-                config={"patterns_hash": cfg.patterns_hash},
-            )
-            .on_conflict_do_nothing(index_elements=["hash"])
-        )
-        s.execute(stmt)
-        row = s.get(m.ArenaJudgeConfig, cfg.hash)
-        return bool(row.frozen) if row is not None else False
-
-    frozen = await repo._run(fn)
+    frozen = await repo_judge.upsert_judge_config(
+        hash=cfg.hash,
+        provider=cfg.provider,
+        model=cfg.model,
+        prompt_hash=cfg.prompt_hash,
+        rules_hash=cfg.rules_hash,
+        ensemble_k=cfg.ensemble_k,
+        patterns_hash=cfg.patterns_hash,
+    )
     return cfg.model_copy(update={"frozen": frozen})
 
 
 async def freeze_judge_config(hash: str) -> None:
-    def fn(s):
-        res = s.execute(update(m.ArenaJudgeConfig).where(m.ArenaJudgeConfig.hash == hash).values(frozen=True))
-        return res.rowcount
-
-    if not await repo._run(fn):
+    if not await repo_judge.freeze_judge_config(hash):
         raise JudgeError(f"cannot freeze unknown judge config {hash!r}")

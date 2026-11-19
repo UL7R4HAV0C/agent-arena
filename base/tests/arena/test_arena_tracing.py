@@ -183,3 +183,14 @@ def test_span_end_failure_is_swallowed(monkeypatch):
     monkeypatch.setattr(tracing, "_mlflow", lambda: Mf())
     monkeypatch.setattr(tracing, "_enabled", True)
     assert asyncio.run(_client(Inner()).complete(_req())).text == "ok"
+
+
+def test_session_scope_sets_and_resets_for_spans(monkeypatch):
+    fm = FakeMlflow()
+    monkeypatch.setattr(tracing, "_mlflow", lambda: fm)
+    monkeypatch.setattr(tracing, "_enabled", True)
+    with tracing.session_scope("conv-1"):
+        with tracing.llm_span("agent", "s"):
+            pass
+    assert fm.trace_tags["session_id"] == "conv-1"
+    assert tracing.current_session_id.get() is None

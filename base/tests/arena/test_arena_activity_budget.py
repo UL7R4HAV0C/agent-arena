@@ -160,3 +160,10 @@ def test_admin_endpoint_returns_summary(monkeypatch):
     monkeypatch.setattr(ab, "fetch_ledger_rows", lambda: [])
     out = asyncio.run(routes_admin.admin_budget_activities())
     assert set(out["activities"]) >= set(ab.ACTIVITIES) and "total" in out
+
+
+def test_scope_for_round_trips_through_activity_of():
+    for act in ("eval", "redteam", "labelset", "loop", "external", "demo", "aa"):
+        assert ab.activity_of(ab.scope_for(act, "0000-1111")) == act
+    assert ab.activity_of(ab.scope_for("labelset", "graded:7")) == "labelset"
+    assert ab.activity_of(ab.scope_for("loop", "patch:v1")) == "loop"
