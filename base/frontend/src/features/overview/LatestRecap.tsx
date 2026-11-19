@@ -1,4 +1,4 @@
-import { ArrowRight, History } from 'lucide-react';
+import { ArrowRight, FileText, History } from 'lucide-react';
 import { useReadiness } from '../../api/hooks';
 import { useRun } from '../../api/runStore';
 import { TERMINAL_RUN_STATUSES, type Run } from '../../api/types';
@@ -48,6 +48,7 @@ export function LatestRecap({ runId, onOpen }: { runId: string; onOpen: (id: str
           <>
             <LinkButton to="/result" onClick={() => onOpen(run.id)} variant="primary" size="sm" icon={<ArrowRight size={14} />}>Open the result</LinkButton>
             <LinkButton to="/findings" onClick={() => onOpen(run.id)} size="sm">See the findings</LinkButton>
+            <LinkButton to={`/report?run=${run.id}`} onClick={() => onOpen(run.id)} size="sm" icon={<FileText size={14} />}>Report</LinkButton>
           </>
         ) : <LinkButton to="/live" onClick={() => onOpen(run.id)} variant="primary" size="sm" icon={<ArrowRight size={14} />}>Watch it live</LinkButton>}
       </div>

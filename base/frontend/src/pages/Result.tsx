@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flag, Hourglass } from 'lucide-react';
+import { FileText, Flag, Hourglass } from 'lucide-react';
 import { useRun } from '../api/runStore';
 import { Card, LinkButton, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow } from '../components/ui';
 import { pct } from '../lib/format';
@@ -23,7 +23,7 @@ export default function ResultPage() {
   const maxRounds = run?.config.rounds ?? 0;
   const version = run ? run.promoted_version ?? last?.version ?? run.current_version : null;
 
-  const head = (actions?: React.ReactNode) => <PageHead kicker={<Chip tone="accent" dot>Gate</Chip>} title="Round result and release" actions={actions}>Did the patch fix the attackers without breaking anything? The gate decides, then a clear next step follows.</PageHead>;
+  const head = (actions?: React.ReactNode) => <PageHead kicker={<Chip tone="accent" dot>Gate</Chip>} title="Round result and release" actions={<>{actions}{runId && <LinkButton to={`/report?run=${runId}`} size="sm" icon={<FileText size={14} />}>Report</LinkButton>}</>}>Did the patch fix the attackers without breaking anything? The gate decides, then a clear next step follows.</PageHead>;
 
   if (loading || (runId && r.loading && !run)) return <Page>{head()}<Card><Loading label="Loading the run" /></Card></Page>;
   if (!runId) return <Page>{head()}<Card><Empty icon={<Flag size={20} />} title="No round result yet" action={<LinkButton to="/new" variant="primary">Start a new run</LinkButton>}>After the first round finishes regression and evaluation, the outcome per persona, the statistical gate and the next step appear here.</Empty></Card></Page>;

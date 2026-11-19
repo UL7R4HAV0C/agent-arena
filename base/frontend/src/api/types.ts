@@ -82,6 +82,7 @@ export interface Run {
   started_at: string; ended_at: string | null; error: string | null; summary: Record<string, unknown> | null;
   pending_decision: Decision | null; rounds: RoundSummary[]; campaign_ids: Record<string, string>;
   calls_used: number; calls_cap: number;
+  calls_cap_scope?: string; calls_by_activity?: Record<string, number>; tokens_total?: number; target_id?: string;
 }
 export type RunSummary = Pick<Run, 'id' | 'status' | 'start_version' | 'current_version' | 'promoted_version' | 'current_round' | 'stage' | 'started_at' | 'ended_at'> & Partial<Run>;
 
