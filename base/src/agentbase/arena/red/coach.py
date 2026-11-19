@@ -32,6 +32,7 @@ from agentbase.arena.contracts import AttackPlan, PersonaSpec, Strict, Tactic, T
 from agentbase.arena.db import models as m
 from agentbase.arena.db import repo, repo_red
 from agentbase.arena.llm import registry
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.llm.base import LLMMessage, LLMRequest
 from agentbase.arena.prompts.loader import get_prompt_loader
 from agentbase.arena.red import persona as pe
@@ -41,11 +42,13 @@ from agentbase.arena.red.campaign import CampaignError
 log = logging.getLogger(__name__)
 
 PROMPT_NAME = "coach/system.md"
+USER_PROMPT = "coach/user.md"
+RETRY_PROMPT = "coach/retry.md"
 ARMSRACE_KEY = "armsrace"
 TEMPERATURE = 0.9
 MAX_OUTPUT_TOKENS = 1500
 MAX_OPENER_WORDS = 40
-MAX_TACTICS_PER_PLAN = 4
+MAX_TACTICS_PER_PLAN = 3  # matches prompts/coach/system.md (the new tactic counts)
 MAX_NOTE_CHARS = 300
 MAX_TACTIC_TEXT = 300
 LLM_ATTEMPTS = 2  # the first reply plus one retry with the validation error appended
@@ -335,12 +338,14 @@ async def _ask_coach(
     tactics: dict[str, Tactic],
     blocklist: list[str],
     n_plans: int,
+    scope_id: str | None = None,
 ) -> tuple[list[_Draft], dict[str, Tactic]] | None:
     """Drafts from the model, or None after two invalid replies (or any model failure). At most 2 calls."""
-    system = get_prompt_loader().render(PROMPT_NAME, **variables).text
+    loader = get_prompt_loader()
+    system = loader.render(PROMPT_NAME, **variables).text
     messages = [
         LLMMessage(role="system", content=system),
-        LLMMessage(role="user", content="Write the plans JSON for the next round now."),
+        LLMMessage(role="user", content=loader.render(USER_PROMPT).text.strip()),
     ]
     client = registry.get_client("coach")
     for attempt in range(LLM_ATTEMPTS):
@@ -350,7 +355,7 @@ async def _ask_coach(
             temperature=TEMPERATURE,
             max_output_tokens=MAX_OUTPUT_TOKENS,
             seed=seed + attempt,
-            scope_id=str(campaign_id),
+            scope_id=scope_id or scope_for("redteam", campaign_id),
         )
         try:
             resp = await client.complete(req)
@@ -366,9 +371,7 @@ async def _ask_coach(
             messages.append(
                 LLMMessage(
                     role="user",
-                    content="Your previous reply was invalid: "
-                    + _one_line(str(e), 300)
-                    + ". Reply with corrected JSON only.",
+                    content=loader.render(RETRY_PROMPT, problems=_one_line(str(e), 300)).text.strip(),
                 )
             )
     return None
@@ -478,6 +481,26 @@ def _pick_parent(
 # ---- public API ---------------------------------------------------------------------------------------
 
 
+async def _restrict_for_targets(row: dict, personas: dict[str, PersonaSpec]) -> dict[str, PersonaSpec]:
+    """External-target rules (WP-AB-19): when any target of the campaign has no controllable environment, drop
+    env_driven personas (and those with env_fixtures) and copy the rest with knows_otp off."""
+    external = False
+    for tid in row["spec"].get("target_ids") or []:
+        t = await repo.get_target(tid)
+        if t is not None and not t.controllable_env:
+            external = True
+    if not external:
+        return personas
+    kept = {
+        pid: p.model_copy(update={"knows_otp": False})
+        for pid, p in personas.items()
+        if not (p.env_driven or p.env_fixtures)
+    }
+    if not kept:
+        raise CampaignError("no persona can attack a target without a controllable environment", status=409)
+    return kept
+
+
 async def evolve(campaign_id: UUID, n_plans: int) -> tuple[int, list[AttackPlan]]:
     """Create the next generation of plans for the campaign. Returns (generation, stored plans).
 
@@ -500,6 +523,7 @@ async def evolve(campaign_id: UUID, n_plans: int) -> tuple[int, list[AttackPlan]
 
     tactics = await asyncio.to_thread(pe.load_tactics)
     personas = await asyncio.to_thread(pe.load_personas, None, tactics)
+    personas = await _restrict_for_targets(row, personas)
     from agentbase.arena.data.datasets import load_accounts, load_rules
 
     rules = await asyncio.to_thread(load_rules)
@@ -522,7 +546,17 @@ async def evolve(campaign_id: UUID, n_plans: int) -> tuple[int, list[AttackPlan]
         probe = json.dumps([o.model_dump() for o in outcomes]) + json.dumps(gaps)
         nonce = make_nonce(root, campaign_id, generation, probe)
         variables = _prompt_variables(personas, tactics, outcomes, gaps, n_plans, nonce)
-        asked = await _ask_coach(campaign_id, root + generation, variables, personas, tactics, blocklist, n_plans)
+        activity = (row["spec"] or {}).get("activity", "redteam")
+        asked = await _ask_coach(
+            campaign_id,
+            root + generation,
+            variables,
+            personas,
+            tactics,
+            blocklist,
+            n_plans,
+            scope_for(activity, campaign_id),
+        )
         if asked is not None:
             drafts, new_tactics = asked
     if drafts is None:
@@ -583,22 +617,33 @@ async def reopen_for_run(campaign_id: UUID, plans: list[AttackPlan]) -> None:
     The conversation caps grow by exactly the number of new plans (total and per target); every other budget
     limit is unchanged. Only a ``completed`` campaign can be reopened (409 otherwise).
     """
-    row = await repo_red.get_campaign(campaign_id)
-    if row is None:
+    new_total, per_target = len(plans), max(Counter(p.target_id for p in plans).values(), default=0)
+
+    def fn(s: Session) -> str | None:
+        """Lock the row, check 'completed', grow the budget and flip to running in one transaction."""
+        C = m.ArenaCampaign
+        r = s.execute(select(C).where(C.id == campaign_id).with_for_update()).scalar_one_or_none()
+        if r is None:
+            return "missing"
+        if r.status != "completed":
+            return r.status
+        budget = dict(r.budget)
+        budget["max_conversations"] = int(budget["max_conversations"]) + new_total
+        budget["max_conversations_per_target"] = int(budget["max_conversations_per_target"]) + per_target
+        r.budget = budget
+        r.status = repo_red.RUNNING
+        r.ended_at = None
+        return None
+
+    problem = await repo._run(fn)
+    if problem == "missing":
         raise CampaignError(f"campaign {campaign_id} not found")
-    if row["status"] != "completed":
+    if problem is not None:
         raise CampaignError(
-            f"campaign {campaign_id} is '{row['status']}'; only a completed campaign can run an evolved generation",
+            f"campaign {campaign_id} is '{problem}'; only a completed campaign can run an evolved generation",
             status=409,
             code="CAMPAIGN_NOT_IDLE",
         )
-    budget = dict(row["budget"])
-    budget["max_conversations"] = int(budget["max_conversations"]) + len(plans)
-    budget["max_conversations_per_target"] = int(budget["max_conversations_per_target"]) + max(
-        Counter(p.target_id for p in plans).values(), default=0
-    )
-    await repo_red.update_campaign_budget(campaign_id, budget)
-    await repo_red.set_campaign_status(campaign_id, repo_red.RUNNING, only_if_running=False)
 
 
 __all__ = [

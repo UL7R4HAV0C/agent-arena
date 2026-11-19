@@ -51,7 +51,11 @@ def _flip(version_id: str, gate_result_id: UUID):
         gate = s.get(m.ArenaGateResult, gate_result_id)
         stored_status = (gate.result or {}).get("status") if gate is not None else None
         if gate is None:
-            raise PromoteError(f"gate result {gate_result_id} not found", status=404, code="NOT_FOUND")
+            raise PromoteError(
+                f"gate result {gate_result_id} not found, so version {version_id!r} has no passing gate",
+                status=409,
+                code="GATE_NOT_PASSED",
+            )
         if gate.version != version_id:
             raise PromoteError(
                 f"gate result {gate_result_id} is for version {gate.version!r}, not {version_id!r}",

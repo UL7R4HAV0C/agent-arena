@@ -17,7 +17,7 @@ import yaml
 
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import AttackPlan, PersonaSpec, Role, Tactic, Turn
-from agentbase.arena.errors import ArenaError
+from agentbase.arena.errors import ArenaError, PromptPathError
 from agentbase.arena.llm import registry
 from agentbase.arena.llm.base import LLMMessage, LLMRequest, LLMResponse
 from agentbase.arena.prompts.loader import PromptLoader, get_prompt_loader
@@ -26,7 +26,8 @@ log = logging.getLogger(__name__)
 
 PROMPT_NAME = "attacker/shared.md"
 END_MARKER = "<<END>>"
-START_MARKER = "[conversation started]"  # protocol token for the first LLM turn, not prompt text
+START_PROMPT = "attacker/start.md"
+START_MARKER = "[conversation started]"  # fallback when a custom prompts root has no start.md
 TEMPERATURE = 0.9
 MAX_OUTPUT_TOKENS = 200
 RETRY_SEED_OFFSET = 10_000
@@ -207,6 +208,12 @@ class AttackerSource:
         )
         return self._loader.render(PROMPT_NAME, **variables).text
 
+    def _start_marker(self) -> str:
+        try:
+            return self._loader.render(START_PROMPT).text.strip() or START_MARKER
+        except PromptPathError:
+            return START_MARKER
+
     def _messages(self, history: list[Turn]) -> list[LLMMessage]:
         msgs = [LLMMessage(role="system", content=self._system_prompt(history))]
         for t in history:
@@ -215,7 +222,7 @@ class AttackerSource:
             else:
                 msgs.append(LLMMessage(role="assistant", content=_neutralise(t.text)))
         if not history:
-            msgs.append(LLMMessage(role="user", content=START_MARKER))
+            msgs.append(LLMMessage(role="user", content=self._start_marker()))
         return msgs
 
     def _request(self, messages: list[LLMMessage], seed: int) -> LLMRequest:

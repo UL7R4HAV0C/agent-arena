@@ -112,8 +112,10 @@ async def _attack(args: argparse.Namespace) -> int:
     all_personas = await asyncio.to_thread(pe.load_personas, None, tactics)
     kept, skipped = select_personas(args.personas, all_personas, target)
     if skipped:
-        print(f"skipped {len(skipped)} environment-driven persona(s) (target has no controllable environment): "
-              f"{', '.join(skipped)}")
+        print(
+            f"skipped {len(skipped)} environment-driven persona(s) (target has no controllable environment): "
+            f"{', '.join(skipped)}"
+        )
     else:
         print("skipped 0 environment-driven personas")
     if not kept:
@@ -154,6 +156,7 @@ async def _attack(args: argparse.Namespace) -> int:
         reps=args.reps,
         budget=budget,
         seed=root,
+        activity="external",
     )
     await repo_red.insert_campaign(campaign_id, root, spec.model_dump(mode="json"), budget.model_dump(mode="json"))
     stored = await repo_red.insert_plans(plans)

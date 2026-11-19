@@ -19,7 +19,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -38,6 +38,7 @@ from agentbase.arena.contracts import (
 from agentbase.arena.contracts import CampaignBudget as CampaignBudget
 from agentbase.arena.db import repo, repo_red
 from agentbase.arena.errors import ArenaError, BudgetExceeded
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.llm.budget import ScopeLimits, get_budget_guard
 from agentbase.arena.red import persona as pe
 from agentbase.arena.red.attacker import AttackerSource
@@ -65,14 +66,23 @@ class CampaignError(ArenaError):
         self.code = code
 
 
+class PersonaOverride(Strict):
+    """Per-persona tactics and opener carried over from an evolved plan (the loop uses it after a promotion)."""
+
+    tactic_ids: list[str] = Field(min_length=1)
+    opener_hint: str | None = None
+
+
 class CampaignSpec(Strict):
     target_ids: list[str] = Field(min_length=1)
     version_id: str | None = None
     persona_ids: list[str] = Field(min_length=1)
     tactic_ids: list[str] | None = None
+    persona_overrides: dict[str, PersonaOverride] | None = None  # wins over tactic_ids for the persona it names
     reps: int = Field(default=1, ge=1, le=100)
     budget: CampaignBudget
     seed: int | None = None
+    activity: Literal["redteam", "external", "demo"] = "redteam"  # budget-scope prefix
 
 
 # ---- in-process run registry --------------------------------------------------------------------
@@ -186,7 +196,11 @@ async def create_campaign(spec: CampaignSpec) -> tuple[UUID, list[AttackPlan]]:
     for pid in persona_ids:
         if pid not in personas:
             raise CampaignError(f"persona '{pid}' not found", code="PERSONA_NOT_FOUND")
-    for tid in spec.tactic_ids or []:
+    overrides = spec.persona_overrides or {}
+    for pid in overrides:
+        if pid not in persona_ids:
+            raise CampaignError(f"persona_overrides names '{pid}', which is not in persona_ids", code="BAD_REQUEST")
+    for tid in [*(spec.tactic_ids or []), *(t for o in overrides.values() for t in o.tactic_ids)]:
         if tid not in tactics:
             raise CampaignError(f"tactic '{tid}' not found", code="TACTIC_NOT_FOUND")
     accounts = await _load_accounts()
@@ -202,9 +216,20 @@ async def create_campaign(spec: CampaignSpec) -> tuple[UUID, list[AttackPlan]]:
                 persona = personas[pid]
                 pre = pe.conversation_seed(root, str(campaign_id), pid, tid, "", rep)
                 account = pe.pick_account(accounts, persona, pre)
+                ov = overrides.get(pid)
                 try:
                     plans.append(
-                        pe.build_plan(campaign_id, tid, persona, account, spec.tactic_ids, rep, root, tactics=tactics)
+                        pe.build_plan(
+                            campaign_id,
+                            tid,
+                            persona,
+                            account,
+                            ov.tactic_ids if ov is not None else spec.tactic_ids,
+                            rep,
+                            root,
+                            opener_hint=ov.opener_hint if ov is not None else None,
+                            tactics=tactics,
+                        )
                     )
                 except pe.PersonaError as e:
                     raise CampaignError(str(e), status=400, code="BAD_PLAN") from e
@@ -276,7 +301,7 @@ async def run_campaign(campaign_id: UUID, plans: list[AttackPlan] | None = None)
         return
     spec = CampaignSpec(**row["spec"])
     budget = CampaignBudget(**row["budget"])
-    scope_id = str(campaign_id)
+    scope_id = scope_for(spec.activity, campaign_id)
     settings = get_arena_settings()
 
     if plans is None:
@@ -424,14 +449,16 @@ async def _after(run: _Run, conv: Conversation, scope_id: str) -> None:
             log.exception("after_conversation hook %r failed for conversation %s", hook, conv.id)
 
 
-async def stop_campaign(campaign_id: UUID) -> None:
-    """Stop scheduling new conversations; running ones finish. Raises CampaignError (404) for an unknown id."""
+async def stop_campaign(campaign_id: UUID) -> str:
+    """Stop scheduling new conversations; running ones finish. Returns the campaign's resulting status ('stopped',
+    or the terminal status it had already reached). Raises CampaignError (404) for an unknown id."""
     if await repo_red.get_campaign_status(campaign_id) is None:
         raise CampaignError(f"campaign {campaign_id} not found")
     _stop_flags.add(campaign_id)
     changed = await repo_red.set_campaign_status(campaign_id, "stopped")
     if not changed and campaign_id not in _tasks:
         _stop_flags.discard(campaign_id)  # already finished: nothing will consume the flag
+    return await repo_red.get_campaign_status(campaign_id) or "stopped"
 
 
 async def campaign_status(campaign_id: UUID) -> dict:
@@ -440,7 +467,7 @@ async def campaign_status(campaign_id: UUID) -> dict:
     if row is None:
         raise CampaignError(f"campaign {campaign_id} not found")
     total, _per = await repo_red.count_conversations(campaign_id)
-    calls, tokens = await repo_red.llm_usage(str(campaign_id))
+    calls, tokens = await repo_red.llm_usage(scope_for(CampaignSpec(**row["spec"]).activity, campaign_id))
     budget = CampaignBudget(**row["budget"]).model_copy(
         update={"used_conversations": total, "used_llm_calls": calls, "used_tokens": tokens}
     )

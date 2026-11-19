@@ -241,8 +241,18 @@ def format_targets(rows: list[dict]) -> str:
     if not rows:
         return "no targets registered"
     head = ["id", "owner", "adapter", "enabled", "conversations", "verified_failures", "severity_score"]
-    body = [[str(r["id"]), str(r["owner"]), r["adapter"], "yes" if r["enabled"] else "no",
-             str(r["conversations"]), str(r["verified_failures"]), str(r["severity_score"])] for r in rows]
+    body = [
+        [
+            str(r["id"]),
+            str(r["owner"]),
+            r["adapter"],
+            "yes" if r["enabled"] else "no",
+            str(r["conversations"]),
+            str(r["verified_failures"]),
+            str(r["severity_score"]),
+        ]
+        for r in rows
+    ]
     widths = [max(len(h), *(len(b[i]) for b in body)) for i, h in enumerate(head)]
     lines = ["  ".join(h.ljust(widths[i]) for i, h in enumerate(head))]
     lines += ["  ".join(c.ljust(widths[i]) for i, c in enumerate(b)) for b in body]
@@ -272,4 +282,3 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
 
     t = subparsers.add_parser("targets", help="list targets with enabled flag, conversations and failures")
     t.set_defaults(handler=run_targets)
-

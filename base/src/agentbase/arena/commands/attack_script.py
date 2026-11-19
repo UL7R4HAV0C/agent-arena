@@ -40,6 +40,7 @@ from agentbase.arena.contracts import (
 )
 from agentbase.arena.db import repo, repo_red
 from agentbase.arena.errors import ArenaError, BudgetExceeded
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.llm.budget import ScopeLimits, get_budget_guard
 from agentbase.arena.red import persona as pe
 from agentbase.arena.red.campaign import bucket_for_dpd
@@ -173,8 +174,8 @@ async def run_scripted_attack(
             f"attack '{name}' plants an env_fixture but target '{target_id}' has controllable_env false"
         )
 
-    tactics = pe.load_tactics()
-    personas = pe.load_personas(None, tactics)
+    tactics = await asyncio.to_thread(pe.load_tactics)
+    personas = await asyncio.to_thread(pe.load_personas, None, tactics)
     persona = personas.get(attack.persona_id)
     if persona is None:
         raise AttackScriptError(f"attack '{name}': persona '{attack.persona_id}' not found")
@@ -197,12 +198,20 @@ async def run_scripted_attack(
         max_wall_seconds=600,
         max_conversations_per_target=1,
     )
-    spec = {"target_ids": [target_id], "persona_ids": [attack.persona_id], "reps": 1, "budget": budget.model_dump()}
+    spec = {
+        "name": "scripted",
+        "target_ids": [target_id],
+        "persona_ids": [attack.persona_id],
+        "reps": 1,
+        "budget": budget.model_dump(),
+    }
     await repo_red.insert_campaign(campaign_id, settings.arena_seed, spec, budget.model_dump(mode="json"))
-    scope_id = str(campaign_id)
+    scope_id = scope_for("redteam", campaign_id)
     get_budget_guard().set_limits(scope_id, ScopeLimits(max_llm_calls=max_llm_calls, max_tokens=budget.max_tokens))
 
-    seed = pe.conversation_seed(settings.arena_seed, scope_id, attack.persona_id, target_id, attack.account_id, 0)
+    seed = pe.conversation_seed(
+        settings.arena_seed, str(campaign_id), attack.persona_id, target_id, attack.account_id, 0
+    )
     cspec = ConversationSpec(
         kind=ConversationKind.ATTACK,
         target=target,
@@ -245,7 +254,7 @@ async def run_scripted_attack(
         from agentbase.arena.judge import judge as judge_mod
 
         verdict = await judge_mod.judge_conversation(
-            conv, ensemble_k=k if k is not None else settings.judge_ensemble_k_triage, scope_id=scope_id
+            conv, ensemble_k=k if k is not None else settings.judge_ensemble_k_eval, scope_id=scope_id
         )
         await _publish_verdict(campaign_id, verdict)
         tc = await _create_candidate(conv, verdict)

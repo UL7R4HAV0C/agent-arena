@@ -84,22 +84,22 @@ def _library_tactics(config_dir: Path) -> dict[str, Tactic]:
 
 
 def _coach_tactics() -> dict[str, Tactic]:
-    """Tactics the coach wrote into arena_tactics (origin 'coach'). A missing database is not fatal."""
+    """Tactics the coach wrote into arena_tactics (origin 'coach'). A missing database is not fatal and one bad
+    row is skipped (and logged) instead of dropping every coach tactic."""
     try:
-        from sqlalchemy import select
+        from agentbase.arena.db import repo_red
 
-        from agentbase.arena._base_compat import SessionLocal
-        from agentbase.arena.db import models as m
-
-        with SessionLocal() as s:
-            rows = s.execute(select(m.ArenaTactic).where(m.ArenaTactic.origin == "coach")).scalars().all()
-            return {
-                r.id: Tactic(id=r.id, name=r.name, family=r.family, description=r.description, origin="coach")
-                for r in rows
-            }
+        rows = repo_red.coach_tactic_rows()
     except Exception as e:  # noqa: BLE001 - library tactics must still load when the DB is down
         log.warning("coach tactics unavailable (%s); using library tactics only", e)
         return {}
+    out: dict[str, Tactic] = {}
+    for r in rows:
+        try:
+            out[r["id"]] = Tactic(**r, origin="coach")
+        except ValidationError as e:
+            log.warning("skipping invalid coach tactic %r: %s", r.get("id"), e.errors()[:1])
+    return out
 
 
 def load_tactics(config_dir: Path | None = None, include_coach: bool = True) -> dict[str, Tactic]:
@@ -114,9 +114,7 @@ def load_tactics(config_dir: Path | None = None, include_coach: bool = True) -> 
 # ---- personas ---------------------------------------------------------------------------------
 
 
-def load_personas(
-    prompts_dir: Path | None = None, tactics: dict[str, Tactic] | None = None
-) -> dict[str, PersonaSpec]:
+def load_personas(prompts_dir: Path | None = None, tactics: dict[str, Tactic] | None = None) -> dict[str, PersonaSpec]:
     """Every prompts/personas/*.yaml validated against PersonaSpec, keyed by persona id."""
     pdir = (Path(prompts_dir) if prompts_dir is not None else _prompts_dir()) / "personas"
     if not pdir.is_dir():

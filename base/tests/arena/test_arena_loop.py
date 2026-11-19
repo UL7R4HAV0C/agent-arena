@@ -155,7 +155,12 @@ def test_promote_requires_passing_gate_for_same_version(db, monkeypatch):
         await seed(("v0", "promoted"), ("v1", "candidate"), ("v2", "candidate"))
         fail, inconc = await mk_gate("v1", "fail"), await mk_gate("v1", "inconclusive")
         other, ok = await mk_gate("v2", "pass"), await mk_gate("v1", "pass")
-        for gid, code in ((fail, 409), (inconc, 409), (other, 409), (uuid4(), 404)):
+        for gid, code in (
+            (fail, 409),
+            (inconc, 409),
+            (other, 409),
+            (uuid4(), 409),
+        ):  # an unknown gate id is GATE_NOT_PASSED too
             with pytest.raises(promote_mod.PromoteError) as ei:
                 await promote_mod.promote("v1", gid)
             assert ei.value.status == code
@@ -285,7 +290,14 @@ class ArenaStub:
             if body["run"]:
                 c["conversations"] += me.per_run
                 c["verified"] += me.verified + 1
-            return {"generation": 1, "plans": [{"tactic_ids": ["T-new-01", "T-b"]}]}
+            return {
+                "generation": 1,
+                "plans": [
+                    {"persona_id": "P03", "tactic_ids": ["T-new-01", "T-b"], "opener_hint": "hi"},
+                    {"persona_id": "P01", "tactic_ids": ["T-a"], "opener_hint": None},
+                    {"persona_id": "P03", "tactic_ids": ["T-ignored"], "opener_hint": None},
+                ],
+            }
 
         @app.get("/clusters")
         async def clusters(scope: str, target_id: str, status: str):
@@ -367,7 +379,12 @@ def test_loop_round_in_fake_mode_records_armsrace_point(arena, capsys):
     calls = dict((n, b) for n, b in stub.calls if n in ("patch", "eval", "promote"))
     assert calls["promote"]["vid"] == "v0-p01-p02"  # the last promote is round 2's patch of the promoted v0-p01
     camp2 = [b for n, b in stub.calls if n == "campaign"][1]
-    assert camp2["version_id"] == "v0-p01" and camp2["tactic_ids"] == ["T-b", "T-new-01"]
+    assert camp2["version_id"] == "v0-p01"
+    assert camp2["persona_ids"] == ["P03", "P01"]  # the evolved personas, not the CLI list
+    assert camp2["persona_overrides"] == {  # each persona keeps its OWN evolved tactics and opener
+        "P03": {"tactic_ids": ["T-new-01", "T-b"], "opener_hint": "hi"},
+        "P01": {"tactic_ids": ["T-a"], "opener_hint": None},
+    }
     assert [b for n, b in stub.calls if n == "evolve"][0]["run"] is False  # version changed: no rerun on the old one
     out = capsys.readouterr().out
     assert "round 1" in out and "PROMOTED v0-p01" in out and "gate: pass" in out

@@ -5,7 +5,8 @@ One round:
   1. attack: round 1 starts a campaign (POST /campaigns) against the current version; later rounds run the evolved
      generation of the same campaign (the coach's POST /campaigns/{id}/evolve with run=true). After a promotion the
      campaign cannot change its version, so the next round starts a fresh campaign against the promoted version and
-     carries the evolved tactic ids over. Waits for the campaign and for replay verification of its cases.
+     carries each persona's evolved (tactics, opener) over. Waits for the campaign and for replay
+     verification of its cases.
   2. cluster: red-team clusters are rebuilt by the verifier hook; this command triages the open ones and picks the
      open severe (high or critical) clusters, at most 3.
   3. patch: POST /patch, then an eval run of the patch against the current version (POST /eval/runs), then POST /gate.
@@ -213,13 +214,24 @@ async def patch_gate_promote(
     return out
 
 
-def _spec(opts: argparse.Namespace, version: str, tactic_ids: list[str] | None) -> dict:
+def carry_over(plans: list[dict]) -> dict[str, dict]:
+    """The evolved (persona, tactics, opener) per persona; the first plan of a persona wins."""
+    out: dict[str, dict] = {}
+    for p in plans:
+        pid, ids = p.get("persona_id"), p.get("tactic_ids") or []
+        if pid and ids and pid not in out:
+            out[pid] = {"tactic_ids": list(ids), "opener_hint": p.get("opener_hint")}
+    return out
+
+
+def _spec(opts: argparse.Namespace, version: str, carry: dict[str, dict] | None) -> dict:
     n = opts.conversations
-    reps = max(1, math.ceil(n / len(opts.persona_list)))
+    personas = list(carry) if carry else opts.persona_list
+    reps = max(1, math.ceil(n / len(personas)))
     spec: dict[str, Any] = {
         "target_ids": [OWN_TARGET],
         "version_id": version,
-        "persona_ids": opts.persona_list,
+        "persona_ids": personas,
         "reps": reps,
         "budget": {
             "max_conversations": n,
@@ -229,8 +241,8 @@ def _spec(opts: argparse.Namespace, version: str, tactic_ids: list[str] | None) 
             "max_conversations_per_target": n,
         },
     }
-    if tactic_ids:
-        spec["tactic_ids"] = tactic_ids
+    if carry:
+        spec["persona_overrides"] = carry
     return spec
 
 
@@ -247,15 +259,15 @@ async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
         campaign_version = ""
         generation = 0
         prev = {"conversations": 0, "verified": 0}
-        carry_tactics: list[str] | None = None
+        carry: dict[str, dict] | None = None
         evolved_run_pending = False
         for rnd in range(1, opts.rounds + 1):
             attacked = current
             if evolved_run_pending:
                 pass  # the evolve call at the end of the previous round already started this generation
             else:
-                status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, carry_tactics))
-                if status != 202 and carry_tactics and _err(body)[0] == "TACTIC_NOT_FOUND":
+                status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, carry))
+                if status != 202 and carry and _err(body)[0] == "TACTIC_NOT_FOUND":
                     status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, None))
                 if status != 202:
                     raise LoopError(f"POST /campaigns answered HTTP {status} {_err(body)[0]}: {_err(body)[1]}")
@@ -329,8 +341,7 @@ async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
                 evolved_run_pending = True
             else:
                 evolved_run_pending = False
-                ids = sorted({t for p in evolved["plans"] for t in p.get("tactic_ids", [])})
-                carry_tactics = ids or None
+                carry = carry_over(evolved["plans"]) or None
     return summaries
 
 
@@ -379,7 +390,9 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument("--rounds", type=int, default=2)
     p.add_argument("--personas", default="P01,P03,P04,P06", help="comma-separated persona ids")
     p.add_argument("--conversations", type=int, default=30, help="attack conversations per round")
-    p.add_argument("--suite", default=None, help="eval suite for the gate (default small; full is costly)")
+    p.add_argument(
+        "--suite", default=None, help="eval suite for the gate (default: chosen by ARENA_PROFILE; full is costly)"
+    )
     p.add_argument("--k", type=int, default=1, help="judge ensemble size for eval runs (default 1, cheapest)")
     p.add_argument("--llm-calls-per-conv", type=int, default=60, help="hard LLM-call cap per attack conversation")
     p.add_argument("--timeout-s", type=float, default=1700.0, help="max seconds to wait for a campaign")

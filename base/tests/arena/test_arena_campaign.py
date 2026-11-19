@@ -352,7 +352,7 @@ def test_judge_uses_triage_k_and_campaign_scope(db, stub_target, monkeypatch):
     async def go():
         await seed_targets("ext1")
         cid, _ = await make_and_run(spec(personas=("P01",)))
-        assert seen == [(get_arena_settings().judge_ensemble_k_triage, str(cid))]
+        assert seen == [(get_arena_settings().judge_ensemble_k_triage, f"redteam:{cid}")]
 
     run(go())
 
@@ -399,7 +399,8 @@ def test_post_campaign_returns_202_and_status_counts(db, stub_target, stub_judge
             bad = await c.post("/campaigns", json={**body, "reps": 0})
             assert bad.status_code == 422
             r2 = await c.post(f"/campaigns/{cid}/stop")
-            assert r2.status_code == 200 and r2.json() == {"status": "stopped"}
+            # the campaign had already completed: the answer reports the real status, not a fake 'stopped'
+            assert r2.status_code == 200 and r2.json() == {"status": "completed"}
 
     run(go())
 

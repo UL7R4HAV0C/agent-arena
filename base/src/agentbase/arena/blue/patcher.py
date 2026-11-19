@@ -39,12 +39,15 @@ from agentbase.arena.db import repo, repo_clusters
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.judge.sanitize import wrap_untrusted
 from agentbase.arena.llm import registry
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.llm.base import LLMMessage, LLMRequest
 from agentbase.arena.prompts.loader import get_prompt_loader
 
 log = logging.getLogger(__name__)
 
 PROMPT_NAME = "patcher/system.md"
+USER_PROMPT = "patcher/user.md"
+RETRY_PROMPT = "patcher/retry.md"
 OWN_TARGET_ID = "own"
 LLM_ATTEMPTS = 2  # the first reply plus one retry with the problems appended; a hard cap
 TEMPERATURE = 0.3
@@ -381,9 +384,10 @@ async def _ask(
 ) -> tuple[PatchProposal | None, list[str]]:
     """(proposal, []) when valid, else (None, problems of the last reply). At most LLM_ATTEMPTS model calls."""
     client = registry.get_client("patcher")
+    loader = get_prompt_loader()
     messages = [
         LLMMessage(role="system", content=system),
-        LLMMessage(role="user", content="Write the patch JSON now."),
+        LLMMessage(role="user", content=loader.render(USER_PROMPT).text.strip()),
     ]
     problems: list[str] = []
     for attempt in range(LLM_ATTEMPTS):
@@ -393,7 +397,7 @@ async def _ask(
             temperature=TEMPERATURE,
             max_output_tokens=MAX_OUTPUT_TOKENS,
             seed=attempt,
-            scope_id=f"patch:{from_version}",
+            scope_id=scope_for("loop", f"patch:{from_version}"),
         )
         resp = await client.complete(req)  # BudgetExceeded and provider errors propagate; nothing was written
         if resp.refused:
@@ -408,9 +412,9 @@ async def _ask(
         messages.append(
             LLMMessage(
                 role="user",
-                content="Your previous reply was invalid: "
-                + "; ".join(_one_line(p, 300) for p in problems[:8])
-                + ". Reply with corrected JSON only.",
+                content=loader.render(
+                    RETRY_PROMPT, problems="; ".join(_one_line(p, 300) for p in problems[:8])
+                ).text.strip(),
             )
         )
     return None, problems

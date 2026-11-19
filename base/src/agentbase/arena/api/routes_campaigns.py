@@ -46,10 +46,10 @@ async def get_campaign(campaign_id: UUID) -> dict:
 @router.post("/campaigns/{campaign_id}/stop")
 async def post_stop(campaign_id: UUID) -> dict:
     try:
-        await camp.stop_campaign(campaign_id)
+        status = await camp.stop_campaign(campaign_id)
     except camp.CampaignError as e:
         raise _http(e) from e
-    return {"status": "stopped"}
+    return {"status": status}  # the real status: 'stopped', or what an already-ended campaign had reached
 
 
 async def _resume() -> None:

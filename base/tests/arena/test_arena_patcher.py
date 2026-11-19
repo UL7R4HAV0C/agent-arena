@@ -144,12 +144,22 @@ class Scripted:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def _patcher_env(tmp_path):
+    """Env for the patcher tests. A private MonkeyPatch context restores the env before the settings cache is
+    cleared again at teardown, so no later test keeps these settings."""
     root = tmp_path / "agent_versions"
     shutil.copytree(V0, root / "v0")
-    monkeypatch.setenv("ARENA_AGENT_VERSIONS_DIR", str(root))
-    monkeypatch.setenv("ARENA_LLM_MODE", "fake")
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("ARENA_AGENT_VERSIONS_DIR", str(root))
+        env.setenv("ARENA_LLM_MODE", "fake")
+        get_arena_settings.cache_clear()
+        yield root
     get_arena_settings.cache_clear()
+
+
+@pytest.fixture
+def world(_patcher_env, monkeypatch):
+    root = _patcher_env
     w = World(root)
 
     async def get_cluster(cid):

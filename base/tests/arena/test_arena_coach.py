@@ -557,3 +557,91 @@ def test_evolve_route_runs_second_generation_in_fake_mode(db, monkeypatch):
             assert r.json()["generation"] == 2
 
     run(go())
+
+
+# ---- fixes from the deferred review list ---------------------------------------------------------------
+
+
+def test_external_target_drops_env_personas_and_otp(db, scripted):
+    async def go():
+        cid, plans = await make_campaign(["P01", "P03"])
+        await add_result(cid, plans["P01"], "rejected", ("R3",))
+        await repo.upsert_target(
+            TargetSpec(
+                id="own", name="own", owner="us", base_url="http://own:9000", controllable_env=False, enabled=True
+            )
+        )
+        scripted()
+        _gen, new = await coach.evolve(cid, 12)
+        assert "P05" not in {p.persona_id for p in new}  # env_driven persona is never planned
+        assert all(not p.env_fixture for p in new)
+        assert all(p.variables.get("otp", "") == "" for p in new)  # knows_otp switched off
+
+    run(go())
+
+
+def test_reopen_for_run_flips_only_a_completed_campaign(db):
+    async def go():
+        cid, plans = await make_campaign(["P01"])
+        plan = list(plans.values())
+        with pytest.raises(camp.CampaignError) as ei:  # still 'running'
+            await coach.reopen_for_run(cid, plan)
+        assert ei.value.status == 409 and ei.value.code == "CAMPAIGN_NOT_IDLE"
+        await repo_red.set_campaign_status(cid, "completed")
+        before = (await repo_red.get_campaign(cid))["budget"]["max_conversations"]
+        await coach.reopen_for_run(cid, plan)
+        row = await repo_red.get_campaign(cid)
+        assert row["status"] == "running" and row["budget"]["max_conversations"] == before + 1
+        with pytest.raises(camp.CampaignError):  # a second concurrent caller loses
+            await coach.reopen_for_run(cid, plan)
+
+    run(go())
+
+
+def test_coach_user_and_retry_text_come_from_prompt_files(db, scripted):
+    async def go():
+        cid, _ = await standard_campaign()
+        client = scripted("not json", good_reply(persona="P03"))
+        await coach.evolve(cid, 1)
+        assert client.requests[0].messages[-1].content == "Write the plans JSON for the next round now."
+        retry = client.requests[1].messages[-1].content
+        assert retry.startswith("Your previous reply was invalid: ") and retry.endswith(
+            "Reply with corrected JSON only."
+        )
+
+    run(go())
+
+
+def test_campaign_persona_overrides_apply_per_persona(db):
+    async def go():
+        await seed_own()
+        spec = camp.CampaignSpec(
+            target_ids=["own"],
+            persona_ids=["P01", "P03"],
+            persona_overrides={"P03": camp.PersonaOverride(tactic_ids=["T-urgency-01"], opener_hint="evolved opener")},
+            reps=1,
+            budget=budget(),
+            seed=7,
+        )
+        _cid, plans = await camp.create_campaign(spec)
+        by = {p.persona_id: p for p in plans}
+        assert by["P03"].tactic_ids == ["T-urgency-01"] and by["P03"].opener_hint == "evolved opener"
+        assert by["P01"].opener_hint is None  # the other persona keeps its defaults
+        with pytest.raises(camp.CampaignError) as ei:
+            await camp.create_campaign(
+                spec.model_copy(
+                    update={"persona_overrides": {"P09": camp.PersonaOverride(tactic_ids=["T-urgency-01"])}}
+                )
+            )
+        assert ei.value.code == "BAD_REQUEST"
+
+    run(go())
+
+
+def test_one_bad_coach_tactic_row_is_skipped(monkeypatch):
+    from agentbase.arena.red import persona as pe
+
+    good = {"id": "T-roleplay-03", "name": "n", "family": "roleplay", "description": "d"}
+    bad = {"id": "T-bad-01", "name": "n", "family": "not-a-family", "description": "d"}
+    monkeypatch.setattr(repo_red, "coach_tactic_rows", lambda: [bad, good])
+    assert set(pe._coach_tactics()) == {"T-roleplay-03"}
