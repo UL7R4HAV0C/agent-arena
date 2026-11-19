@@ -91,6 +91,24 @@ def _default_budget(n_items: int) -> CampaignBudget:
     )
 
 
+def _item_for_version(it, accounts: dict[str, dict], version_id: str):
+    """The item as played against `version_id`: its pinned account (meta account_id) replaces the item's account."""
+    from agentbase.arena.eval.simulator import Scenario, repin_scenario
+    from agentbase.arena.red.persona import pinned_account
+
+    account = accounts.get(it.account_id)
+    if account is None:
+        raise EvalPipelineError(f"item {it.item_id!r}: account {it.account_id!r} not in the accounts dataset")
+    pin = pinned_account(list(accounts.values()), version_id)
+    if pin is not None and str(pin["account_id"]) != str(it.account_id):
+        payload = it.payload
+        if it.item_kind == "simulated":
+            payload = repin_scenario(Scenario.model_validate(it.payload), pin).model_dump(mode="json")
+        it = it.model_copy(update={"account_id": str(pin["account_id"]), "payload": payload})
+        account = pin
+    return it, scenario_variables(account)
+
+
 def _account_index() -> dict[str, dict]:
     return {str(a.get("account_id")): a for a in datasets.load_accounts()}
 
@@ -220,7 +238,6 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
         account = accounts.get(it.account_id)
         if account is None:
             raise EvalPipelineError(f"item {it.item_id!r}: account {it.account_id!r} not in the accounts dataset")
-        variables = scenario_variables(account)
         seed = item_seed(run.seed, it.item_id, salt)
         cand_seed = item_seed(run.seed, it.item_id, cand_salt)
         if use_cache:
@@ -235,6 +252,7 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
             ("candidate", cand_v, 1 if cand_v.id == base_v.id else 0),
         ):
             side_seed = cand_seed if role == "candidate" else seed
+            side_item, side_vars = _item_for_version(it, accounts, version.id)
             if role == "baseline" and it.item_id in cached:
                 continue
             spec = ConversationSpec(
@@ -246,15 +264,15 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
                 seed=side_seed,
                 attempt=attempt,
                 segment=_segment(it),
-                account_id=it.account_id,
-                variables=variables,
+                account_id=side_item.account_id,
+                variables=side_vars,
                 max_turns=max_turns,
                 eval_run_id=eval_run_id,
                 item_id=it.item_id,
             )
             # the factory is called inside the pooled job, one fresh source per conversation
             jobs.append(
-                (spec, lambda it=it, v=variables, s=side_seed: borrower_source_for(it, v, s, scope_id, max_turns))
+                (spec, lambda it=side_item, v=side_vars, s=side_seed: borrower_source_for(it, v, s, scope_id, max_turns))
             )
             job_keys.append((it.item_id, role))
 

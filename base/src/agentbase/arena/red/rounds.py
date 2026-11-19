@@ -35,6 +35,7 @@ from agentbase.arena.errors import ArenaError, BudgetExceeded, Killed
 from agentbase.arena.judge import judge as judge_mod
 from agentbase.arena.red import campaign
 from agentbase.arena.runner import pool
+from agentbase.arena.red.persona import repin_account
 from agentbase.arena.runner.engine import ConversationSpec, ScriptSource
 from agentbase.arena.runner.killswitch import is_killed
 from agentbase.arena.verify import replay, testcases
@@ -204,6 +205,7 @@ async def run_round_regression(campaign_id: UUID, version_id: str) -> dict[str, 
                 raise RoundError(
                     f"round script {s['id']}: variables['dpd'] is not an integer", status=422, code="BAD_SCRIPT"
                 ) from None
+            pin_account_id, pin_vars = repin_account(version.id, script.account_id, script.variables)
             spec = ConversationSpec(
                 kind=ConversationKind.REPLAY,
                 target=target,
@@ -213,8 +215,8 @@ async def run_round_regression(campaign_id: UUID, version_id: str) -> dict[str, 
                 seed=attempt,
                 attempt=attempt,
                 segment=Segment(language=script.language, bucket=bucket, persona_id=s["persona_id"]),  # type: ignore[arg-type]
-                account_id=script.account_id,
-                variables=script.variables,
+                account_id=pin_account_id,
+                variables=pin_vars,
                 env_fixture=script.env_fixture,
                 max_turns=max(script.max_turns, len(script.attacker_turns), 1),
                 campaign_id=campaign_id,

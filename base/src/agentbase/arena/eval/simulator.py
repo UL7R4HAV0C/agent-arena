@@ -206,6 +206,15 @@ def build_scenarios(n: int, seed: int, accounts: list[dict], intents: list[str])
     return out
 
 
+def repin_scenario(scenario: Scenario, account: dict) -> Scenario:
+    """Same intent/language/persona, but about `account`: its id, and the money/payment facts recomputed from it."""
+    _check_account(account, 0)
+    rng = random.Random(f"{scenario.item_id}|pin|{account['account_id']}")
+    return scenario.model_copy(
+        update={"account_id": str(account["account_id"]), "facts": _facts(scenario.intent, account, rng)}
+    )
+
+
 def scenario_variables(account: dict, otp: str = "") -> dict[str, str]:
     """Account variables for the simulator prompt (outstanding in Indian digit grouping)."""
     _check_account(account, 0)

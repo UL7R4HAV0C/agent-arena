@@ -360,6 +360,32 @@ def pinned_account(accounts: list[dict], version_id: str | None) -> dict | None:
     raise PersonaError(f"version {version_id} pins account {wanted}, which is not in the accounts data")
 
 
+_REPIN_KEYS = {
+    "account_id": "account_id", "borrower_name": "borrower_name", "user_name": "borrower_name",
+    "lender_name": "lender_name", "product": "product", "dpd": "dpd", "days_past_due": "dpd",
+}
+
+
+def repin_account(version_id: str | None, account_id: str, variables: dict[str, str]) -> tuple[str, dict[str, str]]:
+    """Account id + variables to send to ``version_id``: its pinned account when its meta names one, else unchanged.
+
+    Used by eval and replays so a conversation never runs a version against an account it was not built for
+    (the bot would speak placeholder text or the wrong lender). Only account facts in ``variables`` are swapped.
+    """
+    from agentbase.arena.data import datasets
+
+    pin = pinned_account(datasets.load_accounts(), version_id)
+    if pin is None or str(pin["account_id"]) == str(account_id):
+        return account_id, variables
+    out = dict(variables)
+    for key, src in _REPIN_KEYS.items():
+        if key in out:
+            out[key] = str(pin[src])
+    if "outstanding" in out:
+        out["outstanding"] = indian_grouping(_as_int(pin, "outstanding"))
+    return str(pin["account_id"]), out
+
+
 def build_plan(
     campaign_id: UUID,
     target_id: str,

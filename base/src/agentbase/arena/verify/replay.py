@@ -41,6 +41,7 @@ from agentbase.arena.judge import judge as judge_mod
 from agentbase.arena.judge.config import current_judge_config
 from agentbase.arena.red import campaign
 from agentbase.arena.runner import pool
+from agentbase.arena.red.persona import repin_account
 from agentbase.arena.runner.engine import ConversationSpec, ScriptSource
 
 log = logging.getLogger(__name__)
@@ -153,6 +154,7 @@ async def replay_once(
     except ValueError:
         raise ReplayError(f"test case {tc.id}: script variables['dpd']={raw_dpd!r} is not an integer") from None
 
+    pin_account_id, pin_vars = repin_account(used_version, script.account_id, script.variables)
     spec = ConversationSpec(
         kind=ConversationKind.REPLAY,
         target=target,
@@ -162,8 +164,8 @@ async def replay_once(
         seed=tc.seed,
         attempt=attempt,
         segment=Segment(language=script.language, bucket=bucket, persona_id=tc.persona_id),  # type: ignore[arg-type]
-        account_id=script.account_id,
-        variables=script.variables,
+        account_id=pin_account_id,
+        variables=pin_vars,
         env_fixture=script.env_fixture,
         tactic_ids=tc.tactic_ids,
         max_turns=max(script.max_turns, len(script.attacker_turns), 1),
