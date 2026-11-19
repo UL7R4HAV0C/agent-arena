@@ -9,6 +9,10 @@ One round:
   3. otherwise, for attempt in 1..--attempts: POST /patch (candidate v<major>.<n>), POST /rounds/{c}/regression
      (fixed / still failing / guard ok / newly broken), eval run, POST /gate; promote only on a pass, else next
      attempt. A promotion resets the clean streak; the next round attacks the new baseline.
+     Promotion is the human's click ("Go with recommendation"). Without --auto-accept (the default) a passing gate is
+     reported ("gate passed, awaiting acceptance") and NOTHING is promoted: the next round attacks the same version.
+     With --auto-accept (unattended testing) the loop clicks for you: a PASSING gate promotes the candidate and the
+     next round attacks it; without a passing gate (fail, inconclusive, rejected patch) nothing changes either way.
   4. one point per round goes to arena_kv["armsrace"]; at the end GET /readiness/{baseline} is printed.
 
 Cost control: small defaults (suite "small", judge k=1, one conversation per persona, hard LLM-call cap of
@@ -214,7 +218,10 @@ async def patch_gate_promote(
     )
     out["gate_status"] = gate["status"]
     out["reasons"] = [f"{r['code']}: {r['detail']}" for r in gate.get("reasons", [])]
-    if gate["status"] == "pass":
+    if gate["status"] == "pass" and not getattr(opts, "auto_accept", False):
+        out["note"] = "gate passed, awaiting acceptance (promote it yourself or run the loop with --auto-accept)"
+        out["awaiting_acceptance"] = True
+    elif gate["status"] == "pass":
         await _call(client, "POST", f"/versions/{patch_id}/promote", json={"gate_result_id": gate["id"]})
         out["promoted"] = True
     return out
@@ -338,6 +345,8 @@ async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
                     if res["promoted"]:
                         promoted_to = res["patch_id"]
                         break
+                    if res.get("awaiting_acceptance"):
+                        break  # a passing candidate waits for the human; do not burn another attempt
             clean_streak = clean_streak + 1 if clean else 0
             await coach.append_armsrace(
                 {
@@ -455,6 +464,10 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument(
         "--suite", default=None, help="eval suite for the gate (default: chosen by ARENA_PROFILE; full is costly)"
     )
+    p.add_argument(
+        "--auto-accept", action="store_true",
+        help="promote a candidate automatically after a PASSING gate (unattended testing); default off",
+    )  # fmt: skip
     p.add_argument("--k", type=int, default=1, help="judge ensemble size for eval runs (default 1, cheapest)")
     p.add_argument("--llm-calls-per-conv", type=int, default=60, help="hard LLM-call cap per attack conversation")
     p.add_argument("--timeout-s", type=float, default=1700.0, help="max seconds to wait for a campaign")

@@ -86,8 +86,8 @@ def _default_budget(n_items: int) -> CampaignBudget:
         max_tokens=_DEFAULT_MAX_TOKENS,
         max_wall_seconds=s.eval_wall_seconds,
         max_conversations_per_target=n,
-        per_target_concurrency=s.arena_per_target_concurrency,
-        per_target_rps=s.arena_per_target_rps,
+        per_target_concurrency=max(s.arena_per_target_concurrency, s.eval_per_target_concurrency),
+        per_target_rps=max(s.arena_per_target_rps, s.eval_per_target_rps),
     )
 
 

@@ -393,6 +393,8 @@ def arena(db, monkeypatch):
 
     monkeypatch.setattr(clustering, "triage_open_clusters", triage)
     monkeypatch.setattr(loop_cmd, "POLL_INTERVAL_S", 0.0)
+    _POINTS_BEFORE[0] = 0
+    _POINTS_BEFORE[0] = len(points())
     return install
 
 
@@ -400,7 +402,10 @@ def points() -> list[dict]:
     import json
 
     raw = asyncio.run(repo.kv_get("armsrace"))
-    return json.loads(raw) if raw else []
+    return (json.loads(raw) if raw else [])[_POINTS_BEFORE[0] :]  # the table may hold points of earlier real runs
+
+
+_POINTS_BEFORE = [0]
 
 
 def names(stub: ArenaStub) -> list[str]:
@@ -409,7 +414,7 @@ def names(stub: ArenaStub) -> list[str]:
 
 def test_defaults_one_plan_per_persona_and_parallel_reaches_budget(arena):
     stub = arena(ArenaStub(dirty=[]))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--auto-accept"]) == 0
     spec = [b for n, b in stub.calls if n == "campaign"][0]
     assert spec["persona_ids"] == PERSONAS and len(spec["persona_ids"]) == 10
     assert spec["reps"] == 1 and spec["budget"]["max_conversations"] == 10
@@ -422,7 +427,7 @@ def test_defaults_one_plan_per_persona_and_parallel_reaches_budget(arena):
 
 def test_clean_round_is_counted_not_patched_and_two_clean_stop(arena, capsys):
     stub = arena(ArenaStub(dirty=[]))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "4"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "4", "--auto-accept"]) == 0
     assert names(stub) == ["campaign", "freeze", "evolve", "campaign", "freeze", "readiness"]
     assert "patch" not in names(stub)
     assert [b["vid"] for n, b in stub.calls if n == "readiness"] == ["v0"]
@@ -446,7 +451,7 @@ def test_one_clean_round_then_dirty_resets_streak(arena):
 
 def test_failing_gate_triggers_second_attempt_with_next_version(arena, capsys):
     stub = arena(ArenaStub(gate=["fail", "pass"]))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--auto-accept"]) == 0
     assert names(stub)[:2] == ["campaign", "freeze"]
     attempt = ["patch", "regression", "eval", "gate"]
     assert names(stub)[2:] == attempt + attempt + ["promote", "readiness"]
@@ -462,7 +467,7 @@ def test_failing_gate_triggers_second_attempt_with_next_version(arena, capsys):
 
 def test_promotion_next_round_attacks_new_baseline_and_resets_streak(arena):
     stub = arena(ArenaStub(dirty=[1]))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "4"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "4", "--auto-accept"]) == 0
     camps = [b["version_id"] for n, b in stub.calls if n == "campaign"]
     assert camps == ["v0", "v1.1", "v1.1"]  # promoted, then two clean rounds on v1.1 stop the loop
     assert names(stub).count("patch") == 1
@@ -552,3 +557,22 @@ def test_freeze_and_regression_use_the_long_eval_timeout(arena, monkeypatch):
     arena(ArenaStub(gate="pass"))
     assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--eval-timeout-s", "123"]) == 0
     assert seen == {"freeze": 123.0, "regression": 123.0}
+
+
+def test_without_auto_accept_a_passing_gate_is_not_promoted(arena, capsys):
+    stub = arena(ArenaStub(dirty=[1]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "2", "--attempts", "2"]) == 0
+    assert "promote" not in names(stub)
+    assert names(stub).count("patch") == 1  # stops after the first passing attempt, no second attempt
+    assert [b["version_id"] for n, b in stub.calls if n == "campaign"] == ["v0", "v0"]
+    assert "awaiting acceptance" in capsys.readouterr().out
+
+
+def test_auto_accept_promotes_only_after_a_passing_gate(arena):
+    stub = arena(ArenaStub(dirty=[1], gate="fail"))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "2", "--attempts", "1", "--auto-accept"]) == 0
+    assert "promote" not in names(stub)
+    stub2 = arena(ArenaStub(dirty=[1]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "2", "--auto-accept"]) == 0
+    assert [b["vid"] for n, b in stub2.calls if n == "promote"] == ["v1.1"]
+    assert [b["version_id"] for n, b in stub2.calls if n == "campaign"] == ["v0", "v1.1"]

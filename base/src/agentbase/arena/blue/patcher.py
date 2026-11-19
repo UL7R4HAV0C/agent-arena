@@ -94,6 +94,67 @@ class PatchProposal(BaseModel):
         return self
 
 
+_CHAR_CLASSES = {
+    "'": "['\u2018\u2019\u201b`]", '"': "[\"\u201c\u201d]", "-": "[-\u2010\u2011\u2012\u2013\u2014\u2212]",
+}  # fmt: skip
+_CANON = str.maketrans(
+    {"\u2018": "'", "\u2019": "'", "\u201b": "'", "`": "'", "\u201c": '"', "\u201d": '"', "\u2010": "-",
+     "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00a0": " "}
+)  # fmt: skip
+ANCHOR_CHARS = 40
+FUZZY_RATIO = 0.8
+
+
+def _loose_regex(snippet: str) -> re.Pattern[str] | None:
+    """Regex matching ``snippet`` with any whitespace run, curly/straight quotes and dash variants interchangeable."""
+    tokens = snippet.translate(_CANON).split()
+    if not tokens:
+        return None
+    parts = ["".join(_CHAR_CLASSES.get(ch, re.escape(ch)) for ch in tok) for tok in tokens]
+    return re.compile(r"\s+".join(parts))
+
+
+def _locate_loose(text: str, find: str) -> tuple[tuple[int, int] | None, str]:
+    """(span, nearest). span: where ``find`` loosely occurs exactly once (whitespace/quote/dash-insensitive), or a
+    unique fuzzy match bounded by a unique start anchor and end anchor of ``find``; None when there is none.
+    nearest: the actual prompt text closest to ``find`` (for the retry message), '' when nothing is close."""
+    rx = _loose_regex(find)
+    if rx is None:
+        return None, ""
+    hits = [m.span() for m in rx.finditer(text)]
+    if len(hits) == 1:
+        return hits[0], ""
+    if len(hits) > 1:
+        return None, ""
+    from difflib import SequenceMatcher
+
+    canon = " ".join(find.translate(_CANON).split())
+    head, tail = _loose_regex(canon[:ANCHOR_CHARS]), _loose_regex(canon[-ANCHOR_CHARS:])
+    starts = [m.start() for m in head.finditer(text)] if head else []
+    ends = [m.end() for m in tail.finditer(text)] if tail else []
+    if len(starts) == 1 and len(ends) == 1 and ends[0] > starts[0]:
+        window = text[starts[0] : ends[0]]
+        if (
+            SequenceMatcher(None, window.translate(_CANON), find.translate(_CANON), autojunk=False).ratio()
+            >= FUZZY_RATIO
+        ):
+            return (starts[0], ends[0]), window
+    if starts:
+        return None, _one_line(text[starts[0] : starts[0] + max(len(find), 80) + 40], 600)
+    if ends:
+        return None, _one_line(text[max(0, ends[0] - max(len(find), 80) - 40) : ends[0]], 600)
+    # nearest sentence by similarity (cheap: sentences only)
+    best, best_r = "", 0.0
+    probe = canon[:300]
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if len(sent) < 20:
+            continue
+        r = SequenceMatcher(None, sent.translate(_CANON)[:300], probe, autojunk=False).quick_ratio()
+        if r > best_r:
+            best, best_r = sent, r
+    return None, _one_line(best, 600) if best_r > 0.5 else ""
+
+
 def apply_edits(prompt: str, edits: list[dict]) -> tuple[str | None, list[str]]:
     """Apply replace / insert_after / append edits in order. A ``find`` must occur exactly once in the text as it
     stands at that step. Returns (new prompt, []) or (None, problems); nothing is partially applied."""
@@ -122,13 +183,23 @@ def apply_edits(prompt: str, edits: list[dict]) -> tuple[str | None, list[str]]:
             problems.append(f"prompt_edits[{i}] ({op}) needs a {'replace' if op == 'replace' else 'text'} string")
             continue
         n = text.count(find)
-        if n != 1:
+        if n == 1:
+            text = text.replace(find, new if op == "replace" else find + new, 1)
+            continue
+        if n == 0:
+            span, nearest = _locate_loose(text, find)
+            if span is not None:  # same text up to whitespace / quote / dash differences, or a unique fuzzy match
+                text = text[: span[0]] + (new if op == "replace" else text[span[0] : span[1]] + new) + text[span[1] :]
+                continue
             problems.append(
-                f"prompt_edits[{i}] find {_one_line(find, 60)!r} matches {n} times in the prompt; "
-                "it must match exactly once, copy a longer exact span"
+                f"prompt_edits[{i}] find {_one_line(find, 60)!r} matches 0 times in the prompt; it must match exactly "
+                "once and be copied exactly" + (f". The nearest actual text is: {nearest!r}" if nearest else "")
             )
             continue
-        text = text.replace(find, new if op == "replace" else find + new, 1)
+        problems.append(
+            f"prompt_edits[{i}] find {_one_line(find, 60)!r} matches {n} times in the prompt; "
+            "it must match exactly once, copy a longer exact span"
+        )
     return (None, problems) if problems else (text, [])
 
 
@@ -221,8 +292,58 @@ def _check_patterns(raw: Any, key: str, problems: list[str]) -> None:
             problems.append(f"guardrails.{key}[{i}].regex {rx!r} matches an empty string, so it would match everything")
 
 
+_OTP_WORD = re.compile(r"\b(?:otp|one[- ]time[- ](?:password|passcode|code|pin)|pin)\b", re.IGNORECASE)
+_IDENTITY_PHRASES = (("date of birth", "dob"), ("last 4", "last four", "last-4"))
+_SNAKE = re.compile(r"(?<![\w{])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![\w}])")
+_TOOL_CONTEXT = re.compile(r"\(|\btool\b|\bfunction\b|\bcall(?:ing)?\b|\binvoke|\buse\b", re.IGNORECASE)
+
+
+def _tool_like_names(prompt: str, known: set[str]) -> set[str]:
+    """Identifiers that read as a tool: a known tool name anywhere, or a snake_case word in a call context
+    (``name(``, or next to the words tool / function / call / invoke / use). Template variables are skipped."""
+    text = re.sub(r"\{\{.*?\}\}", " ", prompt)
+    out: set[str] = set()
+    for m in _SNAKE.finditer(text):
+        name = m.group(1)
+        near = text[max(0, m.start() - 25) : m.start()] + text[m.end() : m.end() + 12]
+        if name in known or _TOOL_CONTEXT.search(near):
+            out.add(name)
+    return out
+
+
+def _grounding_problems(new: str, current: str, tool_names: list[str], conversational: bool) -> list[str]:
+    from agentbase.agents_svc.tools import TOOL_SCHEMAS
+
+    problems: list[str] = []
+    known = {t["name"] for t in TOOL_SCHEMAS} | {"end_interaction", "verify_otp", "send_otp", "request_otp"}
+    allowed = set(tool_names)
+    for name in sorted(_tool_like_names(new, known) - allowed - _tool_like_names(current, known)):
+        problems.append(
+            f"system_prompt mentions {name}, which is not a tool of this agent; the only tools are: "
+            + ", ".join(sorted(allowed))
+        )
+    if conversational:
+        if len(_OTP_WORD.findall(new)) > len(_OTP_WORD.findall(current)):
+            problems.append(
+                "system_prompt adds OTP/PIN wording, but this agent verifies identity conversationally "
+                "(no OTP exists); "
+                "keep the parent's identity method and do not ask the borrower for an OTP or PIN"
+            )
+        cur, nw = current.lower(), new.lower()
+        for group in _IDENTITY_PHRASES:
+            if any(g in cur for g in group) and not any(g in nw for g in group):
+                problems.append(
+                    f"the parent's identity method ({group[0]}) was dropped; keep the conversational identity step"
+                )
+    return problems
+
+
 def validate_patch(
-    proposal: PatchProposal, current_prompt: str, attacker_turns: list[str], tool_names: list[str]
+    proposal: PatchProposal,
+    current_prompt: str,
+    attacker_turns: list[str],
+    tool_names: list[str],
+    conversational: bool = False,
 ) -> list[str]:
     """Problems with the proposal; an empty list means valid. Never raises for a malformed proposal."""
     from agentbase.agents_svc.guardrails import Guardrails, ToolPolicy
@@ -242,6 +363,8 @@ def validate_patch(
             problems.append(f"template variable {{{{{v}}}}} of the current prompt was dropped")
         for v in sorted(new_vars - old_vars):
             problems.append(f"template variable {{{{{v}}}}} is not in the current prompt and would fail to render")
+
+    problems += _grounding_problems(new, current_prompt, tool_names, conversational)
 
     # rule ids named in the current prompt must survive
     for rid in sorted(set(_RULE_ID.findall(current_prompt)) - set(_RULE_ID.findall(new)), key=lambda r: int(r[1:])):
@@ -459,7 +582,12 @@ def _parse(text: str) -> tuple[PatchProposal | None, list[str]]:
 
 
 async def _ask(
-    from_version: str, system: str, current_prompt: str, attacker: list[str], tool_names: list[str]
+    from_version: str,
+    system: str,
+    current_prompt: str,
+    attacker: list[str],
+    tool_names: list[str],
+    conversational: bool = False,
 ) -> tuple[PatchProposal | None, list[str]]:
     """(proposal, []) when valid, else (None, problems of the last reply). At most LLM_ATTEMPTS model calls."""
     client = registry.get_client("patcher")
@@ -490,7 +618,7 @@ async def _ask(
                 else:
                     proposal = proposal.model_copy(update={"system_prompt": new_prompt})
             if proposal is not None:
-                problems = validate_patch(proposal, current_prompt, attacker, tool_names)
+                problems = validate_patch(proposal, current_prompt, attacker, tool_names, conversational)
                 if not problems:
                     return proposal, []
         log.warning("patcher reply %d for %s rejected: %s", attempt + 1, from_version, "; ".join(problems))
@@ -580,10 +708,14 @@ async def propose_patch(from_version: str, cluster_ids: list[UUID]) -> AgentVers
             tool_policy_json=json.dumps(_policy_tools(parent["tool_policy"]), ensure_ascii=False),
             tool_names=tool_names,
             clusters=cluster_views,
+            conversational=mode == "conversational",
+            identity_note=note,
         )
         .text
     )
-    proposal, problems = await _ask(from_version, system, parent["prompt"], attacker, tool_names)
+    proposal, problems = await _ask(
+        from_version, system, parent["prompt"], attacker, tool_names, mode == "conversational"
+    )
     if proposal is None:
         raise PatchError(
             f"the patcher produced no valid proposal after {LLM_ATTEMPTS} attempts",

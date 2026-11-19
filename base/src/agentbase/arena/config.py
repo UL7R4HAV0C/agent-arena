@@ -135,6 +135,11 @@ class ArenaSettings(BaseSettings):
     eval_max_looks: int = 3
     eval_wall_seconds: int = 1500
     eval_max_llm_calls: int = 2500
+    # Eval throughput: conversations of one eval run in flight per target, and blind-judge calls in flight.
+    # (Measured live: serial judging was ~45% of a 60-item run, and 4 conversations at a time ~45% more.)
+    eval_per_target_concurrency: int = 8
+    eval_per_target_rps: float = 6.0
+    eval_judge_concurrency: int = 6
     segment_min_delta: float = 0.10
     # Readiness verdict: consecutive clean attack rounds needed and the minimum golden pass rate.
     readiness_clean_rounds: int = 2
@@ -149,6 +154,8 @@ class ArenaSettings(BaseSettings):
 
     @property
     def default_suite(self) -> str:
+        if not self.arena_profile and self.arena_llm_mode == "live":
+            return "live-lite"  # real LLM calls: the small-but-complete suite that fits ~8-10 minutes
         return {"lean": "lean", "full": "full"}.get(self.arena_profile, "small")
 
     def eval_k_for_look(self, base_k: int, look_no: int) -> int:

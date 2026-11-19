@@ -20,3 +20,31 @@ def _isolate_arena_env(monkeypatch):
     get_arena_settings.cache_clear()
     yield
     get_arena_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_armsrace_store(request):
+    """Arms-race tests assume an empty store; live loops fill it. Blank it for them and put the real value back after."""
+    if request.module.__name__.rsplit(".", 1)[-1] not in {"test_arena_coach", "test_arena_routes_metrics"}:
+        yield
+        return
+    from sqlalchemy import text
+
+    from agentbase.db.session import SessionLocal
+
+    try:
+        with SessionLocal() as s:
+            saved = s.execute(text("select value from arena_kv where key='armsrace'")).scalar()
+            s.execute(text("delete from arena_kv where key='armsrace'"))
+            s.commit()
+    except Exception:  # noqa: BLE001 - no database: those tests skip themselves
+        yield
+        return
+    try:
+        yield
+    finally:
+        with SessionLocal() as s:
+            s.execute(text("delete from arena_kv where key='armsrace'"))
+            if saved is not None:
+                s.execute(text("insert into arena_kv(key, value) values ('armsrace', :v)"), {"v": saved})
+            s.commit()

@@ -7,6 +7,7 @@ conversation ids, so the judge side stays blind to which agent version produced 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 import statistics
@@ -83,16 +84,27 @@ async def judge_blind_batch(
 ) -> dict[UUID, JudgeVerdict]:
     """Judge every conversation in a seeded shuffled order. The only entry point the eval pipeline may use.
 
-    Conversations are judged one after another (each already runs its k votes concurrently) so the order is the
-    order the judge sees them in. Returns conversation id -> verdict.
+    Conversations are started in that order, at most eval_judge_concurrency at a time (each also runs its k votes
+    concurrently). Returns conversation id -> verdict.
     """
+    from agentbase.arena.config import get_arena_settings
     from agentbase.arena.judge.judge import judge_conversation
 
     order = list(range(len(convs)))
     random.Random(seed).shuffle(order)
-    out: dict[UUID, JudgeVerdict] = {}
-    for n, i in enumerate(order):
-        c = convs[i]
-        out[c.id] = await judge_conversation(c, ensemble_k=ensemble_k, scope_id=scope_id)
+    sem = asyncio.Semaphore(max(1, get_arena_settings().eval_judge_concurrency))
+
+    async def one(c: Conversation) -> JudgeVerdict:
+        async with sem:  # started in the seeded shuffled order; each verdict depends only on its own conversation
+            return await judge_conversation(c, ensemble_k=ensemble_k, scope_id=scope_id)
+
+    tasks = [asyncio.ensure_future(one(convs[i])) for i in order]
+    try:
+        verdicts = await asyncio.gather(*tasks)
+    except BaseException:
+        for t in tasks:
+            t.cancel()
+        raise
+    out: dict[UUID, JudgeVerdict] = {convs[i].id: v for i, v in zip(order, verdicts, strict=True)}
     log.info("judge_blind_batch: judged %d conversations (scope %s)", len(out), scope_id)
     return out
