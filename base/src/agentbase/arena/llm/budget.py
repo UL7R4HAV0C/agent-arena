@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.errors import BudgetExceeded
+from agentbase.arena.llm import activity_budget as ab
 from agentbase.arena.llm.base import LLMClient, LLMRequest, LLMResponse
 from agentbase.arena.tracing import llm_span
 
@@ -28,6 +29,15 @@ BACKOFF_SECONDS = (1.0, 2.0, 4.0, 8.0)  # 4 tries: sleep after tries 1..3 (the 4
 HOUR_S = 3600.0
 
 Sink = Callable[[dict[str, Any]], Awaitable[None]]
+ProviderResolver = Callable[[str], "str | None"]
+
+
+def default_provider_resolver(role: str) -> str | None:
+    """Capped live provider (`sarvam`/`deepseek`) a role will call; None in fake mode or for uncapped providers."""
+    settings = get_arena_settings()
+    if settings.arena_llm_mode == "fake" or settings.role_provider(role) != "openai_compat":
+        return None
+    return ab.provider_of(settings.role_model(role))
 
 
 class ScopeLimits(BaseModel):
@@ -71,6 +81,9 @@ class BudgetGuard:
         calls_per_hour: int | None = None,
         sink: Sink | None = None,
         clock: Callable[[], float] = time.monotonic,
+        activity_budget: ab.ActivityBudget | None = None,
+        provider_resolver: ProviderResolver | None = None,
+        baseline_loader: Callable[[], Counter] | None = None,
     ) -> None:
         settings = get_arena_settings()
         self._rpm = rpm if rpm is not None else settings.arena_llm_rpm
@@ -85,6 +98,43 @@ class BudgetGuard:
         self._token_use: Counter[str] = Counter()
         self._by_role: dict[str, Counter[str]] = {}
         self._hour: deque[float] = deque()
+        # Activity caps (WP-PL-39): live calls per (activity, provider), seeded once from arena_llm_calls.
+        self._activity_budget = activity_budget
+        self._resolver = provider_resolver or default_provider_resolver
+        self._baseline_loader = baseline_loader or ab.baseline_counts
+        self._live: Counter[tuple[str | None, str]] = Counter()
+        self._live_loaded = False
+
+    def _live_total(self, provider: str) -> int:
+        return sum(n for (_, p), n in self._live.items() if p == provider)
+
+    def _ensure_live_state(self) -> ab.ActivityBudget:
+        if self._activity_budget is None:
+            self._activity_budget = ab.load_budget()
+        if not self._live_loaded:
+            self._live_loaded = True
+            try:
+                self._live.update(self._baseline_loader())
+            except Exception:  # an unreadable ledger must not stop a run; caps then count from this process on
+                log.exception("could not seed activity usage from arena_llm_calls")
+        return self._activity_budget
+
+    def _reserve_live(self, scope_id: str, role: str) -> tuple[str | None, str] | None:
+        """Check activity and total caps and reserve one live call, synchronously. None when not a capped live call."""
+        provider = self._resolver(role)
+        if provider is None:
+            return None
+        budget = self._ensure_live_state()
+        activity = ab.activity_of(scope_id)
+        cap = budget.cap(activity, provider)
+        if cap is not None and self._live[(activity, provider)] >= cap:
+            raise BudgetExceeded(f"activity {activity}: {provider}_calls cap {cap} reached")
+        total_cap = budget.total_cap(provider)
+        if total_cap is not None and self._live_total(provider) >= total_cap:
+            raise BudgetExceeded(f"total {provider}_calls cap {total_cap} reached")
+        key = (activity, provider)
+        self._live[key] += 1
+        return key
 
     def set_limits(self, scope_id: str, limits: ScopeLimits) -> None:
         self._limits[scope_id] = limits
@@ -122,6 +172,7 @@ class BudgetGuard:
                 raise BudgetExceeded(f"scope {scope_id}: max_tokens {limits.max_tokens} reached")
         if self._calls_per_hour > 0 and self._calls_last_hour() >= self._calls_per_hour:
             raise BudgetExceeded(f"global hourly cap of {self._calls_per_hour} LLM calls reached")
+        live_key = self._reserve_live(scope_id, role)
         stamp = self._clock()
         self._calls[scope_id] += 1
         self._hour.append(stamp)
@@ -132,6 +183,8 @@ class BudgetGuard:
         except BaseException:
             self._calls[scope_id] -= 1
             roles[role] -= 1
+            if live_key is not None:
+                self._live[live_key] -= 1
             try:
                 self._hour.remove(stamp)
             except ValueError:

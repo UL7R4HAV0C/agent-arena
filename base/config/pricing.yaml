@@ -1,0 +1,5 @@
+# USD per 1M tokens per model name (as it appears in arena_llm_calls.model). FILLED BY A HUMAN:
+# 0.0 means "price unknown", so the estimated USD stays 0 for that model until you set it.
+models:
+  sarvam-m:      {usd_per_1m_input: 0.0, usd_per_1m_output: 0.0}
+  deepseek-chat: {usd_per_1m_input: 0.0, usd_per_1m_output: 0.0}

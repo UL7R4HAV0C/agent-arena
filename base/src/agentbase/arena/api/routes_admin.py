@@ -61,6 +61,13 @@ async def admin_budget(scope_id: str) -> dict:
     return {"scope_id": scope_id, **usage}
 
 
+@router.get("/admin/budget/activities")
+async def admin_budget_activities() -> dict:
+    from agentbase.arena.llm import activity_budget
+
+    return await asyncio.to_thread(activity_budget.current_summary)
+
+
 async def _startup() -> None:
     await asyncio.to_thread(init_tracing, "arena")  # sync MLflow client: keep it off the event loop
     await startup_bootstrap()

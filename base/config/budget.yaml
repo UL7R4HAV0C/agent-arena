@@ -1,0 +1,21 @@
+# Live LLM call caps per activity and provider (WP-PL-39). Fake-mode calls are never counted.
+# Values are Plan B from docs/arena-plan-part3-verification-timeline-risk.md section 1.2, each with the 15% reserve.
+# They are ESTIMATES from assumed turn counts: after the first live-smoke, rescale them from the measured calls.
+# Scope ids carry the activity as prefix (eval:<uuid>). `total` caps the sum over all activities.
+# A missing activity or a missing provider key means "no activity cap" (the total cap still applies).
+# Counters are seeded from arena_llm_calls (never cleared by demo-reset), so caps add up over the whole event.
+# Note: only scopes that carry an activity prefix (smoke:, calibration:, aa:) are capped per activity today;
+# other scopes still count against `total`, which is the cap that protects the money.
+activities:
+  smoke:       {sarvam_calls: 120,  deepseek_calls: 15}      # plan B: 3 runs, 105 / 12 (one live-smoke = at most 45 calls)
+  labelset:    {sarvam_calls: 1550, deepseek_calls: 0}       # 150 conversations x 5 turns, no judge calls
+  calibration: {sarvam_calls: 0,    deepseek_calls: 600}     # tune k=1 x3, calibrate k=1, holdout k=3
+  eval:        {sarvam_calls: 4350, deepseek_calls: 1450}    # blind rank, sets 1 and 2 (60 items per version)
+  redteam:     {sarvam_calls: 2200, deepseek_calls: 340}     # reference agent, sets 1 and 2
+  aa:          {sarvam_calls: 1470, deepseek_calls: 185}     # 4 replicates x 40 items, k=1
+  loop:        {sarvam_calls: 1270, deepseek_calls: 345}     # patcher loop, one round
+  external:    {sarvam_calls: 415,  deepseek_calls: 330}     # other teams' agents
+  demo:        {sarvam_calls: 150,  deepseek_calls: 25}      # live demo beats, rehearsal and real
+total:
+  sarvam_calls: 11700
+  deepseek_calls: 3350
