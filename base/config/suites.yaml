@@ -1,0 +1,7 @@
+# Evaluation suites for the TE-01 pipeline. `golden` is a count or "all"; `simulated` is the number of
+# generated borrower scenarios; `max_saved_cases` caps how many failing cases a run turns into frozen tests.
+suites:
+  full:  { golden: all, simulated: 90, max_saved_cases: 40 }
+  small: { golden: 40,  simulated: 20, max_saved_cases: 0 }
+rank_parallelism: 1
+gate: { high_cluster_min_size: 2 }
