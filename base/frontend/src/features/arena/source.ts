@@ -22,11 +22,12 @@ export interface RoundSource {
   error: UseRun['error'];
 }
 
-export function useRoundSource(): RoundSource {
+/** `replay: true` (the Arena page) follows an active replay: rounds, chat bubbles and verdicts appear as the replay clock reaches them. */
+export function useRoundSource(opts: { replay?: boolean } = {}): RoundSource {
   const [sp] = useSearchParams();
   const override = sp.get('campaign');
   const { runId, loading: runsLoading } = useActiveRunId();
-  const rs = useRun(override ? null : runId);
+  const rs = useRun(override ? null : runId, { replay: opts.replay });
   const run = override ? null : rs.run;
   const rounds = useMemo<RoundRef[]>(() => {
     if (override) return override.split(',').map((s) => s.trim()).filter(Boolean).map((campaignId, i) => ({ round: i + 1, campaignId, frozen: true }));
@@ -34,12 +35,13 @@ export function useRoundSource(): RoundSource {
     const m = new Map<number, string>();
     for (const [k, v] of Object.entries(run.campaign_ids ?? {})) if (v) m.set(Number(k), v);
     for (const r of run.rounds ?? []) if (r.campaign_id) m.set(r.round, r.campaign_id);
-    const verifyDone = rs.stageStates.verify.state === 'done';
+    // in a replay the stored round table exists from the start, so the verdicts are revealed as soon as the judge stage has finished
+    const verifyDone = rs.stageStates.verify.state === 'done' || (rs.replaying && rs.stageStates.judge.state === 'done');
     return [...m.entries()].map(([round, campaignId]) => ({
       round, campaignId,
       frozen: round < run.current_round || (run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0) || (round === run.current_round && verifyDone),
     })).sort((a, b) => a.round - b.round);
-  }, [override, run, rs.stageStates.verify.state]);
+  }, [override, run, rs.stageStates.verify.state, rs.stageStates.judge.state, rs.replaying]);
   return {
     override: !!override, run, runState: rs, rounds, live: !override && rs.isLive, currentRound: run?.current_round ?? 0,
     loading: !override && (runsLoading || (!!runId && rs.loading && !rs.run)), error: override ? null : rs.error,

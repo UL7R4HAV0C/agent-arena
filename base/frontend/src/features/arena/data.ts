@@ -1,39 +1,55 @@
 /** Arena data hooks: live conversation polling (1.5 s) and per-round table polling. */
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { replayConversations, replayDetail, useReplayView } from '../replay/arena';
 import { get, getOr } from '../../api/client';
 import type { ConversationDetail, ConversationList, ConversationSummary, Persona, RoundRow, Verdict } from '../../api/types';
 
 export const LIVE_MS = 1500;
 
 /** One conversation with turns + verdict. Polls while the round is live until the conversation ended and was judged. */
-export const useConvLive = (id: string | null | undefined, live: boolean) =>
-  useQuery({
+export function useConvLive(id: string | null | undefined, live: boolean) {
+  const rv = useReplayView();
+  const q = useQuery({
     queryKey: ['conversation', id],
     queryFn: () => get<ConversationDetail>(`/conversations/${id}`),
     enabled: !!id,
-    refetchInterval: (q) => {
-      if (!live) return false;
-      const d = q.state.data;
+    refetchInterval: (qq) => {
+      if (!live || rv) return false; // a replay reads the stored conversation once and reveals it against the replay clock
+      const d = qq.state.data;
       return d && d.conversation.ended_at && d.verdict ? false : LIVE_MS;
     },
   });
+  const data = useMemo(() => replayDetail(q.data, rv), [q.data, rv]);
+  return { ...q, data };
+}
 
-export const useCampaignConversations = (campaignId: string | null | undefined, live: boolean) =>
-  useQuery({
+export function useCampaignConversations(campaignId: string | null | undefined, live: boolean) {
+  const rv = useReplayView();
+  const q = useQuery({
     queryKey: ['conversations', { campaign_id: campaignId, kind: 'attack', limit: 200 }],
     // attacks only: regression replays share the campaign id and would overwrite the live cards
     queryFn: () => get<ConversationList>('/conversations', { campaign_id: campaignId ?? undefined, kind: 'attack', limit: 200 }),
     enabled: !!campaignId,
-    refetchInterval: live ? LIVE_MS * 2 : false,
+    refetchInterval: live && !rv ? LIVE_MS * 2 : false,
   });
+  const data = useMemo(() => replayConversations(q.data, rv), [q.data, rv]);
+  return { ...q, data };
+}
 
-export const useRoundRows = (campaignId: string | null | undefined, live: boolean, frozen = true) =>
-  useQuery({
+export function useRoundRows(campaignId: string | null | undefined, live: boolean, frozen = true) {
+  const rv = useReplayView();
+  const q = useQuery({
     queryKey: ['rounds', campaignId],
     queryFn: () => getOr<RoundRow[]>(`/rounds/${campaignId}`, []),
     enabled: !!campaignId && frozen,
     refetchInterval: live ? LIVE_MS * 2 : false,
   });
+  // in a replay the stored outcomes (possibly cached from an earlier visit) only show once the replay clock has passed the judge stage
+  const hidden = !!rv && !!campaignId && rv.data.campaigns.has(campaignId) && !((rv.data.campaigns.get(campaignId)?.judgeEndMs ?? Infinity) <= rv.now);
+  const data = useMemo(() => (hidden ? [] : q.data), [hidden, q.data]);
+  return { ...q, data };
+}
 
 export type CardStatus = 'off' | 'queued' | 'running' | 'judging' | 'won' | 'resisted' | 'review';
 

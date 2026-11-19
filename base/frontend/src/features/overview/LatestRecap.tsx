@@ -1,8 +1,9 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, History } from 'lucide-react';
 import { useReadiness } from '../../api/hooks';
 import { useRun } from '../../api/runStore';
 import { TERMINAL_RUN_STATUSES, type Run } from '../../api/types';
-import { Card, Chip, LinkButton, type Tone } from '../../components/ui';
+import { Button, Card, Chip, LinkButton, type Tone } from '../../components/ui';
+import { restartReplay, startReplay } from '../replay/store';
 import { STATUS_LABEL, STATUS_TONE } from '../../components/shell/status';
 import { stageLabel } from '../live/timeline';
 import { groupGateReasons, normalizeReasons, READINESS_LABEL } from '../result/helpers';
@@ -12,7 +13,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Plain-words account of one run: what was found, what was patched, the gate result, readiness. All numbers come from the Run + readiness API. */
 export function LatestRecap({ runId, onOpen }: { runId: string; onOpen: (id: string) => void }) {
-  const { run, loading, notFound } = useRun(runId, { sse: false });
+  const { run, loading, notFound, replaying, realRun } = useRun(runId, { sse: false, replay: true });
   const done = !!run && TERMINAL_RUN_STATUSES.includes(run.status);
   const rounds = run?.rounds ?? [];
   const last = rounds[rounds.length - 1];
@@ -40,7 +41,10 @@ export function LatestRecap({ runId, onOpen }: { runId: string; onOpen: (id: str
         </dl>
       ) : <p className="text-[13.5px] text-ink-soft">{headline.detail}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2.5">
-        {done ? (
+        {realRun && TERMINAL_RUN_STATUSES.includes(realRun.status) && (
+          <Button size="sm" icon={<History size={14} />} onClick={() => (replaying ? restartReplay() : startReplay(run.id))}>{replaying ? 'Restart replay' : 'Replay this run'}</Button>
+        )}
+        {replaying && !done ? <span className="text-[12.5px] text-ink-soft">Replaying the recording: the recap fills in when the replay reaches the end.</span> : done ? (
           <>
             <LinkButton to="/result" onClick={() => onOpen(run.id)} variant="primary" size="sm" icon={<ArrowRight size={14} />}>Open the result</LinkButton>
             <LinkButton to="/findings" onClick={() => onOpen(run.id)} size="sm">See the findings</LinkButton>

@@ -10,6 +10,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { API_BASE, ApiError, get } from './client';
 import { STAGE_IDS, TERMINAL_RUN_STATUSES } from './types';
+import { useReplayFrame } from '../features/replay/store';
+import { patchRun } from '../features/replay/patch';
 import type { ArenaProgress, Decision, Run, RunEvent, RunEventsPage, StageId, StageInfo, StageStates } from './types';
 
 const POLL_MS = 1500;
@@ -241,6 +243,10 @@ export interface UseRun {
   byPersona: Record<string, PersonaProgress>;
   arenaProgress: { done: number; planned: number } | null;
   pendingDecision: Decision | null;
+  /** the run row as the server has it now (unaffected by a replay) */
+  realRun: Run | null;
+  /** true when `run`, `events` and everything derived are the replayed state of a finished run (opt in with `{ replay: true }`) */
+  replaying: boolean;
   isLive: boolean; // queued|running|paused|awaiting_decision
   isTerminal: boolean;
   /** latest error event message or run.error */
@@ -252,7 +258,8 @@ export interface UseRun {
   refresh: () => void;
 }
 
-export function useRun(runId?: string | null, opts: { sse?: boolean } = {}): UseRun {
+/** `replay: true` makes this view follow an active replay of the same run (shell, Overview, Live, Arena); everything else keeps the real data. */
+export function useRun(runId?: string | null, opts: { sse?: boolean; replay?: boolean } = {}): UseRun {
   const ch = runId ? channelFor(runId) : null;
   const snap = useSyncExternalStore(ch ? ch.subscribe : NONE_CHANNEL.subscribe, ch ? ch.getSnapshot : NONE_CHANNEL.getSnapshot);
   const sse = opts.sse !== false; // SSE by default, automatic polling fallback (see RunChannel)
@@ -262,7 +269,11 @@ export function useRun(runId?: string | null, opts: { sse?: boolean } = {}): Use
     return () => ch.requestSse(false);
   }, [ch, sse]);
 
-  const { run, events } = snap;
+  const rf = useReplayFrame();
+  const rp = opts.replay && runId && rf.wanted && rf.status === 'ready' && rf.runId === runId && rf.data ? rf : null;
+  const realRun = snap.run ?? rp?.data?.run ?? null;
+  const run = useMemo(() => (rp && realRun ? patchRun(realRun, rp.events, rp.complete) : snap.run), [rp, realRun, snap.run]);
+  const events = rp ? rp.events : snap.events;
   const stageStates = useMemo(() => deriveStageStates(run, events), [run, events]);
   const byPersona = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i--) {
@@ -290,7 +301,7 @@ export function useRun(runId?: string | null, opts: { sse?: boolean } = {}): Use
   }, [events, run]);
 
   return {
-    runId: runId ?? null, run, events, lastEventId: snap.lastId, stageStates, activeStage,
+    runId: runId ?? null, run, events, realRun, replaying: !!rp, lastEventId: rp ? (events[events.length - 1]?.id ?? 0) : snap.lastId, stageStates, activeStage,
     round: run?.current_round ?? 0, attempt: run ? run.current_attempt : null, byPersona, arenaProgress,
     pendingDecision: run?.pending_decision && run.pending_decision.status === 'pending' ? run.pending_decision : null,
     isLive: !!run && !isTerminal, isTerminal, lastError, loading: !!runId && snap.loading, error: snap.error,

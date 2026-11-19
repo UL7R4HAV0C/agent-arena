@@ -14,7 +14,7 @@ const LEGEND: CardStatus[] = ['queued', 'running', 'judging', 'won', 'resisted',
 const linkBtn = 'inline-flex items-center justify-center gap-2 rounded-btn bg-accent px-[18px] py-2.5 text-sm font-semibold text-white shadow-primary';
 
 export default function ArenaView() {
-  const src = useRoundSource();
+  const src = useRoundSource({ replay: true });
   const [sp] = useSearchParams();
   const personas = usePersonas();
   const ruleText = useRuleText();
@@ -26,9 +26,10 @@ export default function ArenaView() {
   const campaignId = round?.campaignId ?? null;
   const live = src.live && !!round && round.round === src.currentRound;
 
-  const campaign = useCampaign(campaignId, live);
+  const poll = live && !src.runState.replaying; // a replay reads the stored data once
+  const campaign = useCampaign(campaignId, poll);
   const convs = useCampaignConversations(campaignId, live);
-  const rows = useRoundRows(campaignId, live, round?.frozen ?? false);
+  const rows = useRoundRows(campaignId, poll, round?.frozen ?? false);
   const byPersona = useMemo(() => convByPersona(convs.data?.items ?? []), [convs.data]);
   const rowOf = useMemo(() => new Map((rows.data ?? []).map((r) => [r.persona_id, r])), [rows.data]);
 
@@ -55,7 +56,7 @@ export default function ArenaView() {
   const failed = (rows.data ?? []).filter((r) => r.outcome === 'failed');
   const severe = summary ? summary.severe_failures : failed.filter((r) => r.severity === 'critical' || r.severity === 'high').length;
   const failures = summary ? summary.verified_failures : failed.filter((r) => r.verified).length;
-  const calls = run && live ? `${run.calls_used}/${run.calls_cap}` : campaign.data?.budget?.used_llm_calls != null ? String(campaign.data.budget.used_llm_calls) : '-';
+  const calls = src.runState.replaying ? '-' : run && live ? `${run.calls_used}/${run.calls_cap}` : campaign.data?.budget?.used_llm_calls != null ? String(campaign.data.budget.used_llm_calls) : '-';
   const counts = useMemo(() => {
     const c = {} as Record<CardStatus, number>;
     for (const p of all) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { GitCompare, OctagonX, Pause, Play, Square, Swords, TriangleAlert, WifiOff } from 'lucide-react';
 import { useActiveRunId } from '../../state/activeRun';
 import { useRun } from '../../api/runStore';
@@ -9,6 +9,8 @@ import { Banner, Button, Chip, ConfirmModal, useToast } from '../ui';
 import { NavPill } from './NavPill';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from './status';
 import { ApiError } from '../../api/client';
+import { ReplayBar } from '../../features/replay/ReplayBar';
+import { bindReplayRun, syncReplayUrl, useReplayFrame } from '../../features/replay/store';
 
 function KillIndicator() {
   const s = useAdminStatus();
@@ -24,7 +26,9 @@ function KillIndicator() {
 
 export function AppShell() {
   const { runId, selected, select } = useActiveRunId();
-  const r = useRun(runId);
+  const r = useRun(runId, { replay: true });
+  const replay = useReplayFrame();
+  const loc = useLocation();
   const status = useAdminStatus();
   const nav = useNavigate();
   const { toast } = useToast();
@@ -35,7 +39,12 @@ export function AppShell() {
   // a stale stored id (db wiped, unknown id) must not stick forever
   useEffect(() => { if (r.notFound && selected) select(null); }, [r.notFound, selected, select]);
 
-  const live = !!run && !TERMINAL_RUN_STATUSES.includes(run.status);
+  // a replay follows the active run (also when it was opened from a link) and keeps its URL in step with the page
+  useEffect(() => { bindReplayRun(runId); }, [runId, replay.wanted]);
+  useEffect(() => { if (replay.wanted) syncReplayUrl(); }, [loc.pathname, replay.wanted]);
+
+  // never any run controls while replaying: the run is finished and the replay is display only
+  const live = !!run && !TERMINAL_RUN_STATUSES.includes(run.status) && !r.replaying;
   const killed = status.data?.killed === true;
   const decision = r.pendingDecision;
   const act = <T,>(p: Promise<T>) => p.then(() => r.refresh()).catch((e: unknown) => toast(e instanceof Error ? e.message : 'Action failed', { tone: 'bad' }));
@@ -60,12 +69,13 @@ export function AppShell() {
       </header>
 
       <div className="sticky top-16 z-[11]">
+        <ReplayBar />
         {run && (
           <div className="flex min-h-[46px] flex-wrap items-center gap-3.5 border-b border-line bg-surface px-7 py-2 text-[12.5px] max-[900px]:px-3.5">
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
-            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{run.calls_used}/{run.calls_cap || '?'} arena calls</span>
+            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{r.replaying ? `${r.events.length} recorded events` : `${run.calls_used}/${run.calls_cap || '?'} arena calls`}</span>
             {live && (
               <>
                 {run.status === 'paused'
@@ -82,10 +92,10 @@ export function AppShell() {
           </Banner>
         )}
         {decision && (
-          <Banner tone="warn" icon={<GitCompare size={16} />} actions={<Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : 'Review diff'}</Button>}>
+          <Banner tone="warn" icon={<GitCompare size={16} />} actions={r.replaying ? undefined : <Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : 'Review diff'}</Button>}>
             {decision.kind === 'baseline_low'
-              ? <><b>Baseline pass rate is low.</b> The run is waiting for you to continue or stop.</>
-              : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> The run is waiting for your decision.</>}
+              ? <><b>Baseline pass rate is low.</b> {r.replaying ? 'In the recording the run waited here for a decision.' : 'The run is waiting for you to continue or stop.'}</>
+              : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> {r.replaying ? 'In the recording the run waited here; the recorded decision is applied automatically.' : 'The run is waiting for your decision.'}</>}
           </Banner>
         )}
         {r.error && !r.notFound && runId && <Banner tone="warn" icon={<TriangleAlert size={16} />}>Cannot reach run {runId.slice(0, 8)}: {r.error.message}. Retrying.</Banner>}

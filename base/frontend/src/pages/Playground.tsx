@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Columns2, Send, Coins } from 'lucide-react';
-import { Banner, Button, Card, Page, PageHead } from '../components/ui';
+import { Banner, Button, Card, Chip, Page, PageHead } from '../components/ui';
 import { useAgents, useRunSnapshot } from '../api/hooks';
 import { useActiveRunId } from '../state/activeRun';
 import { useAccounts } from '../features/playground/api';
@@ -53,7 +53,7 @@ export default function PlaygroundPage() {
 
   return (
     <Page>
-      <PageHead kicker="09 · playground" title="Talk to the agent yourself"
+      <PageHead kicker={<><Chip tone="accent" dot>Sandbox</Chip><span>live chat</span></>} title="Talk to the agent yourself"
         actions={<Button variant={compare ? 'primary' : 'ghost'} icon={<Columns2 size={15} />} aria-pressed={compare} onClick={() => setCompare((c) => !c)}>Compare</Button>}>
         Play a real borrower against any registered agent version. Turn on Compare to send one line to two versions at once and watch them answer side by side.
       </PageHead>

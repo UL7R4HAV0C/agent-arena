@@ -1,10 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Activity, CirclePlus, Gavel } from 'lucide-react';
+import { ArrowRight, Activity, CirclePlus, Gavel, History } from 'lucide-react';
 import { Button, Card, Chip, Empty, ErrorState, Loading, Page, PageHead, Stat, StatRow } from '../components/ui';
 import { settleStageStates } from '../features/live/timeline';
 import { WorkflowChart } from '../components/WorkflowChart';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from '../components/shell/status';
 import { useRun } from '../api/runStore';
+import { TERMINAL_RUN_STATUSES } from '../api/types';
+import { startReplay, stopReplay, useReplayClock, useReplayFrame } from '../features/replay/store';
 import { useActiveRunId } from '../state/activeRun';
 import { duration, num } from '../lib/format';
 import { ArenaStrip } from '../features/live/ArenaStrip';
@@ -17,9 +19,14 @@ import { useNow } from '../features/live/useNow';
 export default function LivePage() {
   const nav = useNavigate();
   const { runId, loading: runsLoading } = useActiveRunId();
-  const r = useRun(runId);
+  const r = useRun(runId, { replay: true });
   const run = r.run;
-  const now = useNow(r.isLive);
+  const realNow = useNow(r.isLive && !r.replaying);
+  const clk = useReplayClock();
+  const rf = useReplayFrame();
+  // in a replay the clock is the recording's own wall clock, so elapsed times and the phase timeline follow the scrubber
+  const now = r.replaying && r.events.length ? new Date(r.events[0].ts).getTime() + clk.tReal * 1000 : realNow;
+  const canReplay = !!r.realRun && TERMINAL_RUN_STATUSES.includes(r.realRun.status);
 
   if (!runId) {
     return (
@@ -56,8 +63,10 @@ export default function LivePage() {
 
   return (
     <Page>
-      <PageHead kicker={<><Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip><span className="normal-case tracking-normal text-ink-soft">{run.start_version}</span></>} title="Live run">
-        {tickerText(run, r.events)}
+      <PageHead kicker={<>{r.replaying && <Chip tone="amber" icon={<History size={11} />}>Replay</Chip>}<Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running' && !r.replaying}>{STATUS_LABEL[run.status]}</Chip><span className="normal-case tracking-normal text-ink-soft">{run.start_version}</span></>} title="Live run"
+        actions={canReplay ? <Button variant={r.replaying ? 'primary' : 'ghost'} icon={<History size={15} />} aria-pressed={r.replaying} onClick={() => (r.replaying ? stopReplay() : startReplay(run.id))}
+          title={r.replaying ? 'Back to the stored result of this run' : 'Play this finished run back from its recorded events'}>{r.replaying ? 'Replaying' : 'Replay'}</Button> : undefined}>
+        {r.replaying ? `Replaying the recording of run ${run.id.slice(0, 8)}: nothing here is live. ${tickerText(run, r.events)}` : tickerText(run, r.events)}
       </PageHead>
 
       {r.error && <p role="alert" className="mb-4 rounded-chip border border-line bg-flagged-tint px-3.5 py-2 text-[13px] text-flagged">Lost contact with the server ({r.error.message}). Showing the last data; retrying every few seconds.</p>}
@@ -65,26 +74,30 @@ export default function LivePage() {
       <StatRow className="rise">
         <Stat tone="accent" value={`${Math.max(1, run.current_round)}${rounds ? `/${rounds}` : ''}`} label="Round" detail={`attempt ${Math.max(1, run.current_attempt)}`} />
         <Stat value={lineage} label="Version" />
-        <Stat tone={cap && run.calls_used > cap * 0.85 ? 'bad' : undefined} value={num(run.calls_used)} label="arena calls used" detail={cap ? `/ ${num(cap)} cap` : undefined} />
+        {r.replaying
+          ? <Stat value={`${r.events.length}`} label="recorded events" detail={`of ${rf.data?.events.length ?? '?'} in the recording`} />
+          : <Stat tone={cap && run.calls_used > cap * 0.85 ? 'bad' : undefined} value={num(run.calls_used)} label="arena calls used" detail={cap ? `/ ${num(cap)} cap` : undefined} />}
         <Stat value={elapsed} label="elapsed" />
         <Stat tone={run.status === 'completed' ? 'good' : ['failed', 'killed'].includes(run.status) ? 'bad' : undefined} value={STATUS_LABEL[run.status]} label="status" />
       </StatRow>
 
       {dec && (
         <div className="mb-[18px]">
-          <Card armed={false} className="border-accent/40" tag="Your decision is needed" tagTone="amber" label={dec.kind === 'baseline_low' ? 'baseline pass rate is low' : `patch ${dec.patch_version ?? ''}`}>
+          <Card armed={false} className="border-accent/40" tag={r.replaying ? 'A decision was needed here' : 'Your decision is needed'} tagTone="amber" label={dec.kind === 'baseline_low' ? 'baseline pass rate is low' : `patch ${dec.patch_version ?? ''}`}>
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-tint text-amber"><Gavel size={20} /></span>
               <p className="min-w-[240px] flex-1 text-[14px] text-ink-soft">
-                {dec.kind === 'baseline_low' ? 'The golden pass rate is below your threshold. The run is paused until you choose to continue or stop.' : 'The blue team proposed a prompt patch. The run is paused until you approve it, edit it or reject it.'}
+                {r.replaying
+                  ? 'In the recording the run paused here for a human decision. The replay applies the recorded decision by itself when it reaches it: it never sends anything.'
+                  : dec.kind === 'baseline_low' ? 'The golden pass rate is below your threshold. The run is paused until you choose to continue or stop.' : 'The blue team proposed a prompt patch. The run is paused until you approve it, edit it or reject it.'}
               </p>
-              <Link to="/decision" className="inline-flex items-center gap-2 rounded-btn bg-accent px-[18px] py-2.5 text-sm font-semibold text-white no-underline shadow-primary">Review and decide <ArrowRight size={16} /></Link>
+              {!r.replaying && <Link to="/decision" className="inline-flex items-center gap-2 rounded-btn bg-accent px-[18px] py-2.5 text-sm font-semibold text-white no-underline shadow-primary">Review and decide <ArrowRight size={16} /></Link>}
             </div>
           </Card>
         </div>
       )}
 
-      <div className="mb-[18px]"><RunControls run={run} refresh={r.refresh} /></div>
+      {!r.replaying && <div className="mb-[18px]"><RunControls run={run} refresh={r.refresh} /></div>}
 
       <div className="rise mb-[18px] flex flex-col gap-[18px]">
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">

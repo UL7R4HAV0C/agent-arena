@@ -1,11 +1,12 @@
 import { useNavigate } from 'react-router-dom';
-import { CirclePlus, Play } from 'lucide-react';
+import { CirclePlus, History, Play } from 'lucide-react';
 import { Button, Card, Chip, Page, PageHead } from '../components/ui';
 import { settleStageStates } from '../features/live/timeline';
 import { WorkflowChart } from '../components/WorkflowChart';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from '../components/shell/status';
 import { useActiveRunId } from '../state/activeRun';
 import { useRun } from '../api/runStore';
+import { startReplay } from '../features/replay/store';
 import { TERMINAL_RUN_STATUSES } from '../api/types';
 import { LatestRecap } from '../features/overview/LatestRecap';
 import { HowItWorks } from '../features/overview/HowItWorks';
@@ -19,14 +20,18 @@ export default function OverviewPage() {
   const liveRun = runs.find((x) => !TERMINAL_RUN_STATUSES.includes(x.status));
   const runId = selected ?? liveRun?.id ?? null;
   const recapId = runId ?? (runs.find((x) => x.status === 'completed') ?? runs[0])?.id ?? null;
-  const r = useRun(runId);
+  const r = useRun(runId, { replay: true });
   const run = r.run && !r.notFound ? r.run : null;
+  const recapRun = runs.find((x) => x.id === recapId);
+  const canReplay = !!recapRun && TERMINAL_RUN_STATUSES.includes(recapRun.status);
   const ticker = run ? tickerText(run, r.events) : 'Idle. Nothing is running. Start a run to watch the loop work, or click any step above to see what it does.';
   return (
     <Page>
       <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>red-team and eval loop</>} title="Attack your AI agent before your customers do."
         actions={<>
           <Button variant="primary" icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
+          <Button icon={<History size={16} />} disabled={!canReplay} title={canReplay ? 'Play the finished run back from its recorded events in about 90 seconds' : 'A finished run is needed'}
+            onClick={() => { if (recapId) { select(recapId); startReplay(recapId); window.scrollTo({ top: 0 }); } }}>Replay the latest run</Button>
           <Button icon={<Play size={16} />} disabled={!recapId} onClick={() => { if (recapId) select(recapId); nav('/live'); }}>Watch the latest run</Button>
         </>}>
         Point Agent Arena at any conversational agent. Adversarial personas attack it, a judge scores every conversation, a blue team patches the prompt, and a statistical gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
