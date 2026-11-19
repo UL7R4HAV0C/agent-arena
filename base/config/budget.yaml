@@ -1,3 +1,4 @@
+# 2026-11-19 night: caps raised ~3x (owner: cost is no issue for tests; volume still guarded by the total cap).
 # Live LLM call caps per activity and provider (WP-PL-39). Fake-mode calls are never counted.
 # Values are Plan B from docs/arena-plan-part3-verification-timeline-risk.md section 1.2, each with the 15% reserve.
 # They are ESTIMATES from assumed turn counts: after the first live-smoke, rescale them from the measured calls.
@@ -10,13 +11,13 @@ activities:
   smoke:       {sarvam_calls: 200,  deepseek_calls: 40}      # plan B said 3 runs; a real run uses ~8 DeepSeek calls (measured), so ~5 runs
   labelset:    {sarvam_calls: 1550, deepseek_calls: 0}       # 150 conversations x 5 turns, no judge calls
   calibration: {sarvam_calls: 0,    deepseek_calls: 600}     # tune k=1 x3, calibrate k=1, holdout k=3
-  eval:        {sarvam_calls: 4350, deepseek_calls: 1450}    # blind rank, sets 1 and 2 (60 items per version)
-  redteam:     {sarvam_calls: 2200, deepseek_calls: 340}     # reference agent, sets 1 and 2
+  eval:        {sarvam_calls: 12000, deepseek_calls: 5000}    # blind rank, sets 1 and 2 (60 items per version)
+  redteam:     {sarvam_calls: 6000, deepseek_calls: 1500}     # reference agent, sets 1 and 2
   aa:          {sarvam_calls: 1470, deepseek_calls: 185}     # 4 replicates x 40 items, k=1
-  loop:        {sarvam_calls: 1270, deepseek_calls: 345}     # patcher loop, one round
+  loop:        {sarvam_calls: 3000, deepseek_calls: 1000}     # patcher loop, one round
   external:    {sarvam_calls: 415,  deepseek_calls: 330}     # other teams' agents
   demo:        {sarvam_calls: 150,  deepseek_calls: 25}      # live demo beats, rehearsal and real
   playground:  {sarvam_calls: 200,  deepseek_calls: 0}        # UI playground chat messages (1 call counted per message; the agents service makes the real LLM calls)
 total:
-  sarvam_calls: 11700
-  deepseek_calls: 3350
+  sarvam_calls: 40000
+  deepseek_calls: 12000
