@@ -61,6 +61,16 @@ arena-test:
     # "not integration" is repeated because -m here replaces the addopts default in pyproject.toml
     - uv run pytest tests/arena -q -m "not live and not integration"
 
+# Secret scan: generic key patterns over the checked-out tree. CI holds no provider keys, so value matching runs locally
+# (docs/arena/key-rotation.md). Docker and MLflow sources are skipped on the bare runner.
+arena-secret-scan:
+  stage: test
+  variables:
+    SECRET_SCAN_SKIP_LOGS: "1"
+    SECRET_SCAN_SKIP_MLFLOW: "1"
+  script:
+    - bash scripts/secret_scan.sh
+
 # The smoke command talks to the running arena, agents and mock-lender services over HTTP and shares a fixtures volume
 # with them, so it cannot run on a bare CI runner (no docker-in-docker here). Manual until a compose runner exists.
 arena-smoke:
