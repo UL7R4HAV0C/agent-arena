@@ -332,7 +332,10 @@ class _Exec:
         PROGRESS_HEARTBEAT_S passed (so a long silent phase still shows life); never 2 s duplicates."""
         key = f"{stage}:{self.rnd}:{self.attempt}"
         now = time.monotonic()
-        if self._last_progress.get(key) != payload or now - self._last_progress_ts.get(key, now) >= PROGRESS_HEARTBEAT_S:
+        if (
+            self._last_progress.get(key) != payload
+            or now - self._last_progress_ts.get(key, now) >= PROGRESS_HEARTBEAT_S
+        ):
             self._last_progress[key] = payload
             self._last_progress_ts[key] = now
             await self._emit("progress", stage, payload)

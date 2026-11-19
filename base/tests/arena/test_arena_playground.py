@@ -61,7 +61,9 @@ def test_chat_proxies_with_the_default_account(client):
             assert body["reply"] == "Namaste" and body["ended"] is False and body["escalated"] is False
             assert body["tool_calls"][0]["name"] == "lookup" and body["account_id"]
             v, payload = client.calls["chat"][0]
-            assert v == "v0" and payload["session_id"] == "s1" and payload["context"] == {"account_id": body["account_id"]}
+            assert (
+                v == "v0" and payload["session_id"] == "s1" and payload["context"] == {"account_id": body["account_id"]}
+            )
             # the default is stable
             r2 = await c.post("/playground/chat", json={"version_id": "v0", "session_id": "s1", "message": "again"})
             assert r2.json()["account_id"] == body["account_id"]

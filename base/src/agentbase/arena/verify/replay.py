@@ -40,8 +40,8 @@ from agentbase.arena.errors import ArenaError
 from agentbase.arena.judge import judge as judge_mod
 from agentbase.arena.judge.config import current_judge_config
 from agentbase.arena.red import campaign
-from agentbase.arena.runner import pool
 from agentbase.arena.red.persona import repin_account
+from agentbase.arena.runner import pool
 from agentbase.arena.runner.engine import ConversationSpec, ScriptSource
 
 log = logging.getLogger(__name__)

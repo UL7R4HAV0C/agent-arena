@@ -34,8 +34,8 @@ from agentbase.arena.db import repo, repo_red, repo_rounds
 from agentbase.arena.errors import ArenaError, BudgetExceeded, Killed
 from agentbase.arena.judge import judge as judge_mod
 from agentbase.arena.red import campaign
-from agentbase.arena.runner import pool
 from agentbase.arena.red.persona import repin_account
+from agentbase.arena.runner import pool
 from agentbase.arena.runner.engine import ConversationSpec, ScriptSource
 from agentbase.arena.runner.killswitch import is_killed
 from agentbase.arena.verify import replay, testcases

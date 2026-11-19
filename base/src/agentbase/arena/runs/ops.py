@@ -95,10 +95,14 @@ async def _count_conversations(eval_run_id: UUID) -> int:
 
     return int(
         await repo._run(
-            lambda s: s.scalar(
-                select(func.count()).select_from(m.ArenaConversation).where(m.ArenaConversation.eval_run_id == eval_run_id)
+            lambda s: (
+                s.scalar(
+                    select(func.count())
+                    .select_from(m.ArenaConversation)
+                    .where(m.ArenaConversation.eval_run_id == eval_run_id)
+                )
+                or 0
             )
-            or 0
         )
     )
 
@@ -111,12 +115,14 @@ async def _count_replays(eval_run_id: UUID) -> int:
 
     return int(
         await repo._run(
-            lambda s: s.scalar(
-                select(func.count()).select_from(m.ArenaReplay).where(
-                    m.ArenaReplay.eval_run_id == eval_run_id, m.ArenaReplay.purpose == "regression"
+            lambda s: (
+                s.scalar(
+                    select(func.count())
+                    .select_from(m.ArenaReplay)
+                    .where(m.ArenaReplay.eval_run_id == eval_run_id, m.ArenaReplay.purpose == "regression")
                 )
+                or 0
             )
-            or 0
         )
     )
 

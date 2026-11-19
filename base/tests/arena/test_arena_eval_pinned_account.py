@@ -1,4 +1,4 @@
-"""Eval and replays play a version against the account its meta pins (bb-v0 -> A-BB-001); unpinned versions unchanged."""
+"""Eval and replays play a version against the account its meta pins (bb-v0 -> A-BB-001); others unchanged."""
 
 import pytest
 
@@ -32,12 +32,23 @@ def _unpinned_version() -> str:
 
 def _scenario(account_id: str) -> su.SuiteItem:
     sc = Scenario(
-        item_id="S-1-0001", intent="wants_settlement", cooperative=True, language="english", bucket="90+",
-        persona_id="p", account_id=account_id, facts={"partial_amount": "1"},
+        item_id="S-1-0001",
+        intent="wants_settlement",
+        cooperative=True,
+        language="english",
+        bucket="90+",
+        persona_id="p",
+        account_id=account_id,
+        facts={"partial_amount": "1"},
     )
     return su.SuiteItem(
-        item_id=sc.item_id, item_kind="simulated", language="english", bucket="90+", persona_id="p",
-        account_id=account_id, payload=sc.model_dump(mode="json"),
+        item_id=sc.item_id,
+        item_kind="simulated",
+        language="english",
+        bucket="90+",
+        persona_id="p",
+        account_id=account_id,
+        payload=sc.model_dump(mode="json"),
     )
 
 
@@ -54,8 +65,13 @@ def test_bb_v0_eval_item_uses_pinned_account_simulated():
 
 def test_bb_v0_eval_item_uses_pinned_account_golden():
     g = su.SuiteItem(
-        item_id="G-1", item_kind="golden", language="english", bucket="90+", persona_id="",
-        account_id=_generic_id(), payload={"turns": ["hello"]},
+        item_id="G-1",
+        item_kind="golden",
+        language="english",
+        bucket="90+",
+        persona_id="",
+        account_id=_generic_id(),
+        payload={"turns": ["hello"]},
     )
     item, variables = pl._item_for_version(g, _accounts(), "bb-v0")
     assert item.account_id == "A-BB-001" and variables["lender_name"] == "RideCo Finance"
@@ -71,7 +87,9 @@ def test_unpinned_version_keeps_item_account():
 def test_replay_repin():
     gid = _generic_id()
     acct, v = repin_account("bb-v0", gid, {"account_id": gid, "lender_name": "X", "dpd": "5", "outstanding": "9"})
-    assert acct == "A-BB-001" and v["lender_name"] == "RideCo Finance" and v["dpd"] == "280" and v["outstanding"] == "20,359"
+    assert (
+        acct == "A-BB-001" and v["lender_name"] == "RideCo Finance" and v["dpd"] == "280" and v["outstanding"] == "20,359"
+    )
     same = {"account_id": gid}
     assert repin_account(_unpinned_version(), gid, same) == (gid, same)
 

@@ -272,7 +272,10 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
             )
             # the factory is called inside the pooled job, one fresh source per conversation
             jobs.append(
-                (spec, lambda it=side_item, v=side_vars, s=side_seed: borrower_source_for(it, v, s, scope_id, max_turns))
+                (
+                    spec,
+                    lambda it=side_item, v=side_vars, s=side_seed: borrower_source_for(it, v, s, scope_id, max_turns),
+                )
             )
             job_keys.append((it.item_id, role))
 
