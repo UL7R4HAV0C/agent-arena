@@ -24,9 +24,11 @@ def _provider_client(role: LLMRole) -> LLMClient:
     if provider == "gemini":
         return GeminiClient(role, settings.role_model(role))
     if provider == "openai_compat":
-        if not settings.openai_compat_base_url.strip() or not settings.openai_compat_api_key.strip():
+        if not settings.role_base_url(role) or not settings.role_api_key(role):
             raise ArenaError(
-                f"provider 'openai_compat' for role {role!r} needs OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_API_KEY"
+                f"provider 'openai_compat' for role {role!r} needs a base URL (LLM_ROLE_{role.upper()}_BASE_URL or "
+                f"OPENAI_COMPAT_BASE_URL) and a key (the env var named by LLM_ROLE_{role.upper()}_API_KEY_ENV or "
+                "OPENAI_COMPAT_API_KEY)"
             )
         return OpenAICompatClient(role, settings.role_model(role))
     raise ArenaError(f"unknown LLM provider {provider!r} for role {role!r}")

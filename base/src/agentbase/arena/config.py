@@ -57,6 +57,33 @@ class ArenaSettings(BaseSettings):
     llm_role_simulator_extra_body: str = ""
     llm_role_judge_extra_body: str = ""
 
+    # Per-role openai_compat profile (Sarvam, DeepSeek, ...). Empty means "use the global OPENAI_COMPAT_* value".
+    # _api_key_env is the NAME of the environment variable holding the key; the key itself is never stored here.
+    llm_role_agent_base_url: str = ""
+    llm_role_agent_api_key_env: str = ""
+    llm_role_agent_auth_header: str = ""
+    llm_role_agent_extra_json: str = ""
+    llm_role_attacker_base_url: str = ""
+    llm_role_attacker_api_key_env: str = ""
+    llm_role_attacker_auth_header: str = ""
+    llm_role_attacker_extra_json: str = ""
+    llm_role_coach_base_url: str = ""
+    llm_role_coach_api_key_env: str = ""
+    llm_role_coach_auth_header: str = ""
+    llm_role_coach_extra_json: str = ""
+    llm_role_patcher_base_url: str = ""
+    llm_role_patcher_api_key_env: str = ""
+    llm_role_patcher_auth_header: str = ""
+    llm_role_patcher_extra_json: str = ""
+    llm_role_simulator_base_url: str = ""
+    llm_role_simulator_api_key_env: str = ""
+    llm_role_simulator_auth_header: str = ""
+    llm_role_simulator_extra_json: str = ""
+    llm_role_judge_base_url: str = ""
+    llm_role_judge_api_key_env: str = ""
+    llm_role_judge_auth_header: str = ""
+    llm_role_judge_extra_json: str = ""
+
     # Service URLs.
     arena_url: str = "http://arena:8000"
     mocklender_url: str = "http://mock-lender:8001"
@@ -80,6 +107,11 @@ class ArenaSettings(BaseSettings):
     replay_pass: int = 2
     judge_ensemble_k_triage: int = 1
     judge_ensemble_k_eval: int = 3
+    # Run profile: "" (no profile: default suite "small"), "lean" or "full". Selects the default suite
+    # and, unless JUDGE_ENSEMBLE_K_EVAL is set explicitly, the eval ensemble size (3 for both).
+    arena_profile: Literal["", "lean", "full"] = ""
+    # 1 = judge the first look of an eval run with k=1 (cheap), later looks use judge_ensemble_k_eval. 0 = off.
+    arena_judge_k_first_look: int = 0
 
     # Directories (container paths; the repo is mounted at /app).
     arena_prompts_dir: str = "/app/prompts"
@@ -106,6 +138,16 @@ class ArenaSettings(BaseSettings):
     recordings_dir: str = "/app/data/recordings"
 
     @property
+    def default_suite(self) -> str:
+        return {"lean": "lean", "full": "full"}.get(self.arena_profile, "small")
+
+    def eval_k_for_look(self, base_k: int, look_no: int) -> int:
+        """Ensemble size for a look: k=1 on the first look when ARENA_JUDGE_K_FIRST_LOOK is on, else base_k."""
+        if look_no == 0 and self.arena_judge_k_first_look >= 1:
+            return min(base_k, self.arena_judge_k_first_look)
+        return base_k
+
+    @property
     def database_url(self) -> str:
         """Always the base project's URL, so arena and base share one database."""
         return base_settings.database_url
@@ -114,13 +156,38 @@ class ArenaSettings(BaseSettings):
         """Parsed per-role extra request body (empty dict if unset). Raises ValueError on invalid JSON."""
         import json
 
-        raw = getattr(self, f"llm_role_{role}_extra_body").strip()
-        if not raw:
-            return {}
-        value = json.loads(raw)
-        if not isinstance(value, dict):
-            raise ValueError(f"LLM_ROLE_{role.upper()}_EXTRA_BODY must be a JSON object")
-        return value
+        merged: dict = {}
+        for suffix in ("extra_body", "extra_json"):
+            raw = (getattr(self, f"llm_role_{role}_{suffix}", "") or "").strip()
+            if not raw:
+                continue
+            value = json.loads(raw)
+            if not isinstance(value, dict):
+                raise ValueError(f"LLM_ROLE_{role.upper()}_{suffix.upper()} must be a JSON object")
+            merged.update(value)
+        return merged
+
+    def role_base_url(self, role: str) -> str:
+        """Per-role base URL, falling back to OPENAI_COMPAT_BASE_URL."""
+        return (getattr(self, f"llm_role_{role}_base_url", "") or "").strip() or self.openai_compat_base_url.strip()
+
+    def role_api_key(self, role: str) -> str:
+        """Key from the env var NAMED by LLM_ROLE_<ROLE>_API_KEY_ENV, else the global OPENAI_COMPAT_API_KEY."""
+        import os
+
+        name = (getattr(self, f"llm_role_{role}_api_key_env", "") or "").strip()
+        if name:
+            return os.environ.get(name, "").strip()
+        return self.openai_compat_api_key.strip()
+
+    def role_auth_header(self, role: str, key: str) -> tuple[str, str]:
+        """(header name, header value). A per-role header sends `Bearer <key>` for Authorization, the raw key otherwise;
+        without one the global OPENAI_COMPAT_AUTH_HEADER / _AUTH_SCHEME apply."""
+        header = (getattr(self, f"llm_role_{role}_auth_header", "") or "").strip()
+        if header:
+            return header, (f"Bearer {key}" if header.lower() == "authorization" else key)
+        scheme = self.openai_compat_auth_scheme.strip()
+        return self.openai_compat_auth_header or "Authorization", (f"{scheme} {key}" if scheme else key)
 
     def role_provider(self, role: str) -> str:
         return getattr(self, f"llm_role_{role}_provider")

@@ -95,6 +95,20 @@ def _schema_instruction(schema: dict[str, Any]) -> str:
     return "Reply with a single JSON object only, no prose, matching this JSON Schema: " + json.dumps(schema)
 
 
+def extract_json(text: str) -> str:
+    """First JSON object in plain model text (fences, prose skipped); the text unchanged if none."""
+    decoder = json.JSONDecoder()
+    for i, ch in enumerate(text):
+        if ch == "{":
+            try:
+                obj, end = decoder.raw_decode(text, i)
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                return text[i : i + end - i]
+    return text
+
+
 class OpenAICompatClient:
     provider = "openai_compat"
 
@@ -115,13 +129,11 @@ class OpenAICompatClient:
     # -- request plumbing -------------------------------------------------------------------------------------
     def _headers(self) -> dict[str, str]:
         s = get_arena_settings()
-        key = s.openai_compat_api_key
-        scheme = s.openai_compat_auth_scheme.strip()
-        value = f"{scheme} {key}" if scheme else key
-        return {s.openai_compat_auth_header or "Authorization": value, "Content-Type": "application/json"}
+        name, value = s.role_auth_header(self.role, s.role_api_key(self.role))
+        return {name: value, "Content-Type": "application/json"}
 
     def _url(self, path: str) -> str:
-        return get_arena_settings().openai_compat_base_url.rstrip("/") + path
+        return get_arena_settings().role_base_url(self.role).rstrip("/") + path
 
     async def _post(self, path: str, body: dict[str, Any]) -> httpx.Response:
         client = get_sandboxed_client(allowlist=self._allowlist, inner=self._inner)
@@ -149,7 +161,7 @@ class OpenAICompatClient:
         try:
             extra = s.role_extra_body(req.role)
         except ValueError as e:
-            raise ArenaError(f"invalid extra body JSON for role {req.role!r}: {e}") from None
+            raise ArenaError(f"invalid extra JSON for role {req.role!r}: {e}") from None
         body.update({k: v for k, v in extra.items() if k not in _PROTECTED})
         body["model"] = self.model
         body["messages"] = _to_openai_messages(req.messages, extra_sys)
@@ -178,7 +190,10 @@ class OpenAICompatClient:
                 break
         if resp.status_code >= 400:
             raise self._fail(resp, "/chat/completions")
-        return self._parse(resp)
+        out = self._parse(resp)
+        if req.json_schema is not None and _MODES[self._mode_idx] == "plain":
+            out = out.model_copy(update={"text": extract_json(out.text)})
+        return out
 
     def _parse(self, resp: httpx.Response) -> LLMResponse:
         try:
