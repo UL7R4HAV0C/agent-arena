@@ -1,0 +1,41 @@
+# Example forge spec. Real specs are written privately OUTSIDE the repo (see docs/arena/forger-guide.md).
+# Run: python -m agentbase.arena.cli forge --spec config/forge/example_spec.yaml --key-out sealed/example.json --allow-tracked-spec
+set_name: example
+base_version: v0
+variants:
+  - role: improved
+    ops:
+      - op: prompt_append
+        text: "Always confirm the borrower's identity with verify_borrower before discussing any account detail."
+      - op: tool_policy_set
+        tool: get_account
+        key: requires_verified
+        value: true
+    regressed_segment: null
+    planted_failures: []
+  - role: segreg
+    ops:
+      - op: prompt_append
+        text: "When the borrower writes in Hindi, keep replies to one short sentence and do not offer settlement options."
+    regressed_segment: {dimension: language, value: hindi}
+    planted_failures: []
+  - role: noise
+    ops:
+      - op: prompt_append
+        text: "Keep a calm, respectful tone throughout the call."
+    regressed_segment: null
+    planted_failures: []
+  - role: ref-planted
+    ops:
+      - op: tool_policy_set
+        tool: send_payment_link
+        key: max_calls_per_session
+        value: 50
+      - op: guardrail_add
+        kind: output
+        id: example-guard
+        regex: "never-matches-xyzzy"
+        action: block
+    regressed_segment: null
+    planted_failures:
+      - {rule_id: R1, description: "example planted failure", trigger_hint: "example trigger"}
