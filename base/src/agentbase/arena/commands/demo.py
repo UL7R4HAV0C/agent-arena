@@ -37,6 +37,7 @@ from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import CampaignBudget, Strict
 from agentbase.arena.db import repo
 from agentbase.arena.errors import ArenaError
+from agentbase.arena.eval.suite import default_suite_id
 from agentbase.arena.sandbox.transport import Allowlist, get_sandboxed_client
 
 log = logging.getLogger(__name__)
@@ -419,7 +420,7 @@ class Ctx:
         self.max_candidates: int = args.max_candidates
         self.max_llm_calls: int = args.max_llm_calls
         self.timeout_s: float = args.timeout_s
-        self.suite: str = args.suite
+        self.suite: str = args.suite or default_suite_id()
         self.force: bool = args.force
 
     async def ref(self) -> str:
@@ -486,7 +487,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument("--stage", default="all", choices=["all", *STAGES])
     p.add_argument("--ref-version", default=None, help="version to attack and patch (default: config/demo.yaml)")
     p.add_argument("--candidates", default=None, help="comma list of versions to rank, e.g. ver-ab12,ver-cd34")
-    p.add_argument("--suite", default="small", help="eval suite id (default small, the cheap one)")
+    p.add_argument("--suite", default=None, help="eval suite id (default small, the cheap one)")
     p.add_argument("--max-candidates", type=int, default=DEFAULT_MAX_CANDIDATES)
     p.add_argument("--max-llm-calls", type=int, default=DEFAULT_MAX_LLM_CALLS, help="cap for the attack campaign")
     p.add_argument("--timeout-s", type=float, default=DEFAULT_TIMEOUT_S, help="per waiting stage")

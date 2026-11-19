@@ -33,6 +33,7 @@ from agentbase.arena.db import repo, repo_red
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import pipeline
 from agentbase.arena.eval import sequential as seq
+from agentbase.arena.eval.suite import default_suite_id
 
 KV_KEY = "timedeval:last"
 CEILING_S = 1800
@@ -138,7 +139,7 @@ def run(args: argparse.Namespace) -> int:
             execute(
                 version=args.version,
                 baseline=args.baseline,
-                suite=args.suite,
+                suite=args.suite or default_suite_id(),
                 batch_size=args.batch_size,
                 max_llm_calls=args.max_llm_calls,
                 ensemble_k=args.ensemble_k,
@@ -158,7 +159,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p = subparsers.add_parser("timed-eval", help="time one candidate-vs-baseline evaluation (ceiling 1800 s)")
     p.add_argument("--version", required=True, help="candidate agent version")
     p.add_argument("--baseline", default="v0")
-    p.add_argument("--suite", default="small", help="suite id from config/suites.yaml (default small)")
+    p.add_argument("--suite", default=None, help="suite id from config/suites.yaml (default small)")
     p.add_argument("--batch-size", type=int, default=DEFAULT_BATCH, help="items per look (default 10)")
     p.add_argument("--max-llm-calls", type=int, default=DEFAULT_LLM_CALLS, help="hard LLM call cap per run")
     p.add_argument("--ensemble-k", type=int, default=1, help="judge ensemble size (default 1)")

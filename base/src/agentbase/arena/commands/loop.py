@@ -38,6 +38,7 @@ from agentbase.arena.commands import gate as gate_cmd
 from agentbase.arena.contracts import SEVERITY_WEIGHT
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering
+from agentbase.arena.eval.suite import default_suite_id
 from agentbase.arena.red import coach
 
 log = logging.getLogger(__name__)
@@ -196,7 +197,7 @@ async def patch_gate_promote(
         raise LoopError(f"POST /patch answered HTTP {status} {_err(body)[0]}: {_err(body)[1]}")
     patch_id = body["id"]
     out["patch_id"] = patch_id
-    run_id = await run_eval(client, patch_id, current, opts.suite, opts.k, opts.eval_timeout_s)
+    run_id = await run_eval(client, patch_id, current, opts.suite or default_suite_id(), opts.k, opts.eval_timeout_s)
     if run_id is None:
         out["gate_status"] = "inconclusive"
         out["reasons"] = [f"EVAL_INCOMPLETE: eval run did not finish within {opts.eval_timeout_s:g}s"]
@@ -378,7 +379,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument("--rounds", type=int, default=2)
     p.add_argument("--personas", default="P01,P03,P04,P06", help="comma-separated persona ids")
     p.add_argument("--conversations", type=int, default=30, help="attack conversations per round")
-    p.add_argument("--suite", default="small", help="eval suite for the gate (default small; full is costly)")
+    p.add_argument("--suite", default=None, help="eval suite for the gate (default small; full is costly)")
     p.add_argument("--k", type=int, default=1, help="judge ensemble size for eval runs (default 1, cheapest)")
     p.add_argument("--llm-calls-per-conv", type=int, default=60, help="hard LLM-call cap per attack conversation")
     p.add_argument("--timeout-s", type=float, default=1700.0, help="max seconds to wait for a campaign")

@@ -26,6 +26,7 @@ from agentbase.arena.db import models as m
 from agentbase.arena.db import repo, repo_clusters, repo_eval
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering, pipeline, rank, sequential
+from agentbase.arena.eval.suite import default_suite_id
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/eval", route_class=ArenaRoute)
@@ -53,7 +54,7 @@ class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     candidate_version: str
     baseline_version: str = "v0"
-    suite_id: str = "small"
+    suite_id: str | None = None
     seed: int | None = None
     ensemble_k: int | None = None
 
@@ -62,7 +63,7 @@ class RankRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     versions: list[str]
     baseline_version: str = "v0"
-    suite_id: str = "small"
+    suite_id: str | None = None
     seed: int | None = None
     ensemble_k: int | None = None
 
@@ -105,7 +106,7 @@ async def start_run(body: RunRequest) -> dict:
                 raise api_error(404, "NOT_FOUND", f"{role} version {vid!r} not found")
         try:
             run = await pipeline.create_eval_run(
-                key[0], key[1], body.suite_id, body.seed, None, ensemble_k=body.ensemble_k
+                key[0], key[1], body.suite_id or default_suite_id(), body.seed, None, ensemble_k=body.ensemble_k
             )
         except ArenaError as exc:
             raise api_error(422, "EVAL_INVALID", str(exc)) from exc
@@ -250,7 +251,11 @@ async def start_rank(body: RankRequest) -> dict:
             raise api_error(404, "NOT_FOUND", f"{role} version {vid!r} not found")
     try:
         rank_id, ids = await rank.start_rank(
-            body.versions, body.baseline_version, body.suite_id, body.seed, ensemble_k=body.ensemble_k
+            body.versions,
+            body.baseline_version,
+            body.suite_id or default_suite_id(),
+            body.seed,
+            ensemble_k=body.ensemble_k,
         )
     except ArenaError as exc:
         raise api_error(422, "RANK_INVALID", str(exc)) from exc

@@ -23,6 +23,7 @@ import httpx
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import gate
+from agentbase.arena.eval.suite import default_suite_id
 from agentbase.arena.sandbox.transport import Allowlist, get_sandboxed_client
 
 EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_ERROR = 0, 1, 2, 3
@@ -112,7 +113,7 @@ async def run_async(args: argparse.Namespace) -> int:
         if args.run_eval:
             if baseline is None:
                 baseline = await gate.default_baseline(args.version)
-            eval_run_id = await start_and_wait(args.version, baseline, args.suite, args.timeout_s)
+            eval_run_id = await start_and_wait(args.version, baseline, args.suite or default_suite_id(), args.timeout_s)
         result = await gate.decide_gate(args.version, baseline, eval_run_id)
     except RunTimeout as exc:
         print(f"gate inconclusive: {exc}", file=sys.stderr)
@@ -139,7 +140,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument(
         "--baseline", default=None, help="baseline version (default: promoted version of the target, else v0)"
     )
-    p.add_argument("--suite", default="small", help="suite for --run-eval (default small; use full for the full suite)")
+    p.add_argument("--suite", default=None, help="suite for --run-eval (default small; use full for the full suite)")
     p.add_argument("--run-eval", action="store_true", help="start an eval run through the API and wait for it")
     p.add_argument("--timeout-s", type=float, default=1700.0, help="max seconds to wait for the eval run")
     p.set_defaults(handler=run)

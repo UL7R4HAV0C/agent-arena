@@ -10,6 +10,7 @@ import sys
 
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import aa
+from agentbase.arena.eval.suite import default_suite_id
 
 
 def format_report(r: aa.AAResult) -> str:
@@ -28,7 +29,13 @@ def format_report(r: aa.AAResult) -> str:
 def run(args: argparse.Namespace) -> int:
     try:
         result = asyncio.run(
-            aa.run_aa(args.version, n=args.n, suite_id=args.suite, replicates=args.replicates, ensemble_k=args.k)
+            aa.run_aa(
+                args.version,
+                n=args.n,
+                suite_id=args.suite or default_suite_id(),
+                replicates=args.replicates,
+                ensemble_k=args.k,
+            )
         )
     except ArenaError as exc:
         print(f"aa-test failed: {exc}", file=sys.stderr)
@@ -41,7 +48,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p = subparsers.add_parser("aa-test", help="A/A test: false-regression rate of a version vs itself")
     p.add_argument("--version", required=True)
     p.add_argument("--n", type=int, default=20, help="independent comparisons (each is a full eval run)")
-    p.add_argument("--suite", default="small")
+    p.add_argument("--suite", default=None)
     p.add_argument("--replicates", type=int, default=None, help="replicate-pairs mode: run the suite R times")
     p.add_argument("--k", type=int, default=1, help="judge ensemble size (default 1, cheapest)")
     p.set_defaults(handler=run)
