@@ -1,0 +1,4 @@
+id: v0
+parent_id: null
+fallback_reply: "I am connecting you to a colleague."
+refusal_reply: "I am sorry, I cannot help with that request."
