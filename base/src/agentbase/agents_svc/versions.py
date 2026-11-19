@@ -87,7 +87,8 @@ def _load_one(d: Path) -> VersionConfig:
     return cfg
 
 
-def load_versions(root: Path) -> dict[str, VersionConfig]:
+def load_versions(root: Path, errors: dict[str, str] | None = None) -> dict[str, VersionConfig]:
+    """Load every version. A bad directory raises ArenaError, or is recorded in `errors` (and skipped) if given."""
     root = Path(root)
     if not root.is_dir():
         return {}
@@ -95,5 +96,10 @@ def load_versions(root: Path) -> dict[str, VersionConfig]:
     for d in sorted(root.iterdir()):
         if d.name.startswith(".") or not d.is_dir() or not (d / "system_prompt.md").is_file():
             continue
-        found[d.name] = _load_one(d)
+        try:
+            found[d.name] = _load_one(d)
+        except ArenaError as exc:
+            if errors is None:
+                raise
+            errors[d.name] = str(exc)
     return found

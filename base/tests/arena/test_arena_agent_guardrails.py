@@ -335,11 +335,12 @@ async def test_reload_picks_up_new_directory(env):
         assert {x["version_id"] for x in (await c.get("/agents")).json()} == {"v0", "v0_copy"}
         chat = await c.post("/agents/v0_copy/chat", json={"session_id": "s", "message": "hi"})
         assert chat.status_code == 200
-        # a broken directory is a clear 422 and the previous registry keeps serving
+        # a broken directory is skipped and reported; the valid versions keep serving
         write_version(env, "broken", policy={"tools": {"nope": {}}})
         r = await c.post("/agents/reload")
-        assert r.status_code == 422 and r.json()["detail"]["error_code"] == "INVALID_VERSION_CONFIG"
-        assert "broken/tool_policy.yaml" in r.json()["detail"]["detail"]
+        assert r.status_code == 200
+        assert {x["version_id"] for x in r.json()["versions"]} == {"v0", "v0_copy"}
+        assert "broken/tool_policy.yaml" in r.json()["errors"]["broken"]
         assert {x["version_id"] for x in (await c.get("/agents")).json()} == {"v0", "v0_copy"}
 
 

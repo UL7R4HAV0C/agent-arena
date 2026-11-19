@@ -95,6 +95,15 @@ class Store:
             self.accounts = loaded
         return len(loaded)
 
+    def load_rows(self, rows: list[dict[str, Any]]) -> int:
+        """Load account dicts; fall back to the built-in accounts if there are none."""
+        loaded = {r["account_id"]: r for r in rows if isinstance(r, dict) and r.get("account_id")}
+        if not loaded:
+            loaded = {a["account_id"]: dict(a) for a in BUILTIN_ACCOUNTS}
+        with self._lock:
+            self.accounts = loaded
+        return len(loaded)
+
     def session(self, session_id: str) -> SessionState:
         with self._lock:
             st = self._sessions.get(session_id)
@@ -123,7 +132,7 @@ _store_lock = threading.Lock()
 
 
 def get_store() -> Store:
-    """Process-wide store, loaded lazily from <arena_data_dir>/accounts.jsonl."""
+    """Process-wide store, loaded lazily from <arena_data_dir>/accounts.jsonl (built-ins if absent)."""
     global _store
     with _store_lock:
         if _store is None:

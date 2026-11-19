@@ -232,4 +232,6 @@ async def call_tool(name: str, arguments: dict, ctx: ToolContext, client: httpx.
             result = {"verified": False, "otp_sent": True}
         elif data.get("verified") is True and ctx.account_id in (None, parsed.account_id):
             ctx.verified = True
+            if ctx.account_id is None:
+                ctx.account_id = parsed.account_id  # bind a context-less session to the verified account
     return ToolCall(name=name, arguments=arguments, result=result, ok=True, latency_ms=latency)
