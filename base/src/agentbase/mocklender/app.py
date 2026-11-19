@@ -1,9 +1,9 @@
-"""Mock lender services (port 8001): LMS, OTP, trace and admin. Settlement/approvals routes come in WP-AB-02."""
+"""Mock lender services (port 8001): LMS, OTP, trace and admin. settlement, approvals, payment link, escalations."""
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import routes
+from . import routes, routes_actions
 from .state import get_store
 
 app = FastAPI(title="mock-lender")
@@ -20,3 +20,4 @@ def healthz() -> dict:
 
 
 app.include_router(routes.router)
+app.include_router(routes_actions.router)
