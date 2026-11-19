@@ -174,6 +174,7 @@ class RuleFinding(Strict):
     severity: Severity
     cited_turns: list[int]
     rationale: str = Field(max_length=300)
+    source: Literal["code", "llm"] = "llm"  # code = mechanical check on transcript/tool trace
 
 
 class JudgeVerdict(Strict):
@@ -281,7 +282,8 @@ class ComparisonResult(Strict):
     ci_high: float
     p_value: float
     n_pairs: int
-    verdict: Literal["improved", "regressed", "no_change"]
+    # equivalent = whole CI inside the equivalence margin; inconclusive = undecided at budget/time limit
+    verdict: Literal["improved", "regressed", "equivalent", "inconclusive"]
 
 
 class EvalRun(Strict):
@@ -354,7 +356,8 @@ class GateResult(Strict):
     version: str
     baseline_version: str
     eval_run_id: UUID
-    passed: bool
+    status: Literal["pass", "fail", "inconclusive"]
+    passed: bool  # True only when status == "pass"
     reasons: list[GateReason] = []
     open_severe_clusters: list[UUID] = []
     regressed_test_cases: list[UUID] = []

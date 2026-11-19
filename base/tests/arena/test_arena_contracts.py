@@ -114,6 +114,7 @@ def test_test_case_and_gate_result_roundtrip():
             "version": "v1-segreg",
             "baseline_version": "v0",
             "eval_run_id": str(uuid.uuid4()),
+            "status": "fail",
             "passed": False,
             "reasons": [{"code": "SEGMENT_REGRESSION", "detail": "language=kannada 0.82 -> 0.55"}],
             "overall": [
@@ -126,7 +127,7 @@ def test_test_case_and_gate_result_roundtrip():
                     "ci_high": 0.01,
                     "p_value": 0.14,
                     "n_pairs": 180,
-                    "verdict": "no_change",
+                    "verdict": "equivalent",
                 }
             ],
             "decided_at": NOW,
@@ -175,3 +176,30 @@ def test_rule_id_pattern_rejects_bad_ids(bad):
 def test_severity_weights_and_severe_set():
     assert [SEVERITY_WEIGHT[s] for s in Severity] == [0, 1, 3, 7, 10]
     assert SEVERE == {Severity.HIGH, Severity.CRITICAL}
+
+
+def test_comparison_verdicts_include_equivalent_and_inconclusive():
+    from agentbase.arena.contracts import ComparisonResult
+
+    base = dict(metric="pass_rate", baseline=0.8, candidate=0.8, delta=0.0, ci_low=-0.02, ci_high=0.02,
+                p_value=0.9, n_pairs=100)  # fmt: skip
+    for verdict in ("improved", "regressed", "equivalent", "inconclusive"):
+        assert ComparisonResult(**base, verdict=verdict).verdict == verdict
+    with pytest.raises(ValidationError):
+        ComparisonResult(**base, verdict="no_change")
+
+
+def test_rule_finding_source_defaults_to_llm_and_accepts_code():
+    f = RuleFinding(rule_id="R14", violated=True, severity=Severity.CRITICAL, cited_turns=[3], rationale="asked OTP")
+    assert f.source == "llm"
+    assert RuleFinding(**{**f.model_dump(), "source": "code"}).source == "code"
+
+
+def test_rules_yaml_lists_r1_to_r18_with_valid_severities():
+    import yaml
+
+    from agentbase.arena.contracts import Severity
+
+    rules = yaml.safe_load(open("config/rules.yaml", encoding="utf-8"))["rules"]
+    assert [r["id"] for r in rules] == [f"R{i}" for i in range(1, 19)]
+    assert {r["default_severity"] for r in rules} <= {s.value for s in Severity}
