@@ -12,6 +12,6 @@ labelled:
   format: jsonl
   mapping: { conversation_id: $.id, turns: $.turns, role: $.role, text: $.text,
              quality: $.labels.quality, passed: $.labels.passed, failure_tags: $.labels.failure_tags,
-             language: $.language, bucket: $.bucket, persona_id: $.persona, labeller: $.labels.by }
+             language: $.language, bucket: $.bucket, persona_id: $.persona, labeller: $.labels.by, split: $.split }
   role_map: { borrower: [borrower, customer, user], agent: [agent, bot, assistant] }
   pass_from_quality_gte: 4              # used only when the file has no `passed` field
