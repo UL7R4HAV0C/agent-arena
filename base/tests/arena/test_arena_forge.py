@@ -241,7 +241,8 @@ def test_cli_prints_sorted_ids_only(env, capsys):
 
 def test_example_spec_forges_four_versions(tmp_path):
     root = tmp_path / "av"
-    shutil.copytree(BASE.parent, root)
+    root.mkdir()
+    shutil.copytree(BASE, root / "v0")  # only v0: a stray patched version dir must not count
     spec = Path(__file__).resolve().parents[2] / "config" / "forge" / "example_spec.yaml"
     k = forge_set(spec, tmp_path / "sealed" / "ex.json", root, allow_tracked_spec=True)
     assert sorted(k["versions"].values()) == sorted(ROLES)

@@ -144,5 +144,6 @@ def test_home_renders_sidebar(monkeypatch):
     at = AppTest.from_file(str(DASH / "Home.py"), default_timeout=15)
     at.run()
     assert not at.exception
-    side = " ".join(c.value for c in at.sidebar.caption)
-    assert "LLM mode: fake" in side and "Dashboard mode: live" in side and "Kill switch: off" in side
+    # Home shows the mode line in the main body (there is no sidebar any more)
+    body = " ".join(m.value for m in at.markdown)
+    assert "LLM mode: **fake**" in body and "Dashboard mode: **live**" in body and "Kill switch: **off**" in body

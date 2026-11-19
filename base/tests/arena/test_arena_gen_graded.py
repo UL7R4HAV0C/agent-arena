@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+import shutil
 import threading
 import uuid
 
@@ -158,7 +159,23 @@ def test_template_fallback_needs_no_llm(tmp_path, monkeypatch):
     assert all("{{" not in t.text for c in cs for t in c.turns)
 
 
-def test_weak_agent_not_listed_as_version():
+@pytest.fixture
+def tmp_versions(tmp_path, monkeypatch):
+    """A temp copy of agent_versions holding only v0 and the weak prompt, so stray version dirs cannot leak in."""
+    real = versions_root()
+    root = tmp_path / "agent_versions"
+    root.mkdir()
+    shutil.copytree(real / "v0", root / "v0")
+    shutil.copytree(real / gg.WEAK_DIR, root / gg.WEAK_DIR)
+    monkeypatch.setenv("ARENA_AGENT_VERSIONS_DIR", str(root))
+    get_arena_settings.cache_clear()
+    yield root
+    monkeypatch.undo()
+    get_arena_settings.cache_clear()
+
+
+def test_weak_agent_not_listed_as_version(tmp_versions):
+    assert versions_root() == tmp_versions
     assert (versions_root() / gg.WEAK_DIR / "system_prompt.md").is_file()
     assert set(load_versions(versions_root())) == {"v0"}
     agents_app.reset_registry()
