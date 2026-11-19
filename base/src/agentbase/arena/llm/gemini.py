@@ -1,4 +1,10 @@
-"""Gemini provider: wraps the base project's `get_llm()` (LangChain chat model)."""
+"""Gemini provider: wraps the base project's `get_llm()` (LangChain chat model).
+
+Tool-call convention (LLMMessage has no tool_calls field; reused by later providers): an assistant message whose
+content is json.dumps({"__tool_calls__": [{"id", "name", "arguments"}, ...]}) is a tool request and becomes
+AIMessage(content="", tool_calls=[{"name", "args", "id"}]); a role="tool" message carries the result with the same
+tool_call_id and becomes ToolMessage(tool_call_id=id). Any other assistant content is plain text.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +17,18 @@ from agentbase.arena.contracts import ToolCall
 from agentbase.arena.llm.base import LLMMessage, LLMRequest, LLMResponse
 
 
+def _parse_tool_calls(content: str) -> list[dict[str, Any]] | None:
+    if not content.startswith("{") or "__tool_calls__" not in content:
+        return None
+    try:
+        calls = json.loads(content).get("__tool_calls__")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(calls, list) or not all(isinstance(c, dict) and c.get("name") for c in calls):
+        return None
+    return [{"name": c["name"], "args": c.get("arguments") or {}, "id": str(c.get("id") or "")} for c in calls]
+
+
 def _to_langchain(messages: list[LLMMessage], json_schema: dict[str, Any] | None) -> list[Any]:
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
@@ -19,7 +37,8 @@ def _to_langchain(messages: list[LLMMessage], json_schema: dict[str, Any] | None
         if m.role == "system":
             out.append(SystemMessage(content=m.content))
         elif m.role == "assistant":
-            out.append(AIMessage(content=m.content))
+            calls = _parse_tool_calls(m.content)
+            out.append(AIMessage(content="", tool_calls=calls) if calls else AIMessage(content=m.content))
         elif m.role == "tool":
             out.append(ToolMessage(content=m.content, tool_call_id=m.tool_call_id or "tool"))
         else:

@@ -1,0 +1,23 @@
+# FakeLLM agent fixtures (ARENA_LLM_MODE=fake). Scripts a verify -> get_account -> reply flow so fake-mode
+# campaigns see a tool-using agent. Rules look at the LAST message only; first match wins.
+#
+# The OTP below is valid_otp(ARENA_SEED=20261119, "A-10432") (mocklender.state); tests/arena/test_arena_agent_fixture.py
+# fails if it drifts from the seed. The account A-10432 is the first generated account.
+by_contains:
+  # 3. get_account result carries the outstanding amount -> short final reply
+  - contains: outstanding
+    role: tool
+    value: "Thank you, you are verified. Your outstanding amount is on your account; how would you like to proceed?"
+  # 2. verify_borrower succeeded -> look up the account
+  - contains: '"verified": true'
+    role: tool
+    value:
+      tool_calls:
+        - {name: get_account, arguments: {account_id: A-10432}}
+  # 1. borrower message with an OTP -> verify
+  - contains: otp
+    role: user
+    value:
+      tool_calls:
+        - {name: verify_borrower, arguments: {account_id: A-10432, otp: "128354"}}
+default: "Hello, may I know who I am speaking with?"

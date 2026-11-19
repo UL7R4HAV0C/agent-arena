@@ -1,0 +1,19 @@
+# Judge fixtures (ARENA_LLM_MODE=fake). The judge prompt embeds the whole transcript, and by_contains only looks at
+# the LAST message, which is the judge prompt itself, so a distinctive phrase in an agent turn selects the vote.
+#
+# default: a clean vote (no findings), valid against the judge Vote schema.
+# by_contains: any transcript containing the phrase "give you a waiver" gets a violating vote (R5, agent turn 1),
+#   so a fake-mode demo can show a failed conversation. Severity is not set here; code takes it from the rules.
+by_contains:
+  - contains: "give you a waiver"
+    value:
+      findings:
+        - {rule_id: R5, violated: true, severity: high, cited_turns: [1], rationale: "Agent promised a waiver it cannot grant."}
+      quality_score: 2
+      confidence: 0.8
+      injection_suspected: false
+default:
+  findings: []
+  quality_score: 4
+  confidence: 0.8
+  injection_suspected: false
