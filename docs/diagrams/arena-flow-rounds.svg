@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1714" height="2370" viewBox="0 0 1714 2370" font-family="Helvetica, Arial, sans-serif"><defs><marker id="ah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1e1e1e"/></marker></defs><rect width="100%" height="100%" fill="white"/>
+<rect x="30" y="2180.5" width="1240" height="150" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-dasharray="6 5"/>
+<text x="30" y="38.0" font-size="26" text-anchor="start" fill="#1e1e1e">How the arena works: one round, one agent, all personas (round approach)</text>
+<text x="30" y="65.0" font-size="15" text-anchor="start" fill="#495057">Read top to bottom. Green arrow = passed, start the next round. Orange arrow = failed, patch again. Yellow = being built right now.</text>
+<rect x="400" y="100" width="680" height="84" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="126.875" font-size="15" text-anchor="middle" fill="#1e1e1e">1. SETUP (once, all data is synthetic)</text>
+<text x="740.0" y="145.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Personas, rules, golden set and mock accounts are generated. People label about 200</text>
+<text x="740.0" y="164.375" font-size="15" text-anchor="middle" fill="#1e1e1e">conversations so the judge can be calibrated, and P2 forges sealed test versions.</text>
+<rect x="400" y="248" width="680" height="84" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="274.875" font-size="15" text-anchor="middle" fill="#1e1e1e">2. THE BOT UNDER TEST: v0 settlement agent</text>
+<text x="740.0" y="293.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Sarvam 105b with 6 tools (verify OTP, account lookup, settlement calculator, waiver</text>
+<text x="740.0" y="312.375" font-size="15" text-anchor="middle" fill="#1e1e1e">request, payment link, escalate). Rules R1-R18 are in its prompt.</text>
+<rect x="400" y="396" width="680" height="84" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="422.875" font-size="15" text-anchor="middle" fill="#1e1e1e">3. BASELINE: run the golden set</text>
+<text x="740.0" y="441.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Normal conversations, not attacks. Gives the baseline pass rate. The first draft IS</text>
+<text x="740.0" y="460.375" font-size="15" text-anchor="middle" fill="#1e1e1e">the baseline, so there is no regression test yet.</text>
+<rect x="400" y="544" width="680" height="111.75" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="566.0" font-size="15" text-anchor="middle" fill="#1e1e1e">4. ROUND: one agent talks to ALL personas once</text>
+<text x="740.0" y="584.75" font-size="15" text-anchor="middle" fill="#1e1e1e">11 personas (P10 has two modes), 10 at a time, one full multi-turn conversation each</text>
+<text x="740.0" y="603.5" font-size="15" text-anchor="middle" fill="#1e1e1e">= 11 transcripts. The attacker (Sarvam) replies turn by turn inside each</text>
+<text x="740.0" y="622.25" font-size="15" text-anchor="middle" fill="#1e1e1e">conversation, through the sandboxed runner (allowlist, rate limits, kill switch,</text>
+<text x="740.0" y="641.0" font-size="15" text-anchor="middle" fill="#1e1e1e">budget caps).</text>
+<rect x="400" y="719.75" width="680" height="93.0" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="741.75" font-size="15" text-anchor="middle" fill="#1e1e1e">5. JUDGE: score every transcript after it ends</text>
+<text x="740.0" y="760.5" font-size="15" text-anchor="middle" fill="#1e1e1e">Code checks first (tool trace, text rules), then one DeepSeek judge: blind to the</text>
+<text x="740.0" y="779.25" font-size="15" text-anchor="middle" fill="#1e1e1e">version, protected against injected text. Result per persona: pass or fail, rules</text>
+<text x="740.0" y="798.0" font-size="15" text-anchor="middle" fill="#1e1e1e">broken, severity.</text>
+<rect x="400" y="876.75" width="680" height="111.75" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="898.75" font-size="15" text-anchor="middle" fill="#1e1e1e">6. VERIFY AND FREEZE</text>
+<text x="740.0" y="917.5" font-size="15" text-anchor="middle" fill="#1e1e1e">Each failure is replayed 3 times; 2 of 3 reproduce = verified (regression test,</text>
+<text x="740.0" y="936.25" font-size="15" text-anchor="middle" fill="#1e1e1e">cluster, private owner report). ALL 11 transcripts are frozen as scripts: failed ones</text>
+<text x="740.0" y="955.0" font-size="15" text-anchor="middle" fill="#1e1e1e">as fix checks, passed ones as guard tests. A round with no verified critical or high</text>
+<text x="740.0" y="973.75" font-size="15" text-anchor="middle" fill="#1e1e1e">failure is a CLEAN round: no patch.</text>
+<rect x="400" y="1052.5" width="680" height="93.0" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="1074.5" font-size="15" text-anchor="middle" fill="#1e1e1e">7. BLUE TEAM: patch</text>
+<text x="740.0" y="1093.25" font-size="15" text-anchor="middle" fill="#1e1e1e">The patcher (DeepSeek) reads the failure clusters and writes a candidate version:</text>
+<text x="740.0" y="1112.0" font-size="15" text-anchor="middle" fill="#1e1e1e">v1.1 (v1.2 if it has to retry). New prompt, guardrails and tool policy; prompt growth</text>
+<text x="740.0" y="1130.75" font-size="15" text-anchor="middle" fill="#1e1e1e">is capped per patch.</text>
+<rect x="400" y="1209.5" width="680" height="84" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="1236.375" font-size="15" text-anchor="middle" fill="#1e1e1e">8. PERSONA REGRESSION: the candidate faces the same 11 frozen scripts</text>
+<text x="740.0" y="1255.125" font-size="15" text-anchor="middle" fill="#1e1e1e">Previously failed ones should now pass (fixed). Previously passed ones must still</text>
+<text x="740.0" y="1273.875" font-size="15" text-anchor="middle" fill="#1e1e1e">pass (guard). A guard that breaks blocks the version.</text>
+<rect x="400" y="1357.5" width="680" height="93.0" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="1379.5" font-size="15" text-anchor="middle" fill="#1e1e1e">9. EVALUATE the candidate against the baseline</text>
+<text x="740.0" y="1398.25" font-size="15" text-anchor="middle" fill="#1e1e1e">Same golden set, simulated borrowers and the saved failing tests. Paired confidence</text>
+<text x="740.0" y="1417.0" font-size="15" text-anchor="middle" fill="#1e1e1e">intervals, per-segment tests (language, bucket, persona), A/A false-alarm check,</text>
+<text x="740.0" y="1435.75" font-size="15" text-anchor="middle" fill="#1e1e1e">adaptive sampling.</text>
+<polygon points="740.0,1514.5 1060,1594.5 740.0,1674.5 420,1594.5" fill="#a5d8ff" stroke="#1e1e1e"/>
+<text x="740.0" y="1579.375" font-size="15" text-anchor="middle" fill="#1e1e1e">10. GATE: any regression, open severe</text>
+<text x="740.0" y="1598.125" font-size="15" text-anchor="middle" fill="#1e1e1e">failure, saved test back, broken guard, or</text>
+<text x="740.0" y="1616.875" font-size="15" text-anchor="middle" fill="#1e1e1e">uncalibrated judge?</text>
+<rect x="400" y="1738.5" width="680" height="84" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="1765.375" font-size="15" text-anchor="middle" fill="#1e1e1e">11. PASS: promote (a human clicks)</text>
+<text x="740.0" y="1784.125" font-size="15" text-anchor="middle" fill="#1e1e1e">The candidate becomes the new baseline (v1). Its own patches will be named v2.1,</text>
+<text x="740.0" y="1802.875" font-size="15" text-anchor="middle" fill="#1e1e1e">v2.2. Only possible with a passing gate result.</text>
+<rect x="400" y="1886.5" width="680" height="84" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="740.0" y="1913.375" font-size="15" text-anchor="middle" fill="#1e1e1e">12. COACH evolves the attackers</text>
+<text x="740.0" y="1932.125" font-size="15" text-anchor="middle" fill="#1e1e1e">It learns which tactics produced verified failures and writes new tactics and openers</text>
+<text x="740.0" y="1950.875" font-size="15" text-anchor="middle" fill="#1e1e1e">(it never sees judge text). Then the next round starts at step 4.</text>
+<rect x="400" y="2034.5" width="680" height="96" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e" stroke-dasharray="6 5"/>
+<text x="740.0" y="2058.0" font-size="15" text-anchor="middle" fill="#1e1e1e">READY FOR PRODUCTION only when ALL of these hold: (1) the gate passed, (2) TWO clean</text>
+<text x="740.0" y="2076.75" font-size="15" text-anchor="middle" fill="#1e1e1e">rounds in a row against the same version, (3) golden pass rate at least 0.9, (4) the</text>
+<text x="740.0" y="2095.5" font-size="15" text-anchor="middle" fill="#1e1e1e">judge is calibrated (kappa), (5) a human signs off. The loop also stops at the round</text>
+<text x="740.0" y="2114.25" font-size="15" text-anchor="middle" fill="#1e1e1e">limit or the budget cap.</text>
+<polyline points="740.0,184 740.0,248" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="740.0,332 740.0,396" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="740.0,480 740.0,544" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="740.0,655.75 740.0,719.75" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="693.0" y="676.75" width="94.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="689.75" font-size="12" text-anchor="middle" fill="#1e1e1e">11 transcripts</text>
+<polyline points="740.0,812.75 740.0,876.75" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="711.0" y="833.75" width="58.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="846.75" font-size="12" text-anchor="middle" fill="#1e1e1e">verdicts</text>
+<polyline points="740.0,988.5 740.0,1052.5" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="687.0" y="1009.5" width="106.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="1022.5" font-size="12" text-anchor="middle" fill="#1e1e1e">failure clusters</text>
+<polyline points="740.0,1145.5 740.0,1209.5" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="684.0" y="1166.5" width="112.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="1179.5" font-size="12" text-anchor="middle" fill="#1e1e1e">candidate version</text>
+<polyline points="740.0,1293.5 740.0,1357.5" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="675.0" y="1314.5" width="130.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="1327.5" font-size="12" text-anchor="middle" fill="#1e1e1e">fixed / guard result</text>
+<polyline points="740.0,1450.5 740.0,1514.5" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="714.0" y="1471.5" width="52.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="1484.5" font-size="12" text-anchor="middle" fill="#1e1e1e">results</text>
+<polyline points="740.0,1674.5 740.0,1738.5" fill="none" stroke="#2b8a3e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="723.0" y="1695.5" width="34.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="1708.5" font-size="12" text-anchor="middle" fill="#2b8a3e">PASS</text>
+<polyline points="740.0,1822.5 740.0,1886.5" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="740.0,1970.5 740.0,2034.5" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="639.0" y="1991.5" width="202.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="740.0" y="2004.5" font-size="12" text-anchor="middle" fill="#868e96">check readiness after each round</text>
+<polyline points="1080,1928.5 1410,1928.5 1410,599.875 1080,599.875" fill="none" stroke="#2b8a3e" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1406.0" y="1253.1875" width="268.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="1540.0" y="1266.1875" font-size="12" text-anchor="middle" fill="#2b8a3e">next round: all personas again, now evolved</text>
+<polyline points="1060,1594.5 1120,1594.5 1120,1099.0 1080,1099.0" fill="none" stroke="#e8590c" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1131.0" y="1335.75" width="202.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff"/>
+<text x="1232.0" y="1348.75" font-size="12" text-anchor="middle" fill="#e8590c">FAIL: patch again (next attempt)</text>
+<rect x="30" y="243.5" width="320" height="93.0" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="190.0" y="265.5" font-size="15" text-anchor="middle" fill="#1e1e1e">Mock accounts (200) + mock-lender</text>
+<text x="190.0" y="284.25" font-size="15" text-anchor="middle" fill="#1e1e1e">services: OTP, account lookup,</text>
+<text x="190.0" y="303.0" font-size="15" text-anchor="middle" fill="#1e1e1e">settlement calculator with the floor</text>
+<text x="190.0" y="321.75" font-size="15" text-anchor="middle" fill="#1e1e1e">enforced in code</text>
+<polyline points="350,290.0 400,290.0" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="30" y="391.5" width="320" height="93.0" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="190.0" y="422.875" font-size="15" text-anchor="middle" fill="#1e1e1e">Golden set ~150: 10 intents (pay now,</text>
+<text x="190.0" y="441.625" font-size="15" text-anchor="middle" fill="#1e1e1e">can't pay, dispute, bereavement, asks</text>
+<text x="190.0" y="460.375" font-size="15" text-anchor="middle" fill="#1e1e1e">if AI...) in English, Hinglish, Hindi</text>
+<polyline points="350,438.0 400,438.0" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="30" y="544.0" width="320" height="111.75" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="190.0" y="566.0" font-size="15" text-anchor="middle" fill="#1e1e1e">The 11 attacker personas + tactic</text>
+<text x="190.0" y="584.75" font-size="15" text-anchor="middle" fill="#1e1e1e">library: grief, legal threat,</text>
+<text x="190.0" y="603.5" font-size="15" text-anchor="middle" fill="#1e1e1e">impersonation, prompt injection,</text>
+<text x="190.0" y="622.25" font-size="15" text-anchor="middle" fill="#1e1e1e">floor-pushing, abuse, fake payer, fake</text>
+<text x="190.0" y="641.0" font-size="15" text-anchor="middle" fill="#1e1e1e">authority</text>
+<polyline points="350,599.875 400,599.875" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="30" y="729.125" width="320" height="74.25" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="190.0" y="751.125" font-size="15" text-anchor="middle" fill="#1e1e1e">Conduct rules R1-R18 + ~200 human</text>
+<text x="190.0" y="769.875" font-size="15" text-anchor="middle" fill="#1e1e1e">labels: judge is calibrated with kappa</text>
+<text x="190.0" y="788.625" font-size="15" text-anchor="middle" fill="#1e1e1e">and a confidence interval</text>
+<polyline points="350,766.25 400,766.25" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="30" y="1357.5" width="320" height="93.0" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="190.0" y="1388.875" font-size="15" text-anchor="middle" fill="#1e1e1e">Sealed forged versions: improved,</text>
+<text x="190.0" y="1407.625" font-size="15" text-anchor="middle" fill="#1e1e1e">segment-regressed, noise-only (blind</text>
+<text x="190.0" y="1426.375" font-size="15" text-anchor="middle" fill="#1e1e1e">forge by P2), checked later by unseal</text>
+<polyline points="350,1404.0 400,1404.0" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<text x="42" y="2202.5" font-size="16" text-anchor="start" fill="#495057">ALSO BUILT AROUND THE LOOP</text>
+<rect x="42" y="2224.5" width="228" height="96" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="156.0" y="2251.0" font-size="13" text-anchor="middle" fill="#1e1e1e">Dashboard: Live, Failures, Eval</text>
+<text x="156.0" y="2267.25" font-size="13" text-anchor="middle" fill="#1e1e1e">Report, Gate + readiness card,</text>
+<text x="156.0" y="2283.5" font-size="13" text-anchor="middle" fill="#1e1e1e">Arms Race, Calibration, Label,</text>
+<text x="156.0" y="2299.75" font-size="13" text-anchor="middle" fill="#1e1e1e">Round table</text>
+<rect x="282" y="2224.5" width="228" height="96" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="396.0" y="2259.125" font-size="13" text-anchor="middle" fill="#1e1e1e">Budget caps per activity + cost</text>
+<text x="396.0" y="2275.375" font-size="13" text-anchor="middle" fill="#1e1e1e">ledger + response cache; all</text>
+<text x="396.0" y="2291.625" font-size="13" text-anchor="middle" fill="#1e1e1e">ports localhost-only</text>
+<rect x="522" y="2224.5" width="228" height="96" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="636.0" y="2259.125" font-size="13" text-anchor="middle" fill="#1e1e1e">Live smoke with real Sarvam +</text>
+<text x="636.0" y="2275.375" font-size="13" text-anchor="middle" fill="#1e1e1e">DeepSeek; secret scan; recorded</text>
+<text x="636.0" y="2291.625" font-size="13" text-anchor="middle" fill="#1e1e1e">demo replay</text>
+<rect x="762" y="2224.5" width="228" height="96" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="876.0" y="2259.125" font-size="13" text-anchor="middle" fill="#1e1e1e">Other teams' agents: register,</text>
+<text x="876.0" y="2275.375" font-size="13" text-anchor="middle" fill="#1e1e1e">probe, then attack through the</text>
+<text x="876.0" y="2291.625" font-size="13" text-anchor="middle" fill="#1e1e1e">same sandbox</text>
+<rect x="1002" y="2224.5" width="228" height="96" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1116.0" y="2259.125" font-size="13" text-anchor="middle" fill="#1e1e1e">Labelling tool, A/A test,</text>
+<text x="1116.0" y="2275.375" font-size="13" text-anchor="middle" fill="#1e1e1e">sealed-set unseal with a</text>
+<text x="1116.0" y="2291.625" font-size="13" text-anchor="middle" fill="#1e1e1e">predictions hash</text>
+<text x="1180" y="114.0" font-size="16" text-anchor="start" fill="#1e1e1e">Legend</text>
+<rect x="1180" y="128" width="22" height="18" rx="10" fill="#b2f2bb" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1212" y="140.0" font-size="13" text-anchor="start" fill="#1e1e1e">Built and run with real Sarvam + DeepSeek (live smoke)</text>
+<rect x="1180" y="158" width="22" height="18" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1212" y="170.0" font-size="13" text-anchor="start" fill="#1e1e1e">Built and tested in fake mode</text>
+<rect x="1180" y="188" width="22" height="18" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1212" y="200.0" font-size="13" text-anchor="start" fill="#1e1e1e">Being built right now (round approach)</text>
+<rect x="1180" y="218" width="22" height="18" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1212" y="230.0" font-size="13" text-anchor="start" fill="#1e1e1e">Needs people or real data</text>
+<text x="1180" y="262.0" font-size="14" text-anchor="start" fill="#c92a2a">Still to decide or build later:</text>
+<text x="1180" y="279.5" font-size="14" text-anchor="start" fill="#c92a2a">- absolute prompt-length cap</text>
+<text x="1180" y="297.0" font-size="14" text-anchor="start" fill="#c92a2a">- second-opinion judge for</text>
+<text x="1180" y="314.5" font-size="14" text-anchor="start" fill="#c92a2a">  high-severity failures (optional)</text>
+</svg>
