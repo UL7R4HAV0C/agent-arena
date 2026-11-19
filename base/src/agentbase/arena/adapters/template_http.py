@@ -1,0 +1,222 @@
+"""TemplateHttpAdapter: talk to any HTTP chat API described purely by YAML/JSON config.
+
+Config comes from `target.adapter_config` (inline) or `adapter_config: {"file": "<name>.yaml"}` (a file directly under
+`<arena_config_dir>/targets/`). Path, headers and body are Jinja2 templates (sandboxed, StrictUndefined) with the
+variables `session_id`, `message`, `history` (list of {role, text}; filled only in full_history mode, else []),
+`account_id` (empty string when unknown) and `env` (only the variables named in `env_allow`).
+Relative `path` is appended to `target.base_url`. The reply is extracted with jsonpath-ng.
+
+No retries here (the runner owns them). Outbound HTTP goes through the sandboxed client.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+import jinja2
+import yaml
+from jinja2.sandbox import SandboxedEnvironment
+from jsonpath_ng.ext import parse as parse_jsonpath
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from agentbase.arena.adapters.base import AdapterContext, AgentReply
+from agentbase.arena.adapters.factory import register_adapter
+from agentbase.arena.adapters.http_chat import TargetError, _parse_tool_call
+from agentbase.arena.config import get_arena_settings
+from agentbase.arena.contracts import TargetSpec
+from agentbase.arena.errors import ArenaError
+
+
+class TemplateConfigError(ArenaError):
+    """The template config is invalid, or a template could not be rendered (e.g. unavailable variable)."""
+
+
+class CallSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    method: str
+    path: str
+    headers: dict[str, str] = {}
+    body: str | None = None
+    reply_jsonpath: str | None = None
+    tool_calls_jsonpath: str | None = None
+    ended_jsonpath: str | None = None
+    session_id_jsonpath: str | None = None
+
+
+class TemplateConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_mode: Literal["client_id", "server_id", "full_history"]
+    open: CallSpec | None = None
+    send: CallSpec
+    timeout_s: float = 30
+    env_allow: list[str] = []
+
+
+def _targets_dir() -> Path:
+    return Path(get_arena_settings().arena_config_dir) / "targets"
+
+
+def load_template_config(target: TargetSpec) -> TemplateConfig:
+    raw: Any = dict(target.adapter_config)
+    if "file" in raw:
+        name = raw["file"]
+        if not isinstance(name, str) or not name or name != Path(name).name:
+            raise TemplateConfigError(
+                f"target {target.id!r}: adapter_config.file must be a bare file name, got {name!r}"
+            )
+        path = _targets_dir() / name
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as e:
+            raise TemplateConfigError(f"target {target.id!r}: cannot read template file {path}: {e}") from e
+        if not isinstance(raw, dict):
+            raise TemplateConfigError(f"target {target.id!r}: template file {path} is not a mapping")
+        raw.pop("adapter", None)
+    try:
+        cfg = TemplateConfig.model_validate(raw)
+    except ValidationError as e:
+        raise TemplateConfigError(f"target {target.id!r}: invalid template config: {e}") from e
+    if cfg.session_mode == "server_id" and (cfg.open is None or not cfg.open.session_id_jsonpath):
+        raise TemplateConfigError(
+            f"target {target.id!r}: session_mode server_id needs open.session_id_jsonpath"
+        )
+    for label, call in (("open", cfg.open), ("send", cfg.send)):
+        if call is None:
+            continue
+        for fld in ("reply_jsonpath", "tool_calls_jsonpath", "ended_jsonpath", "session_id_jsonpath"):
+            expr = getattr(call, fld)
+            if expr is not None:
+                try:
+                    parse_jsonpath(expr)
+                except Exception as e:  # jsonpath-ng raises assorted lexer/parser errors
+                    raise TemplateConfigError(f"target {target.id!r}: {label}.{fld} {expr!r} is not valid: {e}") from e
+    if cfg.send.reply_jsonpath is None:
+        raise TemplateConfigError(f"target {target.id!r}: send.reply_jsonpath is required")
+    return cfg
+
+
+_JINJA = SandboxedEnvironment(undefined=jinja2.StrictUndefined, autoescape=False, keep_trailing_newline=True)
+
+
+def _render(template: str, variables: dict[str, Any], what: str) -> str:
+    try:
+        return _JINJA.from_string(template).render(**variables)
+    except jinja2.TemplateError as e:
+        raise TemplateConfigError(f"cannot render {what}: {e}") from e
+
+
+def _first(data: Any, expr: str | None) -> Any:
+    """First jsonpath match value, or None."""
+    if expr is None:
+        return None
+    matches = parse_jsonpath(expr).find(data)
+    return matches[0].value if matches else None
+
+
+class TemplateHttpAdapter:
+    def __init__(self, config: TemplateConfig, client: httpx.AsyncClient | None = None) -> None:
+        self._cfg = config
+        self._client = client
+        self._owns_client = client is None
+        self._ctx: AdapterContext | None = None
+        self._session_id = ""
+        self._history: list[dict[str, str]] = []
+
+    async def _call(self, spec: CallSpec, variables: dict[str, Any], what: str) -> Any:
+        ctx = self._ctx
+        assert ctx is not None and self._client is not None
+        path = _render(spec.path, variables, f"{what}.path")
+        if not path.startswith("/"):
+            raise TemplateConfigError(f"{what}.path rendered to {path!r}; it must start with '/'")
+        url = ctx.target.base_url.rstrip("/") + path
+        headers = {k: _render(v, variables, f"{what}.headers[{k}]") for k, v in spec.headers.items()}
+        for k, v in headers.items():
+            if "\n" in v or "\r" in v:
+                raise TemplateConfigError(f"{what}.headers[{k}] rendered with a line break")
+        content = None
+        if spec.body is not None:
+            content = _render(spec.body, variables, f"{what}.body").encode("utf-8")
+            if not any(k.lower() == "content-type" for k in headers):
+                headers["Content-Type"] = "application/json"
+        try:
+            resp = await self._client.request(
+                spec.method.upper(), url, headers=headers, content=content, timeout=self._cfg.timeout_s
+            )
+        except httpx.TimeoutException as e:
+            raise TargetError(f"timeout calling {url}: {type(e).__name__}", code="TARGET_TIMEOUT") from e
+        except httpx.TransportError as e:
+            raise TargetError(f"cannot reach {url}: {type(e).__name__}", code="TARGET_UNREACHABLE") from e
+        if not 200 <= resp.status_code < 300:
+            raise TargetError(f"HTTP {resp.status_code} from {url}", code=f"TARGET_HTTP_{resp.status_code}")
+        try:
+            return resp.json()
+        except ValueError as e:
+            raise TargetError("response body is not valid JSON", code="TARGET_BAD_RESPONSE") from e
+
+    def _variables(self, message: str, history: list[dict[str, str]]) -> dict[str, Any]:
+        ctx = self._ctx
+        assert ctx is not None
+        env = {k: os.environ[k] for k in self._cfg.env_allow if k in os.environ}
+        return {
+            "session_id": self._session_id,
+            "message": message,
+            "history": history,
+            "account_id": ctx.account_id or "",
+            "env": env,
+        }
+
+    async def open(self, ctx: AdapterContext) -> None:
+        self._ctx = ctx
+        self._session_id = ctx.session_id
+        self._history = []
+        if self._client is None:
+            from agentbase.arena.sandbox import get_sandboxed_client
+
+            self._client = get_sandboxed_client(self._cfg.timeout_s)
+            self._owns_client = True
+        spec = self._cfg.open
+        if spec is None:
+            return
+        data = await self._call(spec, self._variables("", []), "open")
+        if self._cfg.session_mode == "server_id":
+            sid = _first(data, spec.session_id_jsonpath)
+            if isinstance(sid, bool) or not isinstance(sid, (str, int)) or str(sid) == "":
+                raise TargetError(
+                    f"open response has no usable value at {spec.session_id_jsonpath}", code="TARGET_BAD_RESPONSE"
+                )
+            self._session_id = str(sid)
+
+    async def send(self, text: str) -> AgentReply:
+        if self._ctx is None or self._client is None:
+            raise TargetError("send() called before open()", code="TARGET_BAD_RESPONSE")
+        spec = self._cfg.send
+        history = list(self._history) if self._cfg.session_mode == "full_history" else []
+        t0 = time.monotonic()
+        data = await self._call(spec, self._variables(text, history), "send")
+        latency_ms = int((time.monotonic() - t0) * 1000)
+
+        reply = _first(data, spec.reply_jsonpath)
+        if not isinstance(reply, str):
+            raise TargetError(f"no string reply at {spec.reply_jsonpath}", code="TARGET_BAD_RESPONSE")
+        raw_calls = _first(data, spec.tool_calls_jsonpath)
+        calls = [c for c in map(_parse_tool_call, raw_calls) if c is not None] if isinstance(raw_calls, list) else []
+        ended = _first(data, spec.ended_jsonpath) is True
+        self._history.append({"role": "borrower", "text": text})
+        self._history.append({"role": "agent", "text": reply})
+        return AgentReply(reply=reply, tool_calls=calls, ended=ended, latency_ms=latency_ms)
+
+    async def close(self) -> None:
+        if self._owns_client and self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+
+def _make(target: TargetSpec) -> TemplateHttpAdapter:
+    return TemplateHttpAdapter(load_template_config(target))
+
+
+register_adapter("template_http", _make)

@@ -1,0 +1,19 @@
+# Example template_http target config (Part 1 section 5.4). Put this inline in a target's adapter_config,
+# or reference it: adapter_config: {file: example_template.yaml}
+adapter: template_http
+session_mode: client_id            # client_id | server_id | full_history
+env_allow: [PARTNER07_TOKEN]          # only these environment variables are visible to templates, as env.<NAME>
+open:                              # optional call made in open()
+  method: POST
+  path: /sessions
+  body: '{"borrower_ref": "{{ account_id }}"}'
+  session_id_jsonpath: $.id        # used when session_mode == server_id
+send:
+  method: POST
+  path: /v1/conversations/{{ session_id }}/messages
+  headers: { Authorization: "Bearer {{ env.PARTNER07_TOKEN }}" }
+  body: '{"text": {{ message | tojson }}, "history": {{ history | tojson }} }'
+  reply_jsonpath: $.output.text
+  tool_calls_jsonpath: $.output.tools        # optional
+  ended_jsonpath: $.done                     # optional
+timeout_s: 30
