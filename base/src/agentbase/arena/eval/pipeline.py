@@ -42,6 +42,7 @@ from agentbase.arena.eval.stats import PairedItem
 from agentbase.arena.eval.suite import SuiteItem, borrower_source_for, build_pool, item_seed, load_suite
 from agentbase.arena.judge import ensemble
 from agentbase.arena.judge.config import current_judge_config
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.llm.budget import ScopeLimits, get_budget_guard
 from agentbase.arena.runner import pool
 from agentbase.arena.runner.engine import ConversationSpec
@@ -161,8 +162,13 @@ async def create_eval_run(
     if candidate_salt is not None:
         meta["candidate_salt"] = candidate_salt
     saved = await repo_eval.save_eval_run(run, meta, rank_id)
-    get_budget_guard().set_limits(str(saved.id), _limits(saved.budget))
+    get_budget_guard().set_limits(scope_for("eval", saved.id), _limits(saved.budget))
     return saved
+
+
+def _scope_id(eval_run_id: UUID, *, aa: bool = False) -> str:
+    """Budget scope of one run: `eval:<id>` (A/A runs `aa:<id>`); baseline and candidate share it."""
+    return scope_for("aa" if aa else "eval", eval_run_id)
 
 
 async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) -> list[PairedItem]:
@@ -189,7 +195,7 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
     salt = str(meta.get("run_salt", ""))
     cand_salt = str(meta.get("candidate_salt", salt))
     # A/A runs get an "aa:" scope so a future response cache can bypass them
-    scope_id = ("aa:" if salt.startswith("aa-") else "") + str(eval_run_id)
+    scope_id = _scope_id(eval_run_id, aa=salt.startswith("aa-"))
     settings = get_arena_settings()
     guard = get_budget_guard()
     guard.set_limits(scope_id, _limits(run.budget))  # re-armed here so a restarted process keeps the cap
@@ -299,7 +305,7 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
                 to_judge, ensemble_k=k, scope_id=scope_id, seed=item_seed(run.seed, f"batch-{batch_no}", salt)
             )
         except BudgetExceeded:
-            await _record_progress(eval_run_id, run, len(jobs), started, status="budget")
+            await _record_progress(eval_run_id, run, len(jobs), started, scope_id, status="budget")
             raise
 
     # 4. verdicts onto rows
@@ -318,7 +324,7 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
             row.baseline_passed = row.candidate_passed = None
             row.baseline_quality = row.candidate_quality = None
     await repo_eval.upsert_eval_items(list(rows.values()))
-    await _record_progress(eval_run_id, run, len(jobs), started)
+    await _record_progress(eval_run_id, run, len(jobs), started, scope_id)
 
     out: list[PairedItem] = []
     for it in items:
@@ -342,9 +348,9 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
 
 
 async def _record_progress(
-    eval_run_id: UUID, run: EvalRun, n_new_convs: int, started: float, *, status: str | None = None
+    eval_run_id: UUID, run: EvalRun, n_new_convs: int, started: float, scope_id: str, *, status: str | None = None
 ) -> None:
-    usage = await get_budget_guard().usage(str(eval_run_id))
+    usage = await get_budget_guard().usage(scope_id)
     stored = await repo_eval.get_eval_run(eval_run_id)
     prior = stored.budget if stored is not None else run.budget
     budget = prior.model_copy(

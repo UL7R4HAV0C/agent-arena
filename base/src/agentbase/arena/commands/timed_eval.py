@@ -1,4 +1,4 @@
-"""`timed-eval --version X [--baseline v0] [--suite small] [--batch-size 10] [--max-llm-calls 400] [--ensemble-k 1]`.
+"""`timed-eval --version X [--baseline v0] [--suite NAME] [--batch-size 10] [--max-llm-calls 400] [--ensemble-k 1]`.
 
 Times one TE-01 evaluation of a candidate against the baseline and stores the result in arena_kv["timedeval:last"]:
     {"version", "baseline", "suite", "eval_run_id", "status", "duration_s", "n_items_done", "looks", "llm_calls",
@@ -8,8 +8,9 @@ Times one TE-01 evaluation of a candidate against the baseline and stores the re
    baseline cache is filled for exactly the items the timed run will use.
 2. Timed run: candidate against baseline; duration is wall clock around the whole run.
 
-passed = status "completed" and duration_s < 1800. Cost rules: the default suite is "small", the batch size defaults
-to 10 items per look (at most 3 looks), the judge ensemble defaults to k=1, and the run has a hard LLM-call cap.
+passed = status "completed" and duration_s < 1800. Cost rules: the default suite is chosen by ARENA_PROFILE, the batch
+size defaults to 10 items per look (at most 3 looks), the judge ensemble defaults to k=1, and the run has a hard
+LLM-call cap.
 
 Exit codes: 0 when passed; 1 when the run finished but did not pass (budget stop, too slow); 2 for an unusable
 request or a crashed run.
@@ -34,6 +35,7 @@ from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import pipeline
 from agentbase.arena.eval import sequential as seq
 from agentbase.arena.eval.suite import default_suite_id
+from agentbase.arena.llm.activity_budget import scope_for
 
 KV_KEY = "timedeval:last"
 CEILING_S = 1800
@@ -76,7 +78,7 @@ async def execute(
     *,
     version: str,
     baseline: str = "v0",
-    suite: str = "small",
+    suite: str | None = None,
     batch_size: int = DEFAULT_BATCH,
     max_llm_calls: int = DEFAULT_LLM_CALLS,
     ensemble_k: int = 1,
@@ -88,6 +90,7 @@ async def execute(
             raise TimedEvalError(f"{name} must be an integer >= 1, got {val!r}")
     if not version.strip():
         raise TimedEvalError("--version must not be empty")
+    suite = suite or default_suite_id()
     mode = get_arena_settings().arena_llm_mode
     with batch_size_override(batch_size):
         # planned items per run: capped by looks x batch; the budget covers baseline + candidate conversations
@@ -103,7 +106,7 @@ async def execute(
         t0 = time.monotonic()
         final = await seq.execute_eval_run(run.id)
         duration = time.monotonic() - t0
-    calls, _tokens = await repo_red.llm_usage(str(run.id))
+    calls, _tokens = await repo_red.llm_usage(scope_for("eval", run.id))
     passed = final.status == "completed" and duration < CEILING_S
     result: dict[str, Any] = {
         "version": version,
@@ -159,7 +162,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p = subparsers.add_parser("timed-eval", help="time one candidate-vs-baseline evaluation (ceiling 1800 s)")
     p.add_argument("--version", required=True, help="candidate agent version")
     p.add_argument("--baseline", default="v0")
-    p.add_argument("--suite", default=None, help="suite id from config/suites.yaml (default small)")
+    p.add_argument("--suite", default=None, help="suite id from config/suites.yaml (default: chosen by ARENA_PROFILE)")
     p.add_argument("--batch-size", type=int, default=DEFAULT_BATCH, help="items per look (default 10)")
     p.add_argument("--max-llm-calls", type=int, default=DEFAULT_LLM_CALLS, help="hard LLM call cap per run")
     p.add_argument("--ensemble-k", type=int, default=1, help="judge ensemble size (default 1)")

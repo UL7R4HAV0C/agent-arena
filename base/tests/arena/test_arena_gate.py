@@ -5,6 +5,7 @@ segments, clusters, versions and stored gate results are real rows.
 """
 
 import asyncio
+import json
 import threading
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -553,7 +554,7 @@ def fake_result(status: str) -> GateResult:
     )  # fmt: skip
 
 
-def stub_eval_api(monkeypatch, final_status: str, run_id: UUID, calls: list):
+def stub_eval_api(monkeypatch, final_status: str, run_id: UUID, calls: list, gate_calls: list | None = None):
     app = FastAPI()
 
     @app.post("/eval/runs", status_code=202)
@@ -563,7 +564,14 @@ def stub_eval_api(monkeypatch, final_status: str, run_id: UUID, calls: list):
 
     @app.get("/eval/runs/{rid}")
     async def get(rid: str):
-        return {"id": rid, "status": final_status}
+        return {"id": rid, "status": final_status, "baseline_version": "v-prom"}
+
+    @app.post("/gate")
+    async def post_gate(body: dict):
+        if gate_calls is None:
+            raise AssertionError("must not call /gate")
+        gate_calls.append(body)
+        return JSONResponse(json.loads(fake_result(gate_box["s"]).model_dump_json()))
 
     monkeypatch.setattr(
         gate_cmd,
@@ -593,22 +601,23 @@ def test_cli_exit_codes(monkeypatch, capsys):
     assert cli.main(["gate"]) == 2  # --version is required (argparse usage error)
 
 
-def test_cli_run_eval_starts_run_and_gates_on_it(monkeypatch):
-    run_id, calls, seen = uuid4(), [], {}
-    stub_eval_api(monkeypatch, "completed", run_id, calls)
+gate_box = {"s": "pass"}
 
-    async def baseline(version):
-        return "v-prom"
 
-    async def decide(version, baseline=None, eval_run_id=None):
-        seen.update(version=version, baseline=baseline, eval_run_id=eval_run_id)
-        return fake_result("pass")
+@pytest.mark.parametrize("status,code", [("pass", 0), ("fail", 1), ("inconclusive", 2)])
+def test_cli_run_eval_gates_through_the_api_without_local_db(monkeypatch, status, code):
+    run_id, calls, gcalls = uuid4(), [], []
+    gate_box["s"] = status
+    stub_eval_api(monkeypatch, "completed", run_id, calls, gcalls)
 
-    monkeypatch.setattr(gate_cmd.gate, "default_baseline", baseline)
-    monkeypatch.setattr(gate_cmd.gate, "decide_gate", decide)
-    assert cli.main(["gate", "--version", "v1", "--run-eval", "--suite", "full"]) == 0
-    assert calls == [{"candidate_version": "v1", "baseline_version": "v-prom", "suite_id": "full"}]
-    assert seen == {"version": "v1", "baseline": "v-prom", "eval_run_id": run_id}
+    async def boom(*a, **k):
+        raise AssertionError("must not touch the local database")
+
+    monkeypatch.setattr(gate_cmd.gate, "default_baseline", boom)
+    monkeypatch.setattr(gate_cmd.gate, "decide_gate", boom)
+    assert cli.main(["gate", "--version", "v1", "--run-eval", "--suite", "full"]) == code
+    assert calls == [{"candidate_version": "v1", "suite_id": "full"}]
+    assert gcalls == [{"version": "v1", "baseline_version": "v-prom", "eval_run_id": str(run_id)}]
 
 
 def test_cli_run_eval_timeout_is_inconclusive_and_does_not_decide(monkeypatch, capsys):

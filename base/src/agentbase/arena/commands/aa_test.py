@@ -1,4 +1,4 @@
-"""`aa-test --version X [--n 20] [--suite small] [--replicates R] [--k 1]`: false-regression rate of a version
+"""`aa-test --version X [--n 20] [--suite NAME] [--replicates R] [--k 1]`: false-regression rate of a version
 against itself. Every independent comparison is a full eval run, so keep --n small on live models.
 
 Exit codes: 0 when the false-regression rate <= 0.05; 1 when above, or when the run is refused or fails.

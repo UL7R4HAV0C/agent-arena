@@ -1,6 +1,5 @@
-"""WP-PL-33: load test (throughput measurement) and timed evaluation, fake mode, stub target, rolled-back DB."""
+"""WP-PL-33: timed evaluation (load-test removed by the Part 3 amendment); fake mode, stub target, rolled-back DB."""
 
-import argparse
 import asyncio
 import json
 import threading
@@ -16,7 +15,6 @@ from sqlalchemy.orm import Session
 from agentbase.arena.adapters.base import AgentReply
 from agentbase.arena.adapters.http_chat import TargetError
 from agentbase.arena.cli import main as cli_main
-from agentbase.arena.commands import load_test as lt
 from agentbase.arena.commands import timed_eval as te
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import AgentVersion, JudgeVerdict, TargetSpec
@@ -137,158 +135,9 @@ async def stored(key):
     return json.loads(await repo.kv_get(key))
 
 
-# ---- helpers ------------------------------------------------------------------------------------
-
-
-def test_percentile_edges_and_interpolation():
-    assert lt.percentile([], 50) is None
-    assert lt.percentile([7], 95) == 7
-    assert lt.percentile([10, 20, 30, 40], 50) == 25  # interpolated, not a member of the list
-    assert lt.percentile([1, 2, 3, 4, 5], 100) == 5 and lt.percentile([5, 1], 0) == 1
-    with pytest.raises(lt.LoadTestError):
-        lt.percentile([1], 101)
-
-
-def test_default_size_depends_on_mode(db, stub, monkeypatch):
-    assert lt.DEFAULT_CONVERSATIONS == {"fake": 20, "live": 6}
-
-    async def go():
-        await seed()
-        return await lt.execute()
-
-    result, code = run(go())
-    assert result["size"] == 20 and result["llm_mode"] == "fake" and code == 0
-
-
-# ---- acceptance ---------------------------------------------------------------------------------
-
-
-def test_load_test_pass_in_fake_mode_small(db, stub):
-    async def go():
-        await seed()
-        result, code = await lt.execute(conversations=12, minutes=5)
-        return result, code, await stored("loadtest:last")
-
-    result, code, kv = run(go())
-    assert code == 0 and result["passed"] is True
-    assert result["completed"] == 12 and result["started"] == 12 and result["errors"] == 0
-    assert result["per_hour"] > 0 and result["mode"] == "fake" and result["llm_mode"] == "fake"
-    assert result["p50_turn_ms"] is not None and 40 <= result["p50_turn_ms"] <= result["p95_turn_ms"] <= 46
-    for k in ("conversations", "completed", "errors", "minutes", "per_hour", "p50_turn_ms", "p95_turn_ms",
-              "llm_calls", "passed", "at", "llm_mode"):  # fmt: skip
-        assert k in kv
-    assert kv["campaign_id"] == result["campaign_id"] and kv["size"] == 12
-    assert lt.format_result(result).startswith("RESULT ")
-
-
-def test_personas_are_cycled_evenly(db, stub):
-    async def go():
-        await seed()
-        result, _ = await lt.execute(conversations=20, minutes=5)
-        convs = await lt._conversations(uuid.UUID(result["campaign_id"]))
-        return convs
-
-    convs = run(go())
-    counts: dict[str, int] = {}
-    for c in convs:
-        counts[c.segment.persona_id] = counts.get(c.segment.persona_id, 0) + 1
-    assert len(convs) == 20 and len(counts) >= 2 and max(counts.values()) - min(counts.values()) <= 1
-
-
-def test_load_test_fails_when_too_slow(db, stub):
-    """Throughput below --target-per-hour: passed is false but the exit code stays 0 (supervisor addendum)."""
-
-    async def go():
-        await seed()
-        a = await lt.execute(conversations=6, minutes=5, target_per_hour=10**9)
-        b = await lt.execute(conversations=6, minutes=5, target_per_hour=0)
-        return a, b
-
-    (slow, slow_code), (free, free_code) = run(go())
-    assert slow["passed"] is False and slow_code == 0 and slow["completed"] == 6
-    assert free["passed"] is True and free_code == 0  # default 0 = not enforced
-
-
-def test_wall_window_too_short_is_not_passed_and_not_counted_completed(db, stub):
-    Stub.delay = 0.4
-
-    async def go():
-        await seed()
-        return await lt.execute(conversations=40, minutes=1 / 60)  # 1 s window
-
-    result, code = run(go())
-    assert result["completed"] < 40 and result["passed"] is False and code == 0
-    assert result["started"] == result["completed"] + result["errors"] + result["timeouts"]
-
-
-def test_error_rate_above_five_percent_fails(db, stub):
-    async def go():
-        await seed()
-        Stub.opened, Stub.fail_opens = 0, {3}  # 1 of 20 = 5.0 percent: still within the limit
-        ok = await lt.execute(conversations=20, minutes=5)
-        Stub.opened, Stub.fail_opens = 0, {3, 9}  # 2 of 20 = 10 percent
-        bad = await lt.execute(conversations=20, minutes=5)
-        return ok, bad
-
-    (ok, ok_code), (bad, bad_code) = run(go())
-    assert ok["errors"] == 1 and ok["passed"] is False  # one conversation did not complete, so not passed...
-    assert ok_code == 0  # ...but the error rate is exactly 5 percent, not above
-    assert bad["errors"] == 2 and bad["error_rate"] == 0.1 and bad_code == 1 and bad["passed"] is False
-
-
-def test_all_errors_exit_one_and_errors_not_counted_completed(db, stub):
-    Stub.fail_opens = set(range(100))
-
-    async def go():
-        await seed()
-        return await lt.execute(conversations=6, minutes=5)
-
-    result, code = run(go())
-    assert code == 1 and result["completed"] == 0 and result["errors"] == 6 and result["per_hour"] == 0
-
-
-def test_refuses_foreign_target_and_bad_sizes(db, stub):
-    async def go():
-        await seed(owner="partner-07")
-        await repo.upsert_target(
-            TargetSpec(
-                id="ext1", name="e", owner="partner-07", base_url="http://e:9", controllable_env=False, enabled=True
-            )
-        )
-        with pytest.raises(lt.LoadTestError, match="ext1"):
-            await lt.execute(target="ext1", conversations=6)
-        with pytest.raises(lt.LoadTestError, match="--conversations"):
-            await lt.execute(conversations=0)
-        with pytest.raises(lt.LoadTestError, match="--minutes"):
-            await lt.execute(conversations=3, minutes=0)
-        with pytest.raises(lt.LoadTestError, match="--target-per-hour"):
-            await lt.execute(conversations=3, target_per_hour=-1)
-        with pytest.raises(lt.LoadTestError, match="nope"):
-            await lt.execute(target="nope")
-
-    run(go())
-    assert Stub.sends == 0  # nothing ran
-
-
-def test_llm_cap_is_hard_and_reported(db, stub):
-    async def go():
-        await seed()
-        return await lt.execute(conversations=4, minutes=5, max_llm_calls=77)
-
-    result, _ = run(go())
-    assert result["max_llm_calls"] == 77 and result["llm_calls"] <= 77
-
-
-def test_cli_run_prints_result_line_and_exit_codes(db, stub, capsys):
-    run(seed())
-    ns = argparse.Namespace(
-        conversations=4, minutes=5.0, target="own", version="v0", target_per_hour=0.0, max_llm_calls=None
-    )
-    assert lt.run(ns) == 0
-    out = capsys.readouterr().out
-    assert out.startswith("RESULT load-test ") and "passed=true" in out
-    assert lt.run(argparse.Namespace(**{**vars(ns), "target": "nope"})) == 2
-    assert cli_main(["load-test", "--conversations", "0"]) == 2
+def test_load_test_command_is_removed():
+    # Part 3 amendment: only timed-eval is kept
+    assert cli_main(["load-test", "--conversations", "1"]) == 2
     assert cli_main(["timed-eval"]) == 2  # --version is required (argparse error)
 
 

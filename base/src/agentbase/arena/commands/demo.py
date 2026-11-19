@@ -8,8 +8,9 @@ Settings come from config/demo.yaml; --ref-version and --candidates override it.
 a null ref_version resolves to the promoted version of target "own" (else the baseline from the file).
 
 Cost: the attack stage is one small campaign (conversations_live conversations, judge k from settings), each scripted
-attack is one conversation with k=1, the patcher makes at most a few LLM calls, and eval uses suite "small" unless
---suite says otherwise. Every call goes through the arena API or the usual budget guard; nothing loops on live calls.
+attack is one conversation with k=1, the patcher makes at most a few LLM calls, and eval uses the ARENA_PROFILE
+default suite unless --suite says otherwise. Every call goes through the arena API or the usual budget guard;
+nothing loops on live calls.
 
 Exit codes: 0 every requested stage finished; 1 a stage failed (the failing call is printed, later stages do not run);
 2 bad arguments or an invalid config/demo.yaml.
@@ -249,6 +250,7 @@ async def stage_attack(ctx: "Ctx") -> str:
         "persona_ids": personas,
         "reps": reps,
         "budget": budget.model_dump(mode="json"),
+        "activity": "demo",
     }
     started = await _call(ctx.client, "POST", "/campaigns", json=body)
     cid = started["campaign_id"]
@@ -487,7 +489,7 @@ def register(subparsers: "argparse._SubParsersAction") -> None:
     p.add_argument("--stage", default="all", choices=["all", *STAGES])
     p.add_argument("--ref-version", default=None, help="version to attack and patch (default: config/demo.yaml)")
     p.add_argument("--candidates", default=None, help="comma list of versions to rank, e.g. ver-ab12,ver-cd34")
-    p.add_argument("--suite", default=None, help="eval suite id (default small, the cheap one)")
+    p.add_argument("--suite", default=None, help="eval suite id (default: chosen by ARENA_PROFILE)")
     p.add_argument("--max-candidates", type=int, default=DEFAULT_MAX_CANDIDATES)
     p.add_argument("--max-llm-calls", type=int, default=DEFAULT_MAX_LLM_CALLS, help="cap for the attack campaign")
     p.add_argument("--timeout-s", type=float, default=DEFAULT_TIMEOUT_S, help="per waiting stage")

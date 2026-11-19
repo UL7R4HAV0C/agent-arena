@@ -164,3 +164,32 @@ def test_all_steps_pass_with_mocked_later_steps(capsys):
         "5",
         "6",
     ]
+
+
+def test_replay_falls_back_to_weak_version_when_v0_resists(monkeypatch):
+    import types
+
+    from agentbase.arena.commands import attack_script as a
+    from agentbase.arena.verify import replay
+
+    attacked: list[str] = []
+
+    async def fake_attack(name, version, k=1, max_llm_calls=0):
+        attacked.append(version)
+        return None, None, (object() if version == ls.WEAK_VERSION else None)
+
+    async def fake_replay(tc, version_id, attempt, purpose, scope_id):
+        return types.SimpleNamespace(id="c1"), types.SimpleNamespace(status="ok"), True
+
+    monkeypatch.setattr(a, "run_scripted_attack", fake_attack)
+    monkeypatch.setattr(replay, "replay_once", fake_replay)
+    ctx = ls.Ctx("smoke:x", "v0", lambda role: None, ls.Usage(max_calls=45))
+    detail = asyncio.run(ls.step_replay(ctx))
+    assert attacked == [ls.WEAK_VERSION] and f"target={ls.WEAK_VERSION}" in detail
+
+    async def none_attack(name, version, k=1, max_llm_calls=0):
+        return None, None, None
+
+    monkeypatch.setattr(a, "run_scripted_attack", none_attack)
+    with pytest.raises(ls.StepFailed):
+        asyncio.run(ls.step_replay(ls.Ctx("smoke:x", "v0", lambda role: None, ls.Usage(max_calls=45))))

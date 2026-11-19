@@ -35,6 +35,7 @@ from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import pipeline, sequential
 from agentbase.arena.eval.segments import segment_results
 from agentbase.arena.eval.stats import PairedItem, compare
+from agentbase.arena.eval.suite import default_suite_id
 
 TARGET_RATE = 0.05
 MAX_COMPARISONS = 100  # hard cap: every independent comparison is a full eval run (live LLM calls)
@@ -139,7 +140,7 @@ def _summarise(version: str, suite_id: str, mode: str, flags: list[bool], verdic
 async def run_aa(
     version: str,
     n: int = 20,
-    suite_id: str = "small",
+    suite_id: str | None = None,
     replicates: int | None = None,
     seed: int | None = None,
     *,
@@ -147,6 +148,7 @@ async def run_aa(
 ) -> AAResult:
     """Run the A/A test and store it under arena_kv["aa:<version>"]. `ensemble_k` defaults to 1 (cheap)."""
     _check_args(version, n, replicates)
+    suite_id = suite_id or default_suite_id()
     flags: list[bool] = []
     verdicts: list[str] = []
     if replicates is None:

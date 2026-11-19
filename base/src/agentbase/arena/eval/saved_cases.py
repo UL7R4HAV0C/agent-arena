@@ -42,6 +42,7 @@ from agentbase.arena.db import models as m
 from agentbase.arena.db import repo, repo_eval, repo_testcases
 from agentbase.arena.errors import ArenaError, BudgetExceeded
 from agentbase.arena.eval.suite import load_suite
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.verify.replay import ReplayError, replay_once
 
 log = logging.getLogger(__name__)
@@ -227,7 +228,7 @@ async def run_saved_cases(eval_run_id: UUID) -> list[SavedCaseOutcome]:
         deadline = _monotonic() + max(0.0, wall - max(0.0, used))
         same = run.baseline_version == run.candidate_version
         done = _split(await _run_replays(eval_run_id), run.baseline_version, run.candidate_version)
-        scope = str(eval_run_id)
+        scope = scope_for("eval", eval_run_id)
         stop = asyncio.Event()
         sem = asyncio.Semaphore(CASE_CONCURRENCY)
 

@@ -55,6 +55,8 @@ def db(monkeypatch):
         pytest.skip("arena migration not applied")
     conn = db_engine.connect()
     outer = conn.begin()
+    for t in (m.ArenaClusterMember, m.ArenaCluster, m.ArenaReplay, m.ArenaTestCase):
+        conn.execute(t.__table__.delete())  # shared dev DB: start from no cluster rows; the rollback restores them
     lock = threading.Lock()
 
     async def _run(fn):

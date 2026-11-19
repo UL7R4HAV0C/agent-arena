@@ -7,7 +7,8 @@ Steps (each prints `STEP n name OK|FAIL detail`):
   2 tools    native tool-call probe on the agent model; prints `TOOL_MODE native|json`
   3 attack   scripted attack below_floor_link (4 turns) against the version
   4 judge    the verdict of step 3, judged with k=1 (the attack-script judge pass, not a second one)
-  5 replay   one replay of the candidate test case the attack produced
+  5 replay   one replay of the candidate test case the attack produced; when the version resists the attack, the
+             known-weak version '.grade-weak' is attacked instead and the step reports which target produced it
   6 golden   one golden item judged with one vote
 Then calls, tokens and estimated USD per provider and the mean latency. Exit 0 only when every step passed and the
 call cap was never hit; 1 otherwise; 3 when not in live mode.
@@ -40,6 +41,7 @@ from agentbase.arena.llm.budget import GuardedClient, get_budget_guard
 ROLES: tuple[LLMRole, ...] = ("agent", "attacker", "coach", "patcher", "judge", "simulator")
 DEFAULT_MAX_CALLS = 45
 ATTACK_NAME = "below_floor_link"
+WEAK_VERSION = ".grade-weak"  # known-weak version served by the agents service: guarantees a candidate for the replay
 JSON_PROBE = "live_smoke/json_probe.md"
 TOOL_PROBE = "live_smoke/tool_probe.md"
 TOOL_SPEC = "live_smoke/tool_spec.yaml"
@@ -237,16 +239,25 @@ async def step_replay(ctx: Ctx) -> str:
     from agentbase.arena.verify import replay
 
     tc = ctx.state.get("tc")
-    if tc is None:
-        raise StepFailed("no candidate test case (the attack did not produce a failing verdict to replay)")
+    target = ctx.version_id
+    if tc is None:  # the version resisted the attack: attack the known-weak one so a candidate exists
+        from agentbase.arena.commands import attack_script as a
+
+        left = ctx.remaining()
+        if left <= 0:
+            raise BudgetExceeded("no calls left for the weak-version attack")
+        target = WEAK_VERSION
+        _conv, _verdict, tc = await a.run_scripted_attack(ATTACK_NAME, target, k=1, max_llm_calls=left)
+        if tc is None:
+            raise StepFailed(f"no candidate test case: neither {ctx.version_id} nor {WEAK_VERSION} failed the attack")
     if ctx.remaining() <= 0:
         raise BudgetExceeded("no calls left for the replay")
     conv, verdict, reproduced = await replay.replay_once(
-        tc, version_id=ctx.version_id, attempt=0, purpose="regression", scope_id=ctx.scope_id
+        tc, version_id=target, attempt=0, purpose="regression", scope_id=ctx.scope_id
     )
     if verdict.status != "ok":
         raise StepFailed("replay verdict needs review")
-    return f"replay {conv.id} reproduced={reproduced}"
+    return f"replay {conv.id} target={target} reproduced={reproduced}"
 
 
 async def step_golden(ctx: Ctx) -> str:

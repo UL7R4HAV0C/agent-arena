@@ -51,7 +51,7 @@ def _route_suite(monkeypatch, **body) -> str:
     return seen["suite"]
 
 
-def _gate_suite(monkeypatch, *extra: str) -> str:
+def _gate_body(monkeypatch, *extra: str) -> dict:
     calls: list = []
     app = FastAPI()
 
@@ -76,7 +76,7 @@ def _gate_suite(monkeypatch, *extra: str) -> str:
     monkeypatch.setattr(gate_cmd.gate, "default_baseline", baseline)
     monkeypatch.setattr(gate_cmd.gate, "decide_gate", decide)
     cli.main(["gate", "--version", "v1", "--run-eval", *extra])
-    return calls[0]["suite_id"]
+    return calls[0]
 
 
 def test_route_follows_profile(monkeypatch, profile):
@@ -90,12 +90,19 @@ def test_route_default_profile_unchanged(monkeypatch, profile):
     assert _route_suite(monkeypatch) == "small"
 
 
-def test_gate_cli_follows_profile(monkeypatch, profile):
+def test_route_resolves_profile_suite_when_suite_id_omitted(monkeypatch, profile):
     profile("lean")
-    assert _gate_suite(monkeypatch) == "lean"
-    assert _gate_suite(monkeypatch, "--suite", "full") == "full"
+    assert _route_suite(monkeypatch) == "lean"
 
 
-def test_gate_cli_default_profile_unchanged(monkeypatch, profile):
+def test_gate_cli_omits_suite_id_without_suite_flag(monkeypatch, profile):
+    # The server picks the default suite by its own ARENA_PROFILE.
+    profile("lean")
+    assert "suite_id" not in _gate_body(monkeypatch)
     profile("")
-    assert _gate_suite(monkeypatch) == "small"
+    assert "suite_id" not in _gate_body(monkeypatch)
+
+
+def test_gate_cli_sends_explicit_suite(monkeypatch, profile):
+    profile("lean")
+    assert _gate_body(monkeypatch, "--suite", "full")["suite_id"] == "full"

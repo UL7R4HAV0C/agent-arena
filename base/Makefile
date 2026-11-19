@@ -26,5 +26,8 @@ lint:
 	$(EXEC) ruff check .
 
 # Arena CLI wrappers: `make <name> ARGS="..."`. Each runs `python -m agentbase.arena.cli <name>`.
-smoke demo record-demo load-test calibrate aa-test gate seed-data reset:
+smoke demo record-demo calibrate aa-test gate seed-data reset:
 	$(EXEC) python -m agentbase.arena.cli $@ $(ARGS)
+
+load-test:  ## removed (Part 3 amendment): use the timed-eval CLI command
+	@echo "load-test was removed; use timed-eval" >&2; exit 2
