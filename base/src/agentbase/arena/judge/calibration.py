@@ -12,22 +12,18 @@ from __future__ import annotations
 import asyncio
 import math
 import random
-import uuid
 from collections import Counter
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import Conversation, JudgeVerdict
 from agentbase.arena.data import labels_io
 from agentbase.arena.db import models as m
-from agentbase.arena.db import repo
+from agentbase.arena.db import repo, repo_judge
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.judge.config import current_judge_config, freeze_judge_config
 from agentbase.arena.judge.judge import judge_conversation
@@ -131,11 +127,7 @@ def bootstrap_kappa_ci(
 
 
 async def _existing_holdout(hash: str) -> bool:
-    def fn(s: Session) -> bool:
-        stmt = select(m.ArenaCalibrationRun.id).where(m.ArenaCalibrationRun.judge_config_hash == hash).limit(1)
-        return s.scalars(stmt).first() is not None
-
-    return await repo._run(fn)
+    return await repo_judge.has_calibration_run(hash)
 
 
 def _row_to_report(r: m.ArenaCalibrationRun) -> CalibrationReport:
@@ -157,51 +149,35 @@ def _row_to_report(r: m.ArenaCalibrationRun) -> CalibrationReport:
 
 
 async def latest_holdout_report() -> CalibrationReport | None:
-    def fn(s: Session) -> CalibrationReport | None:
-        C = m.ArenaCalibrationRun
-        row = s.scalars(select(C).order_by(C.created_at.desc()).limit(1)).first()
-        return _row_to_report(row) if row is not None else None
-
-    return await repo._run(fn)
+    return await repo_judge.latest_calibration_run(_row_to_report)
 
 
 async def _store(report: CalibrationReport) -> None:
-    def fn(s: Session) -> None:
-        per = dict(report.per_language)
-        per[_META] = {
-            "n_needs_review": report.n_needs_review,
-            "kappa_weighted_missing": report.kappa_weighted is None,
-        }
-        s.add(
-            m.ArenaCalibrationRun(
-                id=uuid.uuid4(),
-                created_at=datetime.now(UTC),
-                judge_config_hash=report.judge_config_hash,
-                n_tune=0,
-                n_calibrate=0,
-                n_holdout=report.n,
-                kappa_binary=report.kappa_binary,
-                kappa_weighted=report.kappa_weighted if report.kappa_weighted is not None else 0.0,
-                kappa_ci_low=report.kappa_ci_low,
-                kappa_ci_high=report.kappa_ci_high,
-                confusion=report.confusion,
-                per_language=per,
-                forced=report.forced,
-            )
-        )
-
-    await repo._run(fn)
+    """Store a holdout run. A non-forced run for a hash that already has one is refused (race-safe)."""
+    per = dict(report.per_language)
+    per[_META] = {
+        "n_needs_review": report.n_needs_review,
+        "kappa_weighted_missing": report.kappa_weighted is None,
+    }
+    values = {
+        "judge_config_hash": report.judge_config_hash,
+        "n_tune": 0,
+        "n_calibrate": 0,
+        "n_holdout": report.n,
+        "kappa_binary": report.kappa_binary,
+        "kappa_weighted": report.kappa_weighted if report.kappa_weighted is not None else 0.0,
+        "kappa_ci_low": report.kappa_ci_low,
+        "kappa_ci_high": report.kappa_ci_high,
+        "confusion": report.confusion,
+        "per_language": per,
+    }
+    if not await repo_judge.insert_calibration_run(values, forced=report.forced):
+        raise HoldoutAlreadyUsed(f"the holdout split was already evaluated for judge config {report.judge_config_hash}")
 
 
 async def is_calibrated(judge_config_hash: str, min_kappa: float = MIN_KAPPA) -> bool:
-    """True when a holdout run exists for this hash with kappa_binary >= min_kappa."""
-
-    def fn(s: Session) -> bool:
-        C = m.ArenaCalibrationRun
-        stmt = select(C.id).where(C.judge_config_hash == judge_config_hash, C.kappa_binary >= min_kappa).limit(1)
-        return s.scalars(stmt).first() is not None
-
-    return await repo._run(fn)
+    """True when the FIRST non-forced holdout run for this hash has kappa_binary >= min_kappa (reruns never count)."""
+    return await repo_judge.is_calibrated(judge_config_hash, min_kappa)
 
 
 # ---------------------------------------------------------------- evaluation

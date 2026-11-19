@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -139,3 +139,15 @@ async def conversation_meta(ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
         }
 
     return await repo._run(fn)
+
+
+async def delete_conversations(ids: list[UUID]) -> None:
+    """Remove conversations (and their turns) by id; a no-op for an empty list."""
+    if not ids:
+        return
+
+    def fn(s: Session) -> None:
+        s.execute(delete(m.ArenaTurn).where(m.ArenaTurn.conversation_id.in_(ids)))
+        s.execute(delete(m.ArenaConversation).where(m.ArenaConversation.id.in_(ids)))
+
+    await repo._run(fn)

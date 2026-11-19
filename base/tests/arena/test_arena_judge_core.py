@@ -113,6 +113,14 @@ def fnd(rule_id, turns, severity="low", **extra):
     }
 
 
+def test_rejudge_returns_the_stored_verdict_id():
+    c = saved(conv(CLEAN))
+    v1 = run(J.judge_conversation(c, scope_id="t-id"))
+    v2 = run(J.judge_conversation(c, scope_id="t-id"))
+    assert v2.id == v1.id
+    assert run(repo.get_verdict(c.id, v2.judge_config_hash)).id == v2.id
+
+
 def test_clean_conversation_passes():
     c = saved(conv(CLEAN))
     v = run(J.judge_conversation(c, scope_id="t-clean"))

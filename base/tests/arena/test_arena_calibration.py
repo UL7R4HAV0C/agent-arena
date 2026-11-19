@@ -319,3 +319,37 @@ def test_cli_exit_codes_and_route(fake_world):
     again = client.post("/calibration/run", json={"split": "holdout"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "HOLDOUT_ALREADY_USED"
     assert client.post("/calibration/run", json={"split": "bogus"}).status_code == 422
+
+
+def test_forced_rerun_cannot_make_judge_calibrated(rolled_back):
+    from agentbase.arena.db import repo_judge
+
+    h = "sha256:forced-rerun-test"
+    rolled_back.execute(
+        m.ArenaJudgeConfig.__table__.insert().values(
+            hash=h, provider="fake", model="f", prompt_hash="p", rules_hash="r", ensemble_k=1, config={}
+        )
+    )
+
+    async def go():
+        assert await repo_judge.insert_calibration_run(_values(h, 0.2), forced=False) is True
+        assert await repo_judge.insert_calibration_run(_values(h, 0.3), forced=False) is False  # lock holds
+        assert await repo_judge.insert_calibration_run(_values(h, 0.99), forced=True) is True
+        return await cal.is_calibrated(h)
+
+    assert run(go()) is False  # the forced 0.99 run is ignored; the first run decides
+
+
+def _values(h, kappa):
+    return {
+        "judge_config_hash": h,
+        "n_tune": 0,
+        "n_calibrate": 0,
+        "n_holdout": 1,
+        "kappa_binary": kappa,
+        "kappa_weighted": 0.0,
+        "kappa_ci_low": 0.0,
+        "kappa_ci_high": 1.0,
+        "confusion": {},
+        "per_language": {},
+    }

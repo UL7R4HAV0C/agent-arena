@@ -169,7 +169,7 @@ def test_verdict_unique_per_config_and_k(rolled_back):
     assert run(repo.get_verdict(c.id, "cfg-a")) == v
     # same identity: upsert, not duplicate
     v2 = _verdict(c.id, "cfg-a", id=uuid.uuid4(), quality_score=2, confidence=0.5)
-    run(repo.save_verdict(v2, [{"vote": 2}]))
+    assert run(repo.save_verdict(v2, [{"vote": 2}])) == v.id  # the stored id, not v2.id
     got = run(repo.get_verdict(c.id, "cfg-a"))
     assert got.quality_score == 2 and got.id == v.id
     with Session(bind=rolled_back, join_transaction_mode="create_savepoint") as s:

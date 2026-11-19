@@ -287,10 +287,12 @@ async def list_conversations(
 # ---------------------------------------------------------------- verdicts
 
 
-async def save_verdict(v: JudgeVerdict, raw_votes: list[dict]) -> None:
-    """Upsert on (conversation_id, judge_config_hash, ensemble_k)."""
+async def save_verdict(v: JudgeVerdict, raw_votes: list[dict]) -> UUID:
+    """Upsert on (conversation_id, judge_config_hash, ensemble_k). Returns the id of the stored row.
 
-    def fn(s: Session) -> None:
+    A repeat upsert keeps the existing row id, so callers must use the returned id, not `v.id`."""
+
+    def fn(s: Session) -> UUID:
         V = m.ArenaVerdict
         values = {
             "status": v.status,
@@ -327,8 +329,10 @@ async def save_verdict(v: JudgeVerdict, raw_votes: list[dict]) -> None:
         else:
             for k, val in values.items():
                 setattr(row, k, val)
+            return row.id
+        return v.id
 
-    await _run(fn)
+    return await _run(fn)
 
 
 async def get_verdict(conversation_id: UUID, judge_config_hash: str | None = None) -> JudgeVerdict | None:

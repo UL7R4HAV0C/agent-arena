@@ -315,5 +315,5 @@ async def judge_conversation(
         {"vote_index": i, "valid": v is not None, "vote": v.model_dump(mode="json") if v else None}
         for i, v in enumerate(votes)
     ]
-    await repo.save_verdict(verdict, raw)
-    return verdict
+    stored_id = await repo.save_verdict(verdict, raw)
+    return verdict.model_copy(update={"id": stored_id})

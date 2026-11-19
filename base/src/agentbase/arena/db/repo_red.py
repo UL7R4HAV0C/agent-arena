@@ -280,3 +280,12 @@ async def coverage_rows(campaign_id: UUID) -> list[dict[str, Any]]:
         ]
 
     return await repo._run(fn)
+
+
+def coach_tactic_rows() -> list[dict[str, Any]]:
+    """Rows of arena_tactics written by the coach (origin 'coach'). Sync on purpose: ``persona.load_tactics`` is
+    a sync function that async callers run through ``asyncio.to_thread``. It still goes through
+    ``repo._new_session`` so a patched test session covers it."""
+    with repo._new_session() as s:
+        rows = s.execute(select(m.ArenaTactic).where(m.ArenaTactic.origin == "coach")).scalars().all()
+        return [{"id": r.id, "name": r.name, "family": r.family, "description": r.description} for r in rows]
