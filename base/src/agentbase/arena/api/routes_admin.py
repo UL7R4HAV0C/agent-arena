@@ -1,0 +1,74 @@
+"""Admin routes: global kill switch and budget usage. Startup hook bootstraps targets, versions and the pool."""
+
+from __future__ import annotations
+
+import importlib
+import logging
+
+from fastapi import APIRouter
+
+from agentbase.arena.api.deps import ArenaRoute, startup_bootstrap
+from agentbase.arena.db import repo
+from agentbase.arena.llm.budget import get_budget_guard
+
+log = logging.getLogger(__name__)
+
+KILL_KEY = "kill"
+
+router = APIRouter(route_class=ArenaRoute)
+
+
+def _killswitch():
+    """The runner's kill switch (WP-PL-09) when it exists; it also drives the in-process asyncio.Event."""
+    try:
+        return importlib.import_module("agentbase.arena.runner.killswitch")
+    except ImportError:
+        return None
+
+
+async def is_killed() -> bool:
+    ks = _killswitch()
+    if ks is not None:
+        return await ks.is_killed()
+    return await repo.kv_get(KILL_KEY) == "1"
+
+
+@router.post("/admin/kill")
+async def admin_kill() -> dict:
+    ks = _killswitch()
+    if ks is not None:
+        await ks.kill()
+    else:
+        await repo.kv_set(KILL_KEY, "1")
+    return {"killed": True}
+
+
+@router.post("/admin/resume")
+async def admin_resume() -> dict:
+    ks = _killswitch()
+    if ks is not None:
+        await ks.resume()
+    else:
+        await repo.kv_set(KILL_KEY, "0")
+    return {"killed": False}
+
+
+@router.get("/admin/budget")
+async def admin_budget(scope_id: str) -> dict:
+    usage = await get_budget_guard().usage(scope_id)
+    return {"scope_id": scope_id, **usage}
+
+
+async def _startup() -> None:
+    await startup_bootstrap()
+    try:
+        pool = importlib.import_module("agentbase.arena.runner.pool")
+    except ImportError:
+        return
+    try:
+        await pool.startup()
+    except Exception:
+        log.exception("runner pool startup failed")
+
+
+router.add_event_handler("startup", _startup)
