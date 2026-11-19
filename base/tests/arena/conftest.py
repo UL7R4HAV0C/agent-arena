@@ -24,7 +24,7 @@ def _isolate_arena_env(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolate_armsrace_store(request):
-    """Arms-race tests assume an empty store; live loops fill it. Blank it for them and put the real value back after."""
+    """Arms-race tests assume an empty store (live loops fill it): blank it, restore the real value after."""
     if request.module.__name__.rsplit(".", 1)[-1] not in {"test_arena_coach", "test_arena_routes_metrics"}:
         yield
         return
