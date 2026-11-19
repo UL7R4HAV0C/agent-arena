@@ -1,7 +1,11 @@
 # Evaluation suites for the TE-01 pipeline. `golden` is a count or "all"; `simulated` is the number of
 # generated borrower scenarios; `max_saved_cases` caps how many failing cases a run turns into frozen tests.
+# Optional per-suite keys: batch (items per look), max_looks, max_borrower_turns. When absent the global
+# EVAL_BATCH_SIZE / EVAL_MAX_LOOKS / ARENA_MAX_TURNS settings apply.
 suites:
   full:  { golden: all, simulated: 90, max_saved_cases: 40 }
+  lean: { golden: 110, simulated: 10, batch: 40, max_looks: 2, max_borrower_turns: 5, max_saved_cases: 8 }
+  aa:   { golden: 40,  simulated: 0,  batch: 40, max_looks: 1, max_saved_cases: 0 }
   small: { golden: 40,  simulated: 20, max_saved_cases: 0 }
 rank_parallelism: 1
 gate: { high_cluster_min_size: 2 }

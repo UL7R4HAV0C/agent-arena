@@ -201,7 +201,9 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
     cand_v, target = await _resolve(run.candidate_version, "candidate")
     base_v, _ = await _resolve(run.baseline_version, "baseline")
     accounts = _account_index()
-    k = int(meta.get("ensemble_k") or settings.judge_ensemble_k_eval)
+    suite = load_suite(run.suite_id)
+    max_turns = suite.max_borrower_turns or settings.arena_max_turns
+    k = settings.eval_k_for_look(int(meta.get("ensemble_k") or settings.judge_ensemble_k_eval), batch_no)
     use_cache = bool(meta.get("use_baseline_cache", True))
 
     # 1. cache lookups and conversation jobs
@@ -240,12 +242,14 @@ async def run_batch(eval_run_id: UUID, items: list[SuiteItem], batch_no: int) ->
                 segment=_segment(it),
                 account_id=it.account_id,
                 variables=variables,
-                max_turns=settings.arena_max_turns,
+                max_turns=max_turns,
                 eval_run_id=eval_run_id,
                 item_id=it.item_id,
             )
             # the factory is called inside the pooled job, one fresh source per conversation
-            jobs.append((spec, lambda it=it, v=variables, s=side_seed: borrower_source_for(it, v, s, scope_id)))
+            jobs.append(
+                (spec, lambda it=it, v=variables, s=side_seed: borrower_source_for(it, v, s, scope_id, max_turns))
+            )
             job_keys.append((it.item_id, role))
 
     # conversation cap from the budget (reserved before anything runs)

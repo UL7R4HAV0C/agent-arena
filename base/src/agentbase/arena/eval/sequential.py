@@ -163,8 +163,10 @@ async def execute_eval_run(eval_run_id: UUID) -> EvalRun:
     if run.status in _FINISHED:
         raise SequentialError(f"eval run {eval_run_id} is already {run.status}")
     settings = get_arena_settings()
-    size, max_looks, wall = settings.eval_batch_size, settings.eval_max_looks, settings.eval_wall_seconds
     suite = load_suite(run.suite_id)
+    size = suite.batch or settings.eval_batch_size
+    max_looks = suite.max_looks or settings.eval_max_looks
+    wall = settings.eval_wall_seconds
     pool = build_pool(suite, run.seed)
     planned = min(size * max_looks, len(pool))
     started_at = run.started_at or datetime.now(UTC)

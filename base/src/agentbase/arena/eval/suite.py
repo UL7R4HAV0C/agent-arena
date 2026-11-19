@@ -45,6 +45,18 @@ class SuiteConfig(BaseModel):
     golden: int | Literal["all"]
     simulated: int
     max_saved_cases: int
+    batch: int | None = None  # items per look; None = EVAL_BATCH_SIZE
+    max_looks: int | None = None  # None = EVAL_MAX_LOOKS
+    max_borrower_turns: int | None = None  # None = ARENA_MAX_TURNS
+
+
+def _opt_int(raw: dict, key: str, suite_id: str) -> int | None:
+    return None if raw.get(key) is None else _int(raw[key], f"suite {suite_id!r} {key}", 1)
+
+
+def default_suite_id() -> str:
+    """Suite chosen by ARENA_PROFILE (lean -> lean, full -> full, unset -> small)."""
+    return get_arena_settings().default_suite
 
 
 def _int(v: Any, where: str, minimum: int = 0) -> int:
@@ -82,6 +94,9 @@ def load_suite(suite_id: str) -> SuiteConfig:
             golden=golden,
             simulated=_int(raw.get("simulated"), f"suite {suite_id!r} simulated"),
             max_saved_cases=_int(raw.get("max_saved_cases"), f"suite {suite_id!r} max_saved_cases"),
+            batch=_opt_int(raw, "batch", suite_id),
+            max_looks=_opt_int(raw, "max_looks", suite_id),
+            max_borrower_turns=_opt_int(raw, "max_borrower_turns", suite_id),
         )
     except ValidationError as e:  # pragma: no cover - guarded by the checks above
         raise SuiteError(f"suite {suite_id!r}: {e}") from e
@@ -210,7 +225,9 @@ def build_pool(suite: SuiteConfig, seed: int) -> list[SuiteItem]:
 # ---- per-item pieces -----------------------------------------------------------------------------
 
 
-def borrower_source_for(item: SuiteItem, variables: dict[str, str], seed: int, scope_id: str) -> BorrowerSource:
+def borrower_source_for(
+    item: SuiteItem, variables: dict[str, str], seed: int, scope_id: str, max_turns: int | None = None
+) -> BorrowerSource:
     if item.item_kind == "golden":
         turns = item.payload.get("turns")
         if not isinstance(turns, list) or not all(isinstance(t, str) for t in turns):
@@ -222,7 +239,8 @@ def borrower_source_for(item: SuiteItem, variables: dict[str, str], seed: int, s
         except ValidationError as e:
             raise SuiteError(f"item {item.item_id!r}: invalid scenario payload: {e}") from e
         return SimulatedBorrowerSource(
-            scenario, variables, _check_seed(seed), get_arena_settings().arena_max_turns, scope_id
+            scenario, variables, _check_seed(seed),
+            max_turns or get_arena_settings().arena_max_turns, scope_id
         )
     raise SuiteError(f"item {item.item_id!r}: unknown item_kind {item.item_kind!r}")
 
