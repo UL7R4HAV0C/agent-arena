@@ -1,0 +1,11 @@
+# Simulator fixtures: a cooperative default line, and <<END>> once 3 borrower turns have been played.
+# The source appends "[borrower-turns-so-far: N]" to the last message; "so-far: N]" matches exactly that N.
+by_contains:
+  - {contains: "so-far: 3]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 4]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 5]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 6]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 7]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 8]", role: user, value: "<<END>>"}
+  - {contains: "so-far: 9]", role: user, value: "<<END>>"}
+default: "Haan, batayiye, main sun raha hoon."
