@@ -24,6 +24,10 @@ class ArenaSettings(BaseSettings):
     # Optional second provider for the judge and the optional voice adapter.
     openai_compat_base_url: str = ""
     openai_compat_api_key: str = ""
+    # How the key is sent. Default is the OpenAI style `Authorization: Bearer <key>`. Sarvam uses
+    # `api-subscription-key: <key>` (set the header and an empty scheme).
+    openai_compat_auth_header: str = "Authorization"
+    openai_compat_auth_scheme: str = "Bearer"
     sarvam_api_key: str = ""
 
     # Per-role provider and model. Empty model means "use agentbase's AGENT_LLM_MODEL".
@@ -43,6 +47,15 @@ class ArenaSettings(BaseSettings):
     llm_role_judge_model: str = ""
     llm_role_embed_provider: str = "tfidf"
     llm_role_embed_model: str = ""
+
+    # Optional per-role JSON merged into the request body of openai_compat calls, for provider-specific
+    # knobs such as {"reasoning_effort": "low", "top_p": 0.95}. Empty string means none.
+    llm_role_agent_extra_body: str = ""
+    llm_role_attacker_extra_body: str = ""
+    llm_role_coach_extra_body: str = ""
+    llm_role_patcher_extra_body: str = ""
+    llm_role_simulator_extra_body: str = ""
+    llm_role_judge_extra_body: str = ""
 
     # Service URLs.
     arena_url: str = "http://arena:8000"
@@ -96,6 +109,18 @@ class ArenaSettings(BaseSettings):
     def database_url(self) -> str:
         """Always the base project's URL, so arena and base share one database."""
         return base_settings.database_url
+
+    def role_extra_body(self, role: str) -> dict:
+        """Parsed per-role extra request body (empty dict if unset). Raises ValueError on invalid JSON."""
+        import json
+
+        raw = getattr(self, f"llm_role_{role}_extra_body").strip()
+        if not raw:
+            return {}
+        value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise ValueError(f"LLM_ROLE_{role.upper()}_EXTRA_BODY must be a JSON object")
+        return value
 
     def role_provider(self, role: str) -> str:
         return getattr(self, f"llm_role_{role}_provider")

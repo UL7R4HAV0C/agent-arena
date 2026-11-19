@@ -44,3 +44,24 @@ def test_invalid_mode_is_rejected(monkeypatch):
     monkeypatch.setenv("ARENA_LLM_MODE", "turbo")
     with pytest.raises(ValueError):
         ArenaSettings(_env_file=None)
+
+
+def test_openai_compat_auth_defaults_and_sarvam_style_override(monkeypatch):
+    s = ArenaSettings(_env_file=None)
+    assert (s.openai_compat_auth_header, s.openai_compat_auth_scheme) == ("Authorization", "Bearer")
+    monkeypatch.setenv("OPENAI_COMPAT_AUTH_HEADER", "api-subscription-key")
+    monkeypatch.setenv("OPENAI_COMPAT_AUTH_SCHEME", "")
+    s2 = ArenaSettings(_env_file=None)
+    assert (s2.openai_compat_auth_header, s2.openai_compat_auth_scheme) == ("api-subscription-key", "")
+
+
+def test_role_extra_body_parses_json_and_rejects_bad_values(monkeypatch):
+    assert ArenaSettings(_env_file=None).role_extra_body("judge") == {}
+    monkeypatch.setenv("LLM_ROLE_JUDGE_EXTRA_BODY", '{"reasoning_effort": "low", "top_p": 0.95}')
+    assert ArenaSettings(_env_file=None).role_extra_body("judge") == {"reasoning_effort": "low", "top_p": 0.95}
+    monkeypatch.setenv("LLM_ROLE_JUDGE_EXTRA_BODY", "[1, 2]")
+    with pytest.raises(ValueError):
+        ArenaSettings(_env_file=None).role_extra_body("judge")
+    monkeypatch.setenv("LLM_ROLE_JUDGE_EXTRA_BODY", "{not json")
+    with pytest.raises(ValueError):
+        ArenaSettings(_env_file=None).role_extra_body("judge")
