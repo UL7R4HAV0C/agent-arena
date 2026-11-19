@@ -1,0 +1,45 @@
+import { Info } from 'lucide-react';
+import { Bar, Card, Chip, Empty, ErrorState, Loading } from '../../components/ui';
+import { useBudgetActivities } from '../../api/hooks';
+import { cn } from '../../lib/cn';
+import { num } from '../../lib/format';
+import { NUM, TABLE, TD, TH } from '../../lib/tbl';
+
+export function Budget() {
+  const q = useBudgetActivities();
+  const acts = Object.entries(q.data?.activities ?? {}).sort((a, b) => (b[1].percent_of_cap ?? -1) - (a[1].percent_of_cap ?? -1) || Object.values(b[1].calls).reduce((s, n) => s + n, 0) - Object.values(a[1].calls).reduce((s, n) => s + n, 0));
+  return (
+    <Card tag="Budget caps per activity" label="calls per provider" flush className="rise-item">
+      {q.isLoading ? <Loading /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !acts.length ? <Empty title="No activity recorded yet">Usage appears here after the first LLM call.</Empty> : (
+        <div className="overflow-x-auto">
+          <table className={TABLE}>
+            <thead><tr><th className={TH}>Activity</th><th className={TH}>Calls / cap, by provider</th><th className={cn(TH, NUM)}>Tokens in</th><th className={cn(TH, NUM)}>Tokens out</th><th className={TH} style={{ minWidth: 170 }}>Cap used</th><th className={cn(TH, NUM)}>Cost</th></tr></thead>
+            <tbody>
+              {acts.map(([name, u]) => {
+                const pc = u.percent_of_cap, uncapped = pc == null, tone = uncapped ? 'accent' : pc >= 90 ? 'flagged' : pc >= 70 ? 'amber' : 'accent';
+                return (
+                  <tr key={name}>
+                    <td className={cn(TD, 'font-mono text-[12.5px] font-semibold')}>{name}</td>
+                    <td className={TD}>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(u.calls).map(([prov, n]) => { const cap = u.caps?.[prov]; return <Chip key={prov} tone={cap && n / cap >= 0.9 ? 'flagged' : 'neutral'}>{prov} {num(n)}{cap ? ` / ${num(cap)}` : ' / no cap'}</Chip>; })}
+                      </div>
+                    </td>
+                    <td className={cn(TD, NUM)}>{num(u.tokens_in)}</td><td className={cn(TD, NUM)}>{num(u.tokens_out)}</td>
+                    <td className={TD}>
+                      {uncapped ? <span className="text-[12px] text-ink-faint">uncapped</span> : (
+                        <div className="flex items-center gap-2.5"><Bar className="flex-1" label={`${name} cap used`} value={pc / 100} tone={tone} /><span className="w-[44px] text-right font-mono text-[12px]">{pc.toFixed(1)}%</span></div>
+                      )}
+                    </td>
+                    <td className={cn(TD, NUM)}>{u.usd ? `$${u.usd.toFixed(2)}` : '$0.00'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="flex items-start gap-2 border-t border-line bg-surface-2 px-[18px] py-3 text-[12.5px] text-ink-soft"><Info size={14} className="mt-0.5 shrink-0" aria-hidden /><span>Read-only. The caps live in <code className="font-mono text-[12px] text-ink">config/budget.yaml</code> and are loaded when the arena starts: edit the file and restart the arena to change them. When an activity reaches its cap its LLM calls are refused.</span></p>
+    </Card>
+  );
+}
