@@ -34,7 +34,7 @@ def test_live_mode_uses_gemini_with_role_model(monkeypatch):
 def test_openai_compat_and_unknown_providers_fail_clearly(monkeypatch):
     monkeypatch.setenv("ARENA_LLM_MODE", "live")
     monkeypatch.setenv("LLM_ROLE_JUDGE_PROVIDER", "openai_compat")
-    with pytest.raises(ArenaError, match="not implemented"):
+    with pytest.raises(ArenaError, match="OPENAI_COMPAT_BASE_URL"):
         get_client("judge")
     get_arena_settings.cache_clear()
     monkeypatch.setenv("LLM_ROLE_JUDGE_PROVIDER", "mystery")

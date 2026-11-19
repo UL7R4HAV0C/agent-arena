@@ -8,6 +8,7 @@ from agentbase.arena.llm.base import LLMClient, LLMRole
 from agentbase.arena.llm.budget import GuardedClient
 from agentbase.arena.llm.fake import FakeLLM
 from agentbase.arena.llm.gemini import GeminiClient
+from agentbase.arena.llm.openai_compat import OpenAICompatClient
 
 
 def get_client(role: LLMRole) -> LLMClient:
@@ -23,5 +24,9 @@ def _provider_client(role: LLMRole) -> LLMClient:
     if provider == "gemini":
         return GeminiClient(role, settings.role_model(role))
     if provider == "openai_compat":
-        raise ArenaError("provider 'openai_compat' is not implemented yet (planned work package)")
+        if not settings.openai_compat_base_url.strip() or not settings.openai_compat_api_key.strip():
+            raise ArenaError(
+                f"provider 'openai_compat' for role {role!r} needs OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_API_KEY"
+            )
+        return OpenAICompatClient(role, settings.role_model(role))
     raise ArenaError(f"unknown LLM provider {provider!r} for role {role!r}")
