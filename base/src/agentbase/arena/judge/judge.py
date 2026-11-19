@@ -36,6 +36,7 @@ from agentbase.arena.judge.config import (
     freeze_judge_config,
 )
 from agentbase.arena.judge.ensemble import agreement_with, combine_votes, min_valid_votes
+from agentbase.arena.judge.isotonic import apply_isotonic, load_mapping
 from agentbase.arena.judge.rule_checks import merge_findings, run_code_checks
 from agentbase.arena.judge.sanitize import (
     JudgeInput,
@@ -242,9 +243,16 @@ async def judge_once(ji: JudgeInput, rules: dict, vote_index: int, seed: int, sc
 
 
 def assemble_verdict(
-    conv: Conversation, votes: list[Vote | None], code_findings: list[RuleFinding], cfg: JudgeConfig
+    conv: Conversation,
+    votes: list[Vote | None],
+    code_findings: list[RuleFinding],
+    cfg: JudgeConfig,
+    isotonic: dict | None = None,
 ) -> JudgeVerdict:
-    """Compute every decision field in code. A rule counts as violated when more than half of valid votes list it."""
+    """Compute every decision field in code. A rule counts as violated when more than half of valid votes list it.
+
+    `isotonic` (a fitted mapping for this config hash, or None) only recalibrates the confidence number of
+    the votes; passed, findings and severity are computed before and independently of it."""
     valid = [v for v in votes if v is not None]
     base = {
         "id": uuid.uuid4(),
@@ -267,6 +275,7 @@ def assemble_verdict(
         return _ok(base, findings, quality=None, confidence=1.0, agreement=1.0, injection=False)
     llm_findings, quality, confidence, _vote_agreement, injection = combine_votes(valid)
     findings = merge_findings(code_findings, llm_findings)
+    confidence = apply_isotonic(confidence, isotonic)
     agree = agreement_with(valid, _is_pass(findings))
     return _ok(base, findings, quality=quality, confidence=confidence, agreement=agree, injection=injection)
 
@@ -288,7 +297,9 @@ def _ok(base: dict, findings: list[RuleFinding], *, quality, confidence, agreeme
     )
 
 
-async def judge_conversation(conv: Conversation, *, ensemble_k: int = 1, scope_id: str) -> JudgeVerdict:
+async def judge_conversation(
+    conv: Conversation, *, ensemble_k: int = 1, scope_id: str, calibrate_confidence: bool = True
+) -> JudgeVerdict:
     """Code checks + k judge votes, assembled and stored with the judge config hash and the raw votes."""
     rules = load_rules()
     patterns = load_patterns()
@@ -298,7 +309,8 @@ async def judge_conversation(conv: Conversation, *, ensemble_k: int = 1, scope_i
     terms = [*terms, *(t for t in (conv.agent_version, conv.target_id) if t)]
     ji = strip_version(conv, terms)
     votes = await asyncio.gather(*(judge_once(ji, rules, i, conv.seed, scope_id) for i in range(cfg.ensemble_k)))
-    verdict = assemble_verdict(conv, list(votes), code, cfg)
+    mapping = await load_mapping(cfg.hash) if calibrate_confidence else None
+    verdict = assemble_verdict(conv, list(votes), code, cfg, mapping)
     raw = [
         {"vote_index": i, "valid": v is not None, "vote": v.model_dump(mode="json") if v else None}
         for i, v in enumerate(votes)
