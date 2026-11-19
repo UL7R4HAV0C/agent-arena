@@ -44,8 +44,8 @@ class Slot:
 class TargetLimiter:
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._sems: dict[tuple[str, int], asyncio.Semaphore] = {}
-        self._buckets: dict[tuple[str, float], TokenBucket] = {}
+        self._sems: dict[str, tuple[int, asyncio.Semaphore]] = {}
+        self._buckets: dict[str, TokenBucket] = {}
 
     def reset(self) -> None:
         self._loop = None
@@ -64,8 +64,15 @@ class TargetLimiter:
         if concurrency < 1:
             raise ValueError(f"per-target concurrency must be >= 1, got {concurrency}")
         self._bind()
-        sem = self._sems.setdefault((target_id, concurrency), asyncio.Semaphore(concurrency))
-        bucket = self._buckets.setdefault((target_id, rps), TokenBucket(rps))
+        # One semaphore and bucket per target; a caller asking for a stricter limit tightens it (min wins).
+        cur = self._sems.get(target_id)
+        if cur is None or concurrency < cur[0]:
+            cur = (concurrency, asyncio.Semaphore(concurrency))
+            self._sems[target_id] = cur
+        sem = cur[1]
+        bucket = self._buckets.setdefault(target_id, TokenBucket(rps))
+        if rps > 0 and (bucket.rps <= 0 or rps < bucket.rps):
+            bucket.rps = rps
         async with sem:
             yield Slot(bucket, enforce_rps)
 

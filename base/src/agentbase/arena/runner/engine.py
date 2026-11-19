@@ -12,6 +12,7 @@ import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
@@ -36,6 +37,7 @@ from agentbase.arena.db import repo
 from agentbase.arena.errors import BudgetExceeded, Killed
 from agentbase.arena.runner.killswitch import is_killed
 from agentbase.arena.sandbox import get_sandboxed_client
+from agentbase.arena.tracing import session_scope
 
 log = logging.getLogger(__name__)
 
@@ -146,8 +148,11 @@ def _is_retryable(e: TargetError) -> bool:
 
 
 async def _send_with_retry(adapter: ChannelAdapter, text: str, timeout_s: float) -> AgentReply:
+    pace = getattr(adapter, "pace", None)
     for attempt in (1, 2):
         try:
+            if pace is not None:
+                await pace()  # rate-limit wait stays outside the turn timeout
             return await asyncio.wait_for(adapter.send(text), timeout=timeout_s)
         except TimeoutError as e:  # wait_for expired
             err = TargetError(f"no reply within {timeout_s}s", code="TARGET_TIMEOUT")
@@ -196,7 +201,8 @@ async def run_conversation(
     timeout_s = float(get_arena_settings().arena_turn_timeout_s)
     status = ConversationStatus.ERROR
     reason = "error"
-    opened = False
+    trace_scope = ExitStack()  # every LLM span of this conversation carries its session id (WP-PL-31)
+    trace_scope.enter_context(session_scope(session_id))
 
     async def add_turn(role: Role, text: str, reply: AgentReply | None = None) -> None:
         t = Turn(
@@ -221,7 +227,6 @@ async def run_conversation(
                 session_id=session_id, target=spec.target, endpoint_url=spec.endpoint_url, account_id=spec.account_id
             )
         )
-        opened = True
         while True:
             borrower_turns = len(conv.turns) // 2
             if borrower_turns >= spec.max_turns:
@@ -258,7 +263,8 @@ async def run_conversation(
         log.exception("conversation %s failed", conv.id)
         status, reason = ConversationStatus.ERROR, "error"
     finally:
-        if adapter is not None and opened:
+        trace_scope.close()
+        if adapter is not None:
             try:
                 await adapter.close()
             except Exception:

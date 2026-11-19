@@ -43,7 +43,7 @@ def _global_sem(size: int) -> asyncio.Semaphore:
 
 
 class _PacedAdapter:
-    """Wraps a ChannelAdapter so every send (including the engine's retry) takes one rate-limit token."""
+    """Wraps a ChannelAdapter; the engine calls pace() (one rate-limit token) before every timed send."""
 
     def __init__(self, inner: ChannelAdapter, slot: Slot) -> None:
         self._inner = inner
@@ -52,8 +52,11 @@ class _PacedAdapter:
     async def open(self, ctx: AdapterContext) -> None:
         await self._inner.open(ctx)
 
-    async def send(self, text: str) -> AgentReply:
+    async def pace(self) -> None:
+        """Take one rate-limit token; the engine calls it before the timed send."""
         await self._slot.pace()
+
+    async def send(self, text: str) -> AgentReply:
         return await self._inner.send(text)
 
     async def close(self) -> None:

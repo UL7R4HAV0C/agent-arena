@@ -40,9 +40,8 @@ async def resume() -> None:
 
 
 async def is_killed() -> bool:
+    """The kv row is the truth; the event only mirrors it, so a resume() from another process is seen after the TTL."""
     global _cache
-    if _event.is_set():
-        return True
     now = time.monotonic()
     if _cache is not None and now - _cache[0] < _CACHE_TTL_S:
         return _cache[1]
@@ -50,4 +49,6 @@ async def is_killed() -> bool:
     _cache = (time.monotonic(), killed)
     if killed:
         _event.set()
+    else:
+        _event.clear()
     return killed

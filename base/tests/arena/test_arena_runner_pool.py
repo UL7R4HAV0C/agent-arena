@@ -341,3 +341,19 @@ async def _save(spec, status, reason=None):
     )
     await repo.save_conversation(c)
     return c
+
+
+def test_limiter_keys_by_target_and_takes_stricter_limit():
+    async def go():
+        lim = TargetLimiter()
+        async with lim.slot("t", 10.0, 4):
+            pass
+        async with lim.slot("t", 2.0, 2):
+            pass
+        async with lim.slot("t", 50.0, 8):
+            pass
+        return lim
+
+    lim = asyncio.run(go())
+    # asyncio.run ended the loop, but the state we inspect was built in it
+    assert lim._buckets["t"].rps == 2.0 and lim._sems["t"][0] == 2

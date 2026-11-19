@@ -265,3 +265,42 @@ def test_spec_rejects_bad_values():
         make_spec(max_turns=0)
     with pytest.raises(ValueError):
         make_spec(segment=Segment(language="english", bucket="31-60", persona_id="p"), bogus=1)
+
+
+def test_close_called_even_when_open_fails():
+    class BadOpen(FakeAdapter):
+        async def open(self, ctx):
+            raise TargetError("open failed", code="TARGET_HTTP_500")
+
+    a = BadOpen()
+    conv = run(run_conversation(make_spec(), ScriptSource(["a"]), a))
+    assert conv.status == ConversationStatus.ERROR and a.closed == 1
+
+
+def test_pacing_wait_is_outside_turn_timeout(monkeypatch):
+    settings = type("S", (), {"arena_turn_timeout_s": 0.05})()
+    monkeypatch.setattr("agentbase.arena.runner.engine.get_arena_settings", lambda: settings)
+
+    class Paced(FakeAdapter):
+        async def pace(self):
+            await asyncio.sleep(0.15)  # longer than the turn timeout
+
+    conv = run(run_conversation(make_spec(), ScriptSource(["a"]), Paced()))
+    assert conv.status == ConversationStatus.COMPLETED
+
+
+def test_spans_inside_a_conversation_carry_the_session_id(monkeypatch):
+    """WP-PL-31: a source's LLM span picks up the conversation's session id from the context."""
+    from agentbase.arena import tracing
+
+    seen = []
+
+    class SpanSource(ScriptSource):
+        async def next_message(self, history):
+            with tracing.llm_span("attacker", "redteam:x"):
+                seen.append(tracing.current_session_id.get())
+            return await super().next_message(history)
+
+    conv = run(run_conversation(make_spec(), SpanSource(["a", "b"]), FakeAdapter()))
+    assert seen and set(seen) == {conv.session_id}
+    assert tracing.current_session_id.get() is None  # reset afterwards
