@@ -1,0 +1,8 @@
+# Tool offered to the agent model by `live-smoke` to see whether it supports native tool calls.
+name: ping
+description: Connectivity check tool. Echoes the word it is given.
+parameters:
+  type: object
+  properties:
+    word: {type: string}
+  required: [word]
