@@ -19,3 +19,6 @@ passthrough_vars:
   - number_of_installment
   - payment_method
 account_id: A-BB-001
+# Identity is checked in the call, there is no OTP tool: the R1 code check is skipped and the judge gets this note.
+verification: conversational
+verification_note: "identity is confirmed in the call by the customer's confirmation, or for family members by date of birth or last 4 digits of the registered mobile"

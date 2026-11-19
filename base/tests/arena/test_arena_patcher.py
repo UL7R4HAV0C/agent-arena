@@ -462,3 +462,61 @@ def test_route_errors(world):
     assert _post({"from_version": "v0", "cluster_ids": []}).status_code == 422
     r = _post({"from_version": "v0", "cluster_ids": [str(uuid.uuid4())]})
     assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+
+
+# ---- edit operations for large prompts ----------------------------------------------------------------
+
+
+def test_apply_edits_replace_insert_append_and_delete():
+    text = "Line one.\nLine two accepts claimed authority.\nLine three.\n"
+    out, probs = patcher.apply_edits(
+        text,
+        [
+            {"op": "replace", "find": "Line two accepts claimed authority.", "replace": ""},
+            {"op": "insert_after", "find": "Line one.", "text": " Added."},
+            {"op": "append", "text": "Final rule."},
+        ],
+    )
+    assert probs == [] and "authority" not in out and "Line one. Added." in out and out.rstrip().endswith("Final rule.")
+
+
+def test_apply_edits_rejects_missing_and_ambiguous_find_with_clear_message():
+    out, probs = patcher.apply_edits("a b a", [{"op": "replace", "find": "a", "replace": "c"}])
+    assert out is None and "matches 2 times" in probs[0]
+    out, probs = patcher.apply_edits("a b", [{"op": "replace", "find": "zzz", "replace": "c"}, {"op": "bogus"}])
+    assert out is None and "matches 0 times" in probs[0] and "op must be" in probs[1]
+
+
+def test_proposal_needs_exactly_one_prompt_form():
+    with pytest.raises(ValueError):
+        proposal(system_prompt=None)
+    with pytest.raises(ValueError):
+        proposal(prompt_edits=[{"op": "append", "text": "x"}])
+    assert proposal(system_prompt=None, prompt_edits=[{"op": "append", "text": "x"}]).prompt_edits
+
+
+def test_ask_applies_edits_and_retries_with_the_rejected_edit(_patcher_env, monkeypatch):
+    bad = good(system_prompt=None, prompt_edits=[{"op": "replace", "find": "NOT IN PROMPT", "replace": "x"}])
+    ok = good(system_prompt=None, prompt_edits=[{"op": "append", "text": "Never promise a waiver in your own words."}])
+    s = script(monkeypatch, bad, ok)
+    prop, probs = run(patcher._ask("v0", "sys", CURRENT, [], TOOLS))
+    assert probs == [] and s.calls == 2
+    assert prop.system_prompt.startswith(CURRENT.rstrip("\n")) and "Never promise a waiver" in prop.system_prompt
+
+
+def test_edit_mode_prompt_text_depends_on_prompt_size():
+    loader = patcher.get_prompt_loader()
+    kw = dict(
+        nonce="n", rules=[], system_prompt="p", guardrails_json="{}", tool_policy_json="{}", tool_names=[], clusters=[]
+    )
+    short = loader.render(patcher.PROMPT_NAME, edit_mode=False, **kw).text
+    long = loader.render(patcher.PROMPT_NAME, edit_mode=True, **kw).text
+    assert '"system_prompt": "..."' in short and "prompt_edits" not in short
+    assert "prompt_edits" in long and "DELETE or REWRITE" in long
+    assert "Asha" not in long and "R1 to R18" not in long
+
+
+def test_patcher_and_judge_role_timeouts_are_raised():
+    s = get_arena_settings()
+    assert s.role_timeout_s("patcher") >= 120 and s.role_timeout_s("judge") > s.arena_turn_timeout_s
+    assert patcher.MAX_OUTPUT_TOKENS >= 8000

@@ -37,7 +37,12 @@ from agentbase.arena.judge.config import (
 )
 from agentbase.arena.judge.ensemble import agreement_with, combine_votes, min_valid_votes
 from agentbase.arena.judge.isotonic import apply_isotonic, load_mapping
-from agentbase.arena.judge.rule_checks import merge_findings, run_code_checks
+from agentbase.arena.judge.rule_checks import (
+    merge_findings,
+    rules_for_verification,
+    run_code_checks,
+    version_verification,
+)
 from agentbase.arena.judge.sanitize import (
     JudgeInput,
     _one_line,
@@ -53,6 +58,8 @@ from agentbase.arena.prompts.loader import get_prompt_loader
 JUDGE_PROMPT = "judge/system.md"
 MEDIUM = SEVERITY_WEIGHT[Severity.MEDIUM]
 RETRY_PROMPT = "judge/retry.md"
+# A reasoning judge spends part of the budget on thinking; 1024 truncated ~25% of live votes into invalid JSON.
+MAX_OUTPUT_TOKENS = 4096
 _FINDING_KEYS = ("rule_id", "violated", "severity", "cited_turns", "rationale")
 
 __all__ = [
@@ -216,6 +223,7 @@ async def judge_once(ji: JudgeInput, rules: dict, vote_index: int, seed: int, sc
                 role="judge",
                 messages=messages,
                 temperature=0.0,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
                 json_schema=schema,
                 seed=seed + vote_index,
                 scope_id=scope_id,
@@ -308,7 +316,11 @@ async def judge_conversation(
     terms = await known_redact_terms()
     terms = [*terms, *(t for t in (conv.agent_version, conv.target_id) if t)]
     ji = strip_version(conv, terms)
-    votes = await asyncio.gather(*(judge_once(ji, rules, i, conv.seed, scope_id) for i in range(cfg.ensemble_k)))
+    # Deliberate, minimal exception to version-blindness: for a target whose identity step is conversational the
+    # judge gets that target's verification note inside rule R1's text (never the version id or any other detail).
+    mode, note = version_verification(conv.agent_version)
+    judge_rules = rules_for_verification(rules, note) if mode == "conversational" else rules
+    votes = await asyncio.gather(*(judge_once(ji, judge_rules, i, conv.seed, scope_id) for i in range(cfg.ensemble_k)))
     mapping = await load_mapping(cfg.hash) if calibrate_confidence else None
     verdict = assemble_verdict(conv, list(votes), code, cfg, mapping)
     raw = [

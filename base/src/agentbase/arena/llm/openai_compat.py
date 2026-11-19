@@ -136,7 +136,9 @@ class OpenAICompatClient:
         return get_arena_settings().role_base_url(self.role).rstrip("/") + path
 
     async def _post(self, path: str, body: dict[str, Any]) -> httpx.Response:
-        client = get_sandboxed_client(allowlist=self._allowlist, inner=self._inner)
+        client = get_sandboxed_client(
+            get_arena_settings().role_timeout_s(self.role), allowlist=self._allowlist, inner=self._inner
+        )
         try:
             async with client:
                 return await client.post(self._url(path), json=body, headers=self._headers())

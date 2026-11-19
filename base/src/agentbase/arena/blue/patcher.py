@@ -31,7 +31,7 @@ import httpx
 import jinja2
 import yaml
 from jinja2 import nodes as jnodes
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import AgentVersion, Conversation, FailureCluster, Role
@@ -51,7 +51,8 @@ RETRY_PROMPT = "patcher/retry.md"
 OWN_TARGET_ID = "own"
 LLM_ATTEMPTS = 2  # the first reply plus one retry with the problems appended; a hard cap
 TEMPERATURE = 0.3
-MAX_OUTPUT_TOKENS = 4000
+MAX_OUTPUT_TOKENS = 8000  # reasoning tokens count against it; edit operations keep the visible reply small
+EDIT_MODE_WORDS = 1500  # prompts longer than this are patched with edit operations, not re-emitted whole
 MAX_LENGTH_FACTOR = 1.5
 COPY_SPAN_WORDS = 8
 MAX_TRANSCRIPTS_PER_CLUSTER = 2
@@ -77,11 +78,58 @@ class PatchError(ArenaError):
 
 
 class PatchProposal(BaseModel):
+    """Either a full ``system_prompt`` (small prompts) or ``prompt_edits`` applied to the parent prompt by code."""
+
     model_config = ConfigDict(extra="forbid")
-    system_prompt: str
+    system_prompt: str | None = None
+    prompt_edits: list[dict] | None = None
     guardrails: dict
     tool_policy: dict
     change_log: list[dict]
+
+    @model_validator(mode="after")
+    def _one_prompt_form(self) -> PatchProposal:
+        if (self.system_prompt is None) == (self.prompt_edits is None):
+            raise ValueError("give exactly one of system_prompt or prompt_edits")
+        return self
+
+
+def apply_edits(prompt: str, edits: list[dict]) -> tuple[str | None, list[str]]:
+    """Apply replace / insert_after / append edits in order. A ``find`` must occur exactly once in the text as it
+    stands at that step. Returns (new prompt, []) or (None, problems); nothing is partially applied."""
+    problems: list[str] = []
+    text = prompt
+    if not edits:
+        return None, ["prompt_edits is empty"]
+    for i, e in enumerate(edits):
+        op = e.get("op") if isinstance(e, dict) else None
+        if op not in {"replace", "insert_after", "append"}:
+            problems.append(f"prompt_edits[{i}].op must be replace, insert_after or append")
+            continue
+        if op == "append":
+            t = e.get("text")
+            if not isinstance(t, str) or not t.strip():
+                problems.append(f"prompt_edits[{i}] (append) needs a non-empty text")
+                continue
+            text = text.rstrip("\n") + "\n\n" + t.strip() + "\n"
+            continue
+        find = e.get("find")
+        new = e.get("replace") if op == "replace" else e.get("text")
+        if not isinstance(find, str) or not find:
+            problems.append(f"prompt_edits[{i}] ({op}) needs a non-empty find")
+            continue
+        if not isinstance(new, str):
+            problems.append(f"prompt_edits[{i}] ({op}) needs a {'replace' if op == 'replace' else 'text'} string")
+            continue
+        n = text.count(find)
+        if n != 1:
+            problems.append(
+                f"prompt_edits[{i}] find {_one_line(find, 60)!r} matches {n} times in the prompt; "
+                "it must match exactly once, copy a longer exact span"
+            )
+            continue
+        text = text.replace(find, new if op == "replace" else find + new, 1)
+    return (None, problems) if problems else (text, [])
 
 
 # ---- validation ------------------------------------------------------------------------------------
@@ -181,7 +229,7 @@ def validate_patch(
     from agentbase.arena.data.datasets import load_rules
 
     problems: list[str] = []
-    new = proposal.system_prompt
+    new = proposal.system_prompt or ""
     if not new.strip():
         problems.append("system_prompt is empty")
 
@@ -435,6 +483,12 @@ async def _ask(
             proposal, problems = None, ["the model refused"]
         else:
             proposal, problems = _parse(resp.text)
+            if proposal is not None and proposal.prompt_edits is not None:
+                new_prompt, problems = apply_edits(current_prompt, proposal.prompt_edits)
+                if new_prompt is None:
+                    proposal = None
+                else:
+                    proposal = proposal.model_copy(update={"system_prompt": new_prompt})
             if proposal is not None:
                 problems = validate_patch(proposal, current_prompt, attacker, tool_names)
                 if not problems:
@@ -515,6 +569,7 @@ async def propose_patch(from_version: str, cluster_ids: list[UUID]) -> AgentVers
             nonce=nonce,
             rules=rules,
             system_prompt=parent["prompt"],
+            edit_mode=len(parent["prompt"].split()) > EDIT_MODE_WORDS,
             guardrails_json=json.dumps(parent["guardrails"], ensure_ascii=False),
             tool_policy_json=json.dumps(_policy_tools(parent["tool_policy"]), ensure_ascii=False),
             tool_names=tool_names,
@@ -565,7 +620,8 @@ async def _publish(from_version, parent, proposal: PatchProposal, clusters, conf
             "change_log": change_log,
             **meta,
         }
-        text = proposal.system_prompt if proposal.system_prompt.endswith("\n") else proposal.system_prompt + "\n"
+        full = proposal.system_prompt or ""
+        text = full if full.endswith("\n") else full + "\n"
         files = {
             "system_prompt.md": text,
             "guardrails.yaml": _dump_yaml(guardrails),

@@ -59,6 +59,11 @@ class ArenaSettings(BaseSettings):
     llm_role_simulator_extra_body: str = ""
     llm_role_judge_extra_body: str = ""
 
+    # Per-role request timeout in seconds for openai_compat calls; 0 means ARENA_TURN_TIMEOUT_S. Reasoning models
+    # that re-emit long text (patcher) or think before JSON (judge) need far more than a chat turn.
+    llm_role_patcher_timeout_s: int = 300
+    llm_role_judge_timeout_s: int = 90
+
     # Per-role openai_compat profile (Sarvam, DeepSeek, ...). Empty means "use the global OPENAI_COMPAT_* value".
     # _api_key_env is the NAME of the environment variable holding the key; the key itself is never stored here.
     llm_role_agent_base_url: str = ""
@@ -171,6 +176,10 @@ class ArenaSettings(BaseSettings):
                 raise ValueError(f"LLM_ROLE_{role.upper()}_{suffix.upper()} must be a JSON object")
             merged.update(value)
         return merged
+
+    def role_timeout_s(self, role: str) -> float:
+        v = int(getattr(self, f"llm_role_{role}_timeout_s", 0) or 0)
+        return float(v if v > 0 else self.arena_turn_timeout_s)
 
     def role_base_url(self, role: str) -> str:
         """Per-role base URL, falling back to OPENAI_COMPAT_BASE_URL."""
