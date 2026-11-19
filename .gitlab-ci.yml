@@ -30,3 +30,57 @@ test:
     - uv sync
     - uv run alembic upgrade head
     - uv run pytest -v
+
+# ---- Agent Arena jobs (all fake LLM mode, no secrets except arena-gate) ----
+.arena-fake:
+  variables:
+    ARENA_LLM_MODE: fake
+
+arena-lint:
+  extends: .arena-fake
+  stage: test
+  script:
+    - uv sync
+    - uv run ruff check src/agentbase/arena src/agentbase/mocklender src/agentbase/agents_svc dashboard
+
+arena-test:
+  extends: .arena-fake
+  stage: test
+  services:
+    - name: postgres:17
+      alias: postgres
+  variables:
+    ARENA_LLM_MODE: fake
+    POSTGRES_USER: agentbase
+    POSTGRES_PASSWORD: agentbase
+    POSTGRES_DB: agentbase_dev
+    DATABASE_URL: "postgresql+psycopg://agentbase:agentbase@postgres:5432/agentbase_dev"
+  script:
+    - uv sync
+    - uv run alembic upgrade head
+    # "not integration" is repeated because -m here replaces the addopts default in pyproject.toml
+    - uv run pytest tests/arena -q -m "not live and not integration"
+
+# The smoke command talks to the running arena, agents and mock-lender services over HTTP and shares a fixtures volume
+# with them, so it cannot run on a bare CI runner (no docker-in-docker here). Manual until a compose runner exists.
+arena-smoke:
+  extends: .arena-fake
+  stage: test
+  when: manual
+  allow_failure: true
+  script:
+    - uv sync
+    - uv run python -m agentbase.arena.cli smoke
+
+# Promotion gate (from docs/arena/ci-gate-example.yml). Manual; needs ARENA_URL and the arena credentials as
+# protected CI/CD variables set in GitLab settings, never in this file.
+arena-gate:
+  stage: test
+  when: manual
+  variables:
+    AGENT_VERSION: "$CI_COMMIT_SHORT_SHA"
+  script:
+    - uv sync
+    - uv run python -m agentbase.arena.cli gate --version "$AGENT_VERSION" --run-eval
+  allow_failure:
+    exit_codes: 2
