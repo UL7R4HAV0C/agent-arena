@@ -1,0 +1,52 @@
+/** Which campaign(s) the Arena / Findings pages show: the active run's rounds, or a dev override `?campaign=<id>[,<id>...]`
+ *  (each id becomes one pseudo-round, so past live campaigns can be inspected without a run). */
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useActiveRunId } from '../../state/activeRun';
+import { useRun, type UseRun } from '../../api/runStore';
+import type { Run } from '../../api/types';
+
+export interface RoundRef { round: number; campaignId: string }
+
+export interface RoundSource {
+  /** true when ?campaign= overrides the run */
+  override: boolean;
+  run: Run | null;
+  runState: UseRun;
+  rounds: RoundRef[];
+  /** run is still working (rounds other than the current one are final) */
+  live: boolean;
+  currentRound: number;
+  loading: boolean;
+  error: UseRun['error'];
+}
+
+export function useRoundSource(): RoundSource {
+  const [sp] = useSearchParams();
+  const override = sp.get('campaign');
+  const { runId, loading: runsLoading } = useActiveRunId();
+  const rs = useRun(override ? null : runId);
+  const run = override ? null : rs.run;
+  const rounds = useMemo<RoundRef[]>(() => {
+    if (override) return override.split(',').map((s) => s.trim()).filter(Boolean).map((campaignId, i) => ({ round: i + 1, campaignId }));
+    if (!run) return [];
+    const m = new Map<number, string>();
+    for (const [k, v] of Object.entries(run.campaign_ids ?? {})) if (v) m.set(Number(k), v);
+    for (const r of run.rounds ?? []) if (r.campaign_id) m.set(r.round, r.campaign_id);
+    return [...m.entries()].map(([round, campaignId]) => ({ round, campaignId })).sort((a, b) => a.round - b.round);
+  }, [override, run]);
+  return {
+    override: !!override, run, runState: rs, rounds, live: !override && rs.isLive, currentRound: run?.current_round ?? 0,
+    loading: !override && (runsLoading || (!!runId && rs.loading && !rs.run)), error: override ? null : rs.error,
+  };
+}
+
+/** Deep link into the Arena. */
+export function arenaLink(o: { campaign?: string | null; round?: number; tx?: string }) {
+  const p = new URLSearchParams();
+  if (o.campaign) p.set('campaign', o.campaign);
+  else if (o.round) p.set('round', String(o.round));
+  if (o.tx) p.set('tx', o.tx);
+  const s = p.toString();
+  return { pathname: '/arena', search: s ? `?${s}` : '' };
+}

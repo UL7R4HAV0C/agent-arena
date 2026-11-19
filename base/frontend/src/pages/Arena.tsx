@@ -1,10 +1,5 @@
-import { Page, PageHead, BeingBuilt } from '../components/ui';
+import ArenaView from '../features/arena/ArenaView';
 
 export default function ArenaPage() {
-  return (
-    <Page>
-      <PageHead kicker="04 · arena" title="Arena">The red-team personas attacking the agent, live.</PageHead>
-      <div className="rise"><BeingBuilt name="Arena" /></div>
-    </Page>
-  );
+  return <ArenaView />;
 }
