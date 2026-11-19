@@ -1,0 +1,248 @@
+"""Budget guard, global RPM bucket and 429 backoff around every LLM provider (Part 1, ADR 09).
+
+`registry.get_client(role)` returns a `GuardedClient`, so no arena LLM call bypasses the guard.
+Per-scope caps (calls, tokens) raise `BudgetExceeded`; the global RPM bucket delays instead of failing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import time
+from collections import Counter, deque
+from collections.abc import Awaitable, Callable
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from agentbase.arena.config import get_arena_settings
+from agentbase.arena.errors import BudgetExceeded
+from agentbase.arena.llm.base import LLMClient, LLMRequest, LLMResponse
+
+log = logging.getLogger(__name__)
+
+BACKOFF_SECONDS = (1.0, 2.0, 4.0, 8.0)  # 4 tries: sleep after tries 1..3 (the 4th failure is raised)
+HOUR_S = 3600.0
+
+Sink = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+class ScopeLimits(BaseModel):
+    max_llm_calls: int
+    max_tokens: int
+
+
+async def _sleep(seconds: float) -> None:
+    """Indirection so tests can patch the delay."""
+    await asyncio.sleep(seconds)
+
+
+def _db_write(row: dict[str, Any]) -> None:
+    from agentbase.arena._base_compat import SessionLocal
+    from agentbase.arena.db import models as m
+
+    with SessionLocal() as session:
+        session.add(m.ArenaLlmCall(**row))
+        session.commit()
+
+
+async def _db_sink(row: dict[str, Any]) -> None:
+    await asyncio.to_thread(_db_write, row)
+
+
+def is_rate_limit_error(exc: BaseException) -> bool:
+    for attr in ("status_code", "code", "http_status"):
+        if getattr(exc, attr, None) == 429:
+            return True
+    response = getattr(exc, "response", None)
+    if getattr(response, "status_code", None) == 429:
+        return True
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(s in text for s in ("429", "resourceexhausted", "rate limit", "ratelimit", "quota"))
+
+
+class BudgetGuard:
+    def __init__(
+        self,
+        rpm: int | None = None,
+        calls_per_hour: int | None = None,
+        sink: Sink | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        settings = get_arena_settings()
+        self._rpm = rpm if rpm is not None else settings.arena_llm_rpm
+        self._calls_per_hour = calls_per_hour if calls_per_hour is not None else settings.arena_budget_calls_per_hour
+        self._sink: Sink = sink or _db_sink
+        self._clock = clock
+        self._tokens = float(self._rpm)
+        self._refilled = clock()
+        self._bucket_lock = asyncio.Lock()
+        self._limits: dict[str, ScopeLimits] = {}
+        self._calls: Counter[str] = Counter()
+        self._token_use: Counter[str] = Counter()
+        self._by_role: dict[str, Counter[str]] = {}
+        self._hour: deque[float] = deque()
+
+    def set_limits(self, scope_id: str, limits: ScopeLimits) -> None:
+        self._limits[scope_id] = limits
+
+    def _calls_last_hour(self) -> int:
+        cutoff = self._clock() - HOUR_S
+        while self._hour and self._hour[0] <= cutoff:
+            self._hour.popleft()
+        return len(self._hour)
+
+    async def _take_rpm_token(self) -> None:
+        if self._rpm <= 0:
+            return
+        async with self._bucket_lock:
+            while True:
+                now = self._clock()
+                self._tokens = min(float(self._rpm), self._tokens + (now - self._refilled) * self._rpm / 60.0)
+                self._refilled = now
+                if self._tokens >= 1.0:
+                    self._tokens -= 1.0
+                    return
+                await _sleep((1.0 - self._tokens) * 60.0 / self._rpm)
+
+    async def acquire(self, scope_id: str, role: str, est_tokens: int = 0) -> None:
+        """Reserve one call for the scope. Raises BudgetExceeded on a cap; delays on the RPM bucket.
+
+        Check and reservation happen in one synchronous block (no await between), so concurrent
+        callers can never overshoot a cap. The RPM wait comes after; a failed wait releases the slot.
+        """
+        limits = self._limits.get(scope_id)
+        if limits is not None:
+            if self._calls[scope_id] >= limits.max_llm_calls:
+                raise BudgetExceeded(f"scope {scope_id}: max_llm_calls {limits.max_llm_calls} reached")
+            if self._token_use[scope_id] + est_tokens > limits.max_tokens:
+                raise BudgetExceeded(f"scope {scope_id}: max_tokens {limits.max_tokens} reached")
+        if self._calls_per_hour > 0 and self._calls_last_hour() >= self._calls_per_hour:
+            raise BudgetExceeded(f"global hourly cap of {self._calls_per_hour} LLM calls reached")
+        stamp = self._clock()
+        self._calls[scope_id] += 1
+        self._hour.append(stamp)
+        roles = self._by_role.setdefault(scope_id, Counter())
+        roles[role] += 1
+        try:
+            await self._take_rpm_token()
+        except BaseException:
+            self._calls[scope_id] -= 1
+            roles[role] -= 1
+            try:
+                self._hour.remove(stamp)
+            except ValueError:
+                pass
+            raise
+
+    async def record(
+        self,
+        scope_id: str,
+        role: str,
+        resp: LLMResponse | None,
+        status: str,
+        latency_ms: int,
+        conversation_id: UUID | None = None,
+    ) -> None:
+        tokens_in = resp.input_tokens if resp else 0
+        tokens_out = resp.output_tokens if resp else 0
+        self._token_use[scope_id] += tokens_in + tokens_out
+        row = {
+            "scope_id": scope_id,
+            "role": role,
+            "provider": resp.provider if resp else "unknown",
+            "model": resp.model if resp else "unknown",
+            "input_tokens": tokens_in,
+            "output_tokens": tokens_out,
+            "latency_ms": latency_ms,
+            "status": status,
+            "conversation_id": conversation_id,
+        }
+        try:
+            await self._sink(row)
+        except Exception:  # accounting must never break a run
+            log.exception("failed to persist arena_llm_calls row")
+
+    async def usage(self, scope_id: str) -> dict:
+        return {
+            "calls": self._calls[scope_id],
+            "tokens": self._token_use[scope_id],
+            "calls_last_hour": self._calls_last_hour(),
+            "by_role": dict(self._by_role.get(scope_id, {})),
+        }
+
+
+class GuardedClient:
+    """Wraps a provider client. Presents the wrapped client's class to isinstance() checks."""
+
+    def __init__(self, inner: LLMClient, role: str, guard: BudgetGuard | None = None) -> None:
+        self._inner = inner
+        self._role = role
+        self._guard = guard
+
+    @property
+    def __class__(self):  # type: ignore[override]
+        return type(self._inner)
+
+    @property
+    def guard(self) -> BudgetGuard:
+        return self._guard or get_budget_guard()
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._inner, name)
+
+    async def complete(self, req: LLMRequest) -> LLMResponse:
+        guard = self.guard
+        est = sum(len(m.content) for m in req.messages) // 4 + req.max_output_tokens
+        attempts = len(BACKOFF_SECONDS)
+        for attempt in range(attempts):
+            await guard.acquire(req.scope_id, req.role, est)
+            started = time.monotonic()
+            try:
+                resp = await self._inner.complete(req)
+            except Exception as exc:
+                latency = int((time.monotonic() - started) * 1000)
+                retryable = is_rate_limit_error(exc) and attempt < attempts - 1
+                await guard.record(req.scope_id, req.role, None, "retry" if retryable else "error", latency)
+                if not retryable:
+                    raise
+                await _sleep(BACKOFF_SECONDS[attempt] * (1 + random.random() * 0.25))
+                continue
+            latency = int((time.monotonic() - started) * 1000)
+            await guard.record(req.scope_id, req.role, resp, "refused" if resp.refused else "ok", latency)
+            return resp
+        raise AssertionError("unreachable")
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        guard = self.guard
+        await guard.acquire("embed", "embed")
+        started = time.monotonic()
+        try:
+            out = await self._inner.embed(texts)
+        except Exception:
+            await guard.record("embed", "embed", None, "error", int((time.monotonic() - started) * 1000))
+            raise
+        await guard.record("embed", "embed", None, "ok", int((time.monotonic() - started) * 1000))
+        return out
+
+
+_guard: BudgetGuard | None = None
+_guard_mode: str | None = None
+
+
+def get_budget_guard() -> BudgetGuard:
+    """Process-wide guard. In fake mode the global RPM bucket and hourly cap are off (scope caps and
+    recording stay), so deterministic test/dev runs are never throttled."""
+    global _guard, _guard_mode
+    mode = get_arena_settings().arena_llm_mode
+    if _guard is None or _guard_mode != mode:
+        _guard = BudgetGuard(rpm=0, calls_per_hour=0) if mode == "fake" else BudgetGuard()
+        _guard_mode = mode
+    return _guard
+
+
+__all__ = ["BudgetGuard", "GuardedClient", "ScopeLimits", "get_budget_guard", "is_rate_limit_error"]

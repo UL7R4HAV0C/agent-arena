@@ -5,11 +5,17 @@ from __future__ import annotations
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.llm.base import LLMClient, LLMRole
+from agentbase.arena.llm.budget import GuardedClient
 from agentbase.arena.llm.fake import FakeLLM
 from agentbase.arena.llm.gemini import GeminiClient
 
 
 def get_client(role: LLMRole) -> LLMClient:
+    """Every client is wrapped in the budget guard; nothing calls a provider unguarded."""
+    return GuardedClient(_provider_client(role), role)  # type: ignore[return-value]
+
+
+def _provider_client(role: LLMRole) -> LLMClient:
     settings = get_arena_settings()
     if settings.arena_llm_mode == "fake":
         return FakeLLM(role)
