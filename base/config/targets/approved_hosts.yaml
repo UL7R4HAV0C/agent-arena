@@ -1,0 +1,20 @@
+# Operator-approved hosts and CIDRs that registered targets may live on, even though they are not public.
+#
+# Policy for every target URL (POST /targets, the probe route, and every sandboxed request at connect time):
+#   a) hosts in settings.arena_internal_hosts (our own agents, mock-lender, mlflow) are always allowed;
+#   b) hosts or CIDRs listed HERE are allowed (use this for other teams' agents on a private LAN);
+#   c) any other host must resolve, for ALL of its addresses, to public IPs only.
+# Whatever the list says, these are never allowed: the cloud metadata address (169.254.169.254, fd00:ec2::254),
+# and loopback / link-local / unspecified / multicast / reserved ranges unless a CIDR or IP that sits entirely inside
+# that one range is listed explicitly (for example 127.0.0.1/32). A broad entry such as 0.0.0.0/0 does not unlock them.
+#
+# This file is operator-controlled: nothing in the API can edit it. Changes are picked up without a restart.
+#
+# Format: a YAML list; every item has either `host` (a DNS name or an IP address, no scheme or port) or `cidr`.
+#
+# Example (hackathon day, one team on a LAN host and one /24 of lab machines):
+#   - host: partner05-agent.lan
+#     note: Partner 05 chatbot
+#   - cidr: 192.168.10.0/24
+#     note: lab network, teams 06-12
+[]

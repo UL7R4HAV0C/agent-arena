@@ -15,8 +15,23 @@ from agentbase.arena.api import deps, routes_admin, routes_targets
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import ToolCall
 from agentbase.arena.db import repo
-from agentbase.arena.sandbox import get_sandboxed_client, reset_sandbox
+from agentbase.arena.sandbox import get_sandboxed_client, reset_sandbox, ssrf
 from agentbase.db.session import engine
+
+PUBLIC_IP = "93.184.216.34"
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch, tmp_path):
+    """No real DNS: every name resolves to a public address; no operator-approved hosts."""
+
+    async def fake(host, port):
+        return [PUBLIC_IP]
+
+    monkeypatch.setattr(ssrf, "_system_resolver", fake)
+    monkeypatch.setattr(
+        ssrf, "get_arena_settings", lambda: get_arena_settings().model_copy(update={"arena_config_dir": str(tmp_path)})
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -90,6 +105,61 @@ def test_create_target_refreshes_allowlist(client):
 
     client.post("/targets", json=target_body())
     assert get_allowlist().allows("http://partner07.test:9000/chat")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://169.254.169.254/latest/meta-data",
+        "http://127.0.0.1:8001",
+        "http://localhost:5000",
+        "http://10.1.2.3:9000",
+        "http://user:pw@partner07.test:9000",
+        "file:///etc/passwd",
+    ],
+)
+def test_create_target_blocked_url_400_and_allowlist_untouched(client, monkeypatch, url):
+    calls = []
+
+    async def spy():
+        calls.append(1)
+
+    async def localhost_private(host, port):
+        return ["127.0.0.1"] if host == "localhost" else [PUBLIC_IP]
+
+    monkeypatch.setattr(ssrf, "_system_resolver", localhost_private)
+    monkeypatch.setattr(routes_targets, "refresh_allowlist", spy)
+    r = client.post("/targets", json=target_body("ssrf", base_url=url))
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "TARGET_URL_BLOCKED"
+    assert calls == []  # the allowlist was never refreshed
+    assert client.get("/targets").json() == []  # and nothing was stored
+
+
+def test_create_target_internal_host_allowed(client):
+    # tier (a): our own agents URL (the bootstrap registers this one) needs no DNS and no approval
+    assert client.post("/targets", json=target_body("own2", base_url="http://agents:8002")).status_code == 201
+
+
+def test_create_target_private_ip_needs_approved_hosts(client, tmp_path):
+    assert client.post("/targets", json=target_body("lan", base_url="http://192.168.10.5:9000")).status_code == 400
+    (tmp_path / "targets").mkdir()
+    (tmp_path / "targets" / "approved_hosts.yaml").write_text("- cidr: 192.168.10.0/24\n  note: lab\n")
+    assert client.post("/targets", json=target_body("lan", base_url="http://192.168.10.5:9000")).status_code == 201
+
+
+def test_probe_blocked_when_dns_now_private(client, monkeypatch):
+    monkeypatch.setattr(routes_targets, "_make_adapter", FakeAdapter)
+    assert client.post("/targets", json=target_body()).status_code == 201
+
+    async def rebound(host, port):
+        return ["10.0.0.7"]
+
+    monkeypatch.setattr(ssrf, "_system_resolver", rebound)
+    r = client.post("/targets/partner-07/probe", json={"message": "hi"})
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "TARGET_URL_BLOCKED"
+    assert "10.0.0.7" not in r.json()["error"]["message"]
 
 
 def test_duplicate_target_409(client):

@@ -141,8 +141,66 @@ def test_full_history_mode_sends_all_turns():
     assert bodies[2]["text"] == "m3"
 
 
-def test_env_var_not_in_allow_list_is_unavailable(monkeypatch):
-    monkeypatch.setenv("PARTNER07_TOKEN", "tok-allowed")
+@pytest.fixture
+def operator_dir(tmp_path, monkeypatch):
+    """An operator-controlled <arena_config_dir>/targets/ in tmp; returns a writer for template files."""
+    from agentbase.arena import config as cfg_mod
+
+    (tmp_path / "targets").mkdir()
+    monkeypatch.setenv("ARENA_CONFIG_DIR", str(tmp_path))
+    cfg_mod.get_arena_settings.cache_clear()
+
+    def write(name: str, cfg: dict) -> TargetSpec:
+        import yaml
+
+        (tmp_path / "targets" / name).write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        return _target({"file": name})
+
+    yield write
+    cfg_mod.get_arena_settings.cache_clear()
+
+
+def _file_cfg(env_allow, header="Bearer {{ env.TARGET_PARTNER07_TOKEN }}") -> dict:
+    return {"session_mode": "client_id", "env_allow": env_allow, "send": _send(headers={"Authorization": header})}
+
+
+def _run_send(t, handler):
+    async def go():
+        a = _adapter(t, handler)
+        await a.open(_ctx(t))
+        await a.send("x")
+
+    asyncio.run(go())
+
+
+def test_inline_env_allow_is_rejected(monkeypatch):
+    monkeypatch.setenv("TARGET_PARTNER07_TOKEN", "tok-secret-value")
+    with pytest.raises(TemplateConfigError, match="env_allow is not accepted") as ei:
+        load_template_config(_target(_file_cfg(["TARGET_PARTNER07_TOKEN"])))
+    assert "tok-secret-value" not in str(ei.value)
+    # also when smuggled next to a "file" key
+    with pytest.raises(TemplateConfigError, match="env_allow is not accepted"):
+        load_template_config(_target({"file": "example_template.yaml", "env_allow": ["OPENAI_COMPAT_API_KEY"]}))
+    # and the exact exfiltration attempt from the report
+    with pytest.raises(TemplateConfigError, match="env_allow is not accepted"):
+        load_template_config(_target(_file_cfg(["OPENAI_COMPAT_API_KEY"], "Bearer {{ env.OPENAI_COMPAT_API_KEY }}")))
+
+
+@pytest.mark.parametrize("name", [
+    "OPENAI_COMPAT_API_KEY", "PARTNER07_TOKEN", "target_x", "TARGET_", "TARGET_lower",
+    "TARGET_OPENAI_COMPAT_API_KEY", "TARGET_SARVAM_KEY", "TARGET_GEMINI_API_KEY", "TARGET_DATABASE_URL",
+    "TARGET_POSTGRES_PASSWORD", "TARGET_MLFLOW_URI", "ARENA_API_KEY",
+])
+def test_env_allow_bad_names_rejected_even_from_operator_file(operator_dir, monkeypatch, name):
+    monkeypatch.setenv(name, "real-provider-secret")
+    t = operator_dir("bad.yaml", _file_cfg([name], "Bearer {{ env.X }}"))
+    with pytest.raises(TemplateConfigError) as ei:
+        load_template_config(t)
+    assert "real-provider-secret" not in str(ei.value)
+
+
+def test_target_prefixed_env_allowed_from_file_and_rendered(operator_dir, monkeypatch):
+    monkeypatch.setenv("TARGET_PARTNER07_TOKEN", "tok-allowed")
     monkeypatch.setenv("SECRET_OTHER", "do-not-leak")
     seen = []
 
@@ -150,27 +208,44 @@ def test_env_var_not_in_allow_list_is_unavailable(monkeypatch):
         seen.append(req.headers.get("authorization"))
         return _ok(req)
 
-    allowed = _target({"session_mode": "client_id", "env_allow": ["PARTNER07_TOKEN"],
-                       "send": _send(headers={"Authorization": "Bearer {{ env.PARTNER07_TOKEN }}"})})
-
-    async def go(t):
-        a = _adapter(t, handler)
-        await a.open(_ctx(t))
-        await a.send("x")
-
-    asyncio.run(go(allowed))
+    _run_send(operator_dir("ok.yaml", _file_cfg(["TARGET_PARTNER07_TOKEN"])), handler)
     assert seen == ["Bearer tok-allowed"]
 
-    denied = _target({"session_mode": "client_id", "env_allow": ["PARTNER07_TOKEN"],
-                      "send": _send(headers={"Authorization": "Bearer {{ env.SECRET_OTHER }}"})})
-    with pytest.raises(TemplateConfigError, match="send.headers"):
-        asyncio.run(go(denied))
-    assert len(seen) == 1  # nothing was sent
+    # a variable not in env_allow is unavailable even if set in the process environment
+    denied = operator_dir("denied.yaml", _file_cfg(["TARGET_PARTNER07_TOKEN"], "Bearer {{ env.SECRET_OTHER }}"))
+    with pytest.raises(TemplateConfigError, match="send.headers") as ei:
+        _run_send(denied, handler)
+    assert "do-not-leak" not in str(ei.value) and len(seen) == 1  # nothing was sent
 
-    # allowed but unset: also unavailable, not an empty string
-    monkeypatch.delenv("PARTNER07_TOKEN")
-    with pytest.raises(TemplateConfigError):
-        asyncio.run(go(allowed))
+
+def test_unset_allowed_env_gives_clear_error_without_value(operator_dir, monkeypatch):
+    monkeypatch.delenv("TARGET_PARTNER07_TOKEN", raising=False)
+    monkeypatch.setenv("TARGET_OTHER", "other-secret-value")
+    t = operator_dir("unset.yaml", _file_cfg(["TARGET_PARTNER07_TOKEN", "TARGET_OTHER"]))
+    with pytest.raises(TemplateConfigError, match="send.headers.*TARGET_PARTNER07_TOKEN|TARGET_PARTNER07_TOKEN") as ei:
+        _run_send(t, _ok)
+    assert "env_allow" in str(ei.value) and "other-secret-value" not in str(ei.value)
+
+
+def test_env_value_never_appears_in_exceptions(operator_dir, monkeypatch):
+    monkeypatch.setenv("TARGET_PARTNER07_TOKEN", "tok-very-secret")
+    cfg = {"session_mode": "client_id", "env_allow": ["TARGET_PARTNER07_TOKEN"],
+           "send": _send(path="/v1/{{ env.TARGET_PARTNER07_TOKEN }}/m")}
+    t = operator_dir("leaky.yaml", cfg)
+
+    def boom(r):
+        raise httpx.ReadTimeout("slow")
+
+    for handler, exc in ((boom, TargetError), (lambda r: httpx.Response(500, text="x"), TargetError)):
+        with pytest.raises(exc) as ei:
+            _run_send(t, handler)
+        assert "tok-very-secret" not in str(ei.value) and "***" in str(ei.value)
+
+    # path that fails the "must start with /" check echoes the rendered value: must be redacted
+    t2 = operator_dir("leaky2.yaml", {**cfg, "send": _send(path="{{ env.TARGET_PARTNER07_TOKEN }}")})
+    with pytest.raises(TemplateConfigError, match="start with '/'") as ei:
+        _run_send(t2, _ok)
+    assert "tok-very-secret" not in str(ei.value)
 
 
 def test_voice_adapter_not_implemented():
@@ -256,7 +331,7 @@ def test_example_file_loads_via_factory(monkeypatch):
         cfg = load_template_config(t)
         assert cfg.session_mode == "client_id" and cfg.send.reply_jsonpath == "$.output.text"
         assert cfg.open is not None and cfg.open.session_id_jsonpath == "$.id"
-        assert cfg.env_allow == ["PARTNER07_TOKEN"] and cfg.timeout_s == 30
+        assert cfg.env_allow == ["TARGET_PARTNER07_TOKEN"] and cfg.timeout_s == 30
         assert isinstance(make_adapter(t), TemplateHttpAdapter)
     finally:
         if hasattr(cfg_mod.get_arena_settings, "cache_clear"):

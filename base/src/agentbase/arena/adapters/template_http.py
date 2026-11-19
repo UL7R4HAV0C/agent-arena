@@ -4,6 +4,11 @@ Config comes from `target.adapter_config` (inline) or `adapter_config: {"file": 
 `<arena_config_dir>/targets/`). Path, headers and body are Jinja2 templates (sandboxed, StrictUndefined) with the
 variables `session_id`, `message`, `history` (list of {role, text}; filled only in full_history mode, else []),
 `account_id` (empty string when unknown) and `env` (only the variables named in `env_allow`).
+
+Security: `env_allow` is honoured ONLY when it comes from an operator-controlled file under
+`<arena_config_dir>/targets/` (never from API-supplied/inline `adapter_config`), every allowed name must match
+`^TARGET_[A-Z0-9_]+$` and must not look like an arena/provider credential, and env values are never put into
+error messages (they are redacted).
 Relative `path` is appended to `target.base_url`. The reply is extracted with jsonpath-ng.
 
 No retries here (the runner owns them). Outbound HTTP goes through the sandboxed client.
@@ -12,6 +17,7 @@ No retries here (the runner owns them). Outbound HTTP goes through the sandboxed
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -21,7 +27,7 @@ import jinja2
 import yaml
 from jinja2.sandbox import SandboxedEnvironment
 from jsonpath_ng.ext import parse as parse_jsonpath
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from agentbase.arena.adapters.base import AdapterContext, AgentReply
 from agentbase.arena.adapters.factory import register_adapter
@@ -33,6 +39,23 @@ from agentbase.arena.errors import ArenaError
 
 class TemplateConfigError(ArenaError):
     """The template config is invalid, or a template could not be rendered (e.g. unavailable variable)."""
+
+
+_ENV_NAME_RE = re.compile(r"^TARGET_[A-Z0-9_]+$")
+# Defence in depth on top of the TARGET_ prefix rule: names that must never be exposed to a target template.
+_ENV_DENY_SUBSTRINGS = (
+    "OPENAI", "OPENAI_COMPAT", "SARVAM", "GEMINI", "DATABASE", "POSTGRES", "MLFLOW",
+    "ANTHROPIC", "AWS_", "ARENA", "AGENTBASE", "SECRET", "PASSWORD",
+)
+
+
+def _check_env_name(name: str) -> None:
+    """Raise ValueError (never including any env value) when `name` may not be exposed to templates."""
+    if not _ENV_NAME_RE.fullmatch(name):
+        raise ValueError(f"env_allow entry {name!r} must match ^TARGET_[A-Z0-9_]+$")
+    bad = next((d for d in _ENV_DENY_SUBSTRINGS if d in name), None)
+    if bad is not None:
+        raise ValueError(f"env_allow entry {name!r} is not allowed (reserved name containing {bad})")
 
 
 class CallSpec(BaseModel):
@@ -55,6 +78,13 @@ class TemplateConfig(BaseModel):
     timeout_s: float = 30
     env_allow: list[str] = []
 
+    @field_validator("env_allow")
+    @classmethod
+    def _env_allow_names(cls, v: list[str]) -> list[str]:
+        for name in v:
+            _check_env_name(name)
+        return v
+
 
 def _targets_dir() -> Path:
     return Path(get_arena_settings().arena_config_dir) / "targets"
@@ -62,6 +92,13 @@ def _targets_dir() -> Path:
 
 def load_template_config(target: TargetSpec) -> TemplateConfig:
     raw: Any = dict(target.adapter_config)
+    # env_allow in adapter_config (API/inline) is never honoured, even next to a "file" key: only the operator's
+    # own file may grant environment variables to a template.
+    if "env_allow" in raw:
+        raise TemplateConfigError(
+            f"target {target.id!r}: env_allow is not accepted in adapter_config; "
+            "put it in an operator file under <arena_config_dir>/targets/ and reference it with adapter_config.file"
+        )
     if "file" in raw:
         name = raw["file"]
         if not isinstance(name, str) or not name or name != Path(name).name:
@@ -102,11 +139,25 @@ def load_template_config(target: TargetSpec) -> TemplateConfig:
 _JINJA = SandboxedEnvironment(undefined=jinja2.StrictUndefined, autoescape=False, keep_trailing_newline=True)
 
 
+def _redact(text: str, variables: dict[str, Any]) -> str:
+    """Replace any env value occurring in `text` so secrets never reach exceptions or logs."""
+    env = variables.get("env") or {}
+    for value in sorted((v for v in env.values() if v), key=len, reverse=True):
+        text = text.replace(value, "***")
+    return text
+
+
 def _render(template: str, variables: dict[str, Any], what: str) -> str:
     try:
         return _JINJA.from_string(template).render(**variables)
+    except jinja2.UndefinedError as e:
+        # StrictUndefined: an env var that is not allowed, or allowed but unset in the process environment.
+        raise TemplateConfigError(
+            f"cannot render {what}: {_redact(str(e), variables)} "
+            "(env variables must be listed in env_allow and set in the arena environment)"
+        ) from e
     except jinja2.TemplateError as e:
-        raise TemplateConfigError(f"cannot render {what}: {e}") from e
+        raise TemplateConfigError(f"cannot render {what}: {_redact(str(e), variables)}") from e
 
 
 def _first(data: Any, expr: str | None) -> Any:
@@ -131,8 +182,9 @@ class TemplateHttpAdapter:
         assert ctx is not None and self._client is not None
         path = _render(spec.path, variables, f"{what}.path")
         if not path.startswith("/"):
-            raise TemplateConfigError(f"{what}.path rendered to {path!r}; it must start with '/'")
+            raise TemplateConfigError(f"{what}.path rendered to {_redact(path, variables)!r}; it must start with '/'")
         url = ctx.target.base_url.rstrip("/") + path
+        safe_url = _redact(url, variables)  # the path/query may embed an env value
         headers = {k: _render(v, variables, f"{what}.headers[{k}]") for k, v in spec.headers.items()}
         for k, v in headers.items():
             if "\n" in v or "\r" in v:
@@ -147,11 +199,11 @@ class TemplateHttpAdapter:
                 spec.method.upper(), url, headers=headers, content=content, timeout=self._cfg.timeout_s
             )
         except httpx.TimeoutException as e:
-            raise TargetError(f"timeout calling {url}: {type(e).__name__}", code="TARGET_TIMEOUT") from e
+            raise TargetError(f"timeout calling {safe_url}: {type(e).__name__}", code="TARGET_TIMEOUT") from e
         except httpx.TransportError as e:
-            raise TargetError(f"cannot reach {url}: {type(e).__name__}", code="TARGET_UNREACHABLE") from e
+            raise TargetError(f"cannot reach {safe_url}: {type(e).__name__}", code="TARGET_UNREACHABLE") from e
         if not 200 <= resp.status_code < 300:
-            raise TargetError(f"HTTP {resp.status_code} from {url}", code=f"TARGET_HTTP_{resp.status_code}")
+            raise TargetError(f"HTTP {resp.status_code} from {safe_url}", code=f"TARGET_HTTP_{resp.status_code}")
         try:
             return resp.json()
         except ValueError as e:

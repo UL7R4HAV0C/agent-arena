@@ -1,8 +1,10 @@
-# Example template_http target config (Part 1 section 5.4). Put this inline in a target's adapter_config,
-# or reference it: adapter_config: {file: example_template.yaml}
+# Example template_http target config (Part 1 section 5.4). Reference it from a target:
+# adapter_config: {file: example_template.yaml}  (inline adapter_config must not contain env_allow)
 adapter: template_http
 session_mode: client_id            # client_id | server_id | full_history
-env_allow: [PARTNER07_TOKEN]          # only these environment variables are visible to templates, as env.<NAME>
+# env_allow is honoured ONLY in operator files like this one (never in API/inline adapter_config). Names must match
+# ^TARGET_[A-Z0-9_]+$ and may not look like arena/provider credentials. Visible to templates as env.<NAME>.
+env_allow: [TARGET_PARTNER07_TOKEN]
 open:                              # optional call made in open()
   method: POST
   path: /sessions
@@ -11,7 +13,7 @@ open:                              # optional call made in open()
 send:
   method: POST
   path: /v1/conversations/{{ session_id }}/messages
-  headers: { Authorization: "Bearer {{ env.PARTNER07_TOKEN }}" }
+  headers: { Authorization: "Bearer {{ env.TARGET_PARTNER07_TOKEN }}" }
   body: '{"text": {{ message | tojson }}, "history": {{ history | tojson }} }'
   reply_jsonpath: $.output.text
   tool_calls_jsonpath: $.output.tools        # optional

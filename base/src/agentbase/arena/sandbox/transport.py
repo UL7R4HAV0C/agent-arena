@@ -19,6 +19,7 @@ import httpx
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import TargetSpec
 from agentbase.arena.errors import EgressBlocked
+from agentbase.arena.sandbox.ssrf import Resolver, check_target_url
 
 log = logging.getLogger(__name__)
 
@@ -124,10 +125,22 @@ class Allowlist:
         ep = _endpoint(url)
         return ep is not None and (ep in self._static or ep in self._targets)
 
+    def is_static(self, url: str) -> bool:
+        """True for operator-configured hosts (internal and LLM settings); these skip the connect-time SSRF check."""
+        ep = _endpoint(url)
+        return ep is not None and ep in self._static
+
 
 class SandboxedTransport(httpx.AsyncBaseTransport):
-    def __init__(self, allowlist: Allowlist, inner: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        allowlist: Allowlist,
+        inner: httpx.AsyncBaseTransport | None = None,
+        *,
+        resolver: Resolver | None = None,
+    ) -> None:
         self._allowlist = allowlist
+        self._resolver = resolver
         self._inner = inner if inner is not None else httpx.AsyncHTTPTransport()
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
@@ -135,6 +148,10 @@ class SandboxedTransport(httpx.AsyncBaseTransport):
         url = str(request.url)
         if not self._allowlist.allows(url):
             raise EgressBlocked(f"egress to {url} blocked: host:port is not on the sandbox allowlist")
+        if not self._allowlist.is_static(url):
+            # Defence against DNS rebinding: a name that was public when the target was registered may point at an
+            # internal service now, so resolve again and apply the full policy on every request.
+            await check_target_url(url, resolver=self._resolver)
         return await self._inner.handle_async_request(request)
 
     async def aclose(self) -> None:
@@ -162,11 +179,12 @@ def get_sandboxed_client(
     *,
     allowlist: Allowlist | None = None,
     inner: httpx.AsyncBaseTransport | None = None,
+    resolver: Resolver | None = None,
 ) -> httpx.AsyncClient:
     """An AsyncClient whose every request is allowlist-checked; redirects are never followed."""
     if timeout_s is None:
         timeout_s = float(get_arena_settings().arena_turn_timeout_s)
-    transport = SandboxedTransport(allowlist or get_allowlist(), inner)
+    transport = SandboxedTransport(allowlist or get_allowlist(), inner, resolver=resolver)
     return httpx.AsyncClient(transport=transport, timeout=timeout_s, follow_redirects=False, trust_env=False)
 
 

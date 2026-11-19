@@ -6,8 +6,10 @@ import functools
 import httpx
 import pytest
 
+from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import TargetSpec
 from agentbase.arena.errors import EgressBlocked
+from agentbase.arena.sandbox import ssrf
 from agentbase.arena.sandbox import transport as tr
 from agentbase.arena.sandbox.transport import Allowlist, get_sandboxed_client
 
@@ -18,6 +20,21 @@ def run_async(fn):
         return asyncio.run(fn(*a, **kw))
 
     return wrapper
+
+
+PUBLIC_IP = "93.184.216.34"
+
+
+async def public_resolver(host, port):
+    return [PUBLIC_IP]
+
+
+@pytest.fixture(autouse=True)
+def no_approved_hosts(monkeypatch, tmp_path):
+    """Isolate from the real approved_hosts.yaml: tests point the policy at an empty (or their own) config dir."""
+    s = get_arena_settings().model_copy(update={"arena_config_dir": str(tmp_path)})
+    monkeypatch.setattr(ssrf, "get_arena_settings", lambda: s)
+    return tmp_path
 
 
 def _t(id_: str, base_url: str, enabled: bool = True) -> TargetSpec:
@@ -43,9 +60,9 @@ class Box:
             return httpx.Response(302, headers={"location": "http://evil.example/x"})
         return httpx.Response(200, json={"ok": True})
 
-    def client(self):
+    def client(self, resolver=public_resolver):
         al = Allowlist(self.loader, clock=lambda: self.now)
-        return get_sandboxed_client(5, allowlist=al, inner=httpx.MockTransport(self.handler)), al
+        return get_sandboxed_client(5, allowlist=al, inner=httpx.MockTransport(self.handler), resolver=resolver), al
 
 
 @run_async
@@ -104,7 +121,9 @@ async def test_redirect_not_followed():
 
 
 @run_async
-async def test_ip_literal_not_in_list_blocked():
+async def test_ip_literal_not_in_list_blocked(no_approved_hosts):
+    (no_approved_hosts / "targets").mkdir()
+    (no_approved_hosts / "targets" / "approved_hosts.yaml").write_text("- host: 10.1.2.3\n  note: lan agent\n")
     box = Box([_t("a", "http://10.1.2.3:9000")])
     c, _ = box.client()
     for url in ("http://127.0.0.1:8001/", "http://10.1.2.4:9000/", "http://[::1]:9000/", "http://10.1.2.3:9001/"):
@@ -171,3 +190,42 @@ async def test_default_client_uses_process_allowlist(monkeypatch):
         assert c.timeout.read == 30.0
     finally:
         tr.reset_sandbox()
+
+
+@run_async
+async def test_connect_time_recheck_blocks_dns_rebinding():
+    """First lookup public (registration passed), second lookup private: the second request never reaches the socket."""
+    box = Box([_t("a", "http://a.example:9000")])
+    answers = iter([[PUBLIC_IP], ["10.0.0.7"]])
+
+    async def rebinding(host, port):
+        return next(answers)
+
+    c, _ = box.client(resolver=rebinding)
+    assert (await c.get("http://a.example:9000/one")).status_code == 200
+    with pytest.raises(ssrf.SsrfBlocked) as ei:
+        await c.get("http://a.example:9000/two")
+    assert isinstance(ei.value, EgressBlocked)
+    assert box.calls == ["http://a.example:9000/one"]
+
+
+@run_async
+async def test_registered_private_ip_blocked_at_connect_unless_approved():
+    box = Box([_t("lan", "http://10.9.9.9:9000")])
+    c, _ = box.client()
+    with pytest.raises(ssrf.SsrfBlocked):
+        await c.get("http://10.9.9.9:9000/chat")
+    assert box.calls == []
+
+
+@run_async
+async def test_internal_and_llm_hosts_skip_dns_recheck():
+    box = Box()
+
+    async def boom(host, port):
+        raise AssertionError("resolver must not be called for operator-configured hosts")
+
+    c, al = box.client(resolver=boom)
+    await al.refresh()
+    assert (await c.get("http://mock-lender:8001/x")).status_code == 200
+    assert (await c.get("https://generativelanguage.googleapis.com/v1")).status_code == 200

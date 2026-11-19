@@ -17,6 +17,7 @@ from agentbase.arena.contracts import AgentVersion, TargetSpec
 from agentbase.arena.db import repo
 from agentbase.arena.errors import EgressBlocked
 from agentbase.arena.sandbox import refresh_allowlist
+from agentbase.arena.sandbox.ssrf import SsrfBlocked, check_target_url
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,18 @@ class _Never(Exception):
 
 @router.post("/targets", status_code=201)
 async def create_target(spec: TargetSpec) -> TargetSpec:
+    # Operator template files (config/targets/*.yaml) may grant environment secrets (env_allow). Letting an API
+    # caller reference one while pointing base_url at their own host would send that secret to them, so
+    # file references are operator-only: register such targets with the register-target CLI.
+    if "file" in spec.adapter_config:
+        raise api_error(
+            400, "ADAPTER_CONFIG_FILE_FORBIDDEN", "adapter_config.file is operator-only; use the register-target CLI"
+        )
+    # SSRF policy first: nothing is stored and the egress allowlist is untouched when the URL is refused.
+    try:
+        await check_target_url(spec.base_url)
+    except SsrfBlocked as exc:
+        raise api_error(400, SsrfBlocked.code, str(exc)) from exc
     async with _create_lock():
         if await repo.get_target(spec.id) is not None:
             raise api_error(409, "CONFLICT", f"target {spec.id!r} already exists")
@@ -105,12 +118,19 @@ async def probe_target(target_id: str, body: ProbeRequest | None = None) -> dict
     message = (body or ProbeRequest()).message
     versions = await repo.list_versions(target_id)
     endpoint = versions[0].endpoint_url if versions else target.base_url.rstrip("/") + "/chat"
+    try:  # rows may predate the policy or the DNS answer may have changed: check what we are about to contact
+        await check_target_url(target.base_url)
+        await check_target_url(endpoint)
+    except SsrfBlocked as exc:
+        raise api_error(403, SsrfBlocked.code, str(exc)) from exc
     adapter = _make_adapter(target)
     target_error = _target_error_type()
     started = time.monotonic()
     try:
         await adapter.open(AdapterContext(session_id=f"probe-{uuid4().hex[:12]}", target=target, endpoint_url=endpoint))
         reply = await adapter.send(message)
+    except SsrfBlocked as exc:
+        raise api_error(403, SsrfBlocked.code, str(exc)) from exc
     except EgressBlocked as exc:
         raise api_error(403, "EGRESS_BLOCKED", str(exc)) from exc
     except target_error as exc:
