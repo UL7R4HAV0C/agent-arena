@@ -190,7 +190,8 @@ async def patch_gate_promote(
         "patch_id": None, "gate_status": None, "reasons": [], "promoted": False, "note": "", "regression": None,
     }  # fmt: skip
     status, body = await _try(
-        client, "POST", "/patch", json={"from_version": current, "cluster_ids": [str(c["id"]) for c in picked]}
+        client, "POST", "/patch", json={"from_version": current, "cluster_ids": [str(c["id"]) for c in picked]},
+        timeout=opts.eval_timeout_s,  # the patcher LLM call on a large prompt takes minutes, not 30 s
     )
     if status == 429:
         raise LoopError(f"patcher stopped by the budget guard: {_err(body)[1]}")
