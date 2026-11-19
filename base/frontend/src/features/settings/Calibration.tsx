@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { FlaskConical } from 'lucide-react';
 import { Button, Card, Chip, ErrorState, Loading, Stat, useToast } from '../../components/ui';
 import { ApiError, get, post } from '../../api/client';
@@ -68,6 +69,7 @@ export function Calibration() {
           {judge.data && <p className="text-[12.5px] text-ink-faint">Judge config {judge.data.judge_config_hash.slice(0, 15)} is {judge.data.frozen ? 'frozen' : 'not frozen'} and {judge.data.calibrated ? 'marked calibrated' : 'not calibrated'}.</p>}
         </div>
       )}
+      <p className="mt-3 text-[12.5px] text-ink-faint">Label conversations and run the holdout on the <Link to="/label" className="font-semibold text-accent hover:underline">Label page</Link>.</p>
       {err && <p role="alert" className="mt-3 rounded-xl bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged">{err}</p>}
       <Confirm open={ask} onClose={() => setAsk(false)} onConfirm={() => run.mutate()} loading={run.isPending} title="Run judge calibration" confirmLabel="Spend LLM calls and run">
         <p><b className="text-ink">This spends LLM calls.</b> It runs the judge over the human-labelled conversations of the chosen split ({judge.data ? `ensemble k=${judge.data.ensemble_k}` : 'ensemble'}), counted against the calibration cap in config/budget.yaml.</p>
