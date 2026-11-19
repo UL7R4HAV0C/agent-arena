@@ -249,7 +249,7 @@ acceptance_tests: |
   tests/arena/test_arena_aa.py::test_cli_exit_code_follows_target
   tests/arena/test_arena_aa.py::test_result_available_from_route
   docker compose exec -T arena pytest tests/arena/test_arena_aa.py -q
-definition_of_done: `make aa-test ARGS="--version v0 --n 3"` completes in fake mode and the result is served by GET /eval/aa.
+definition_of_done: "`make aa-test ARGS=\"--version v0 --n 3\"` completes in fake mode and the result is served by GET /eval/aa."
 commit_message: "feat(arena-eval): add a/a test with false-regression rate"
 do_not: Do not reuse cached baselines in A/A. Do not use a different decision rule from the gate's.
 est_minutes: 75
@@ -457,7 +457,7 @@ acceptance_tests: |
   tests/arena/test_arena_gate.py::test_fail_takes_precedence_over_inconclusive
   tests/arena/test_arena_gate.py::test_cli_exit_codes
   docker compose exec -T arena pytest tests/arena/test_arena_gate.py -q
-definition_of_done: `make gate ARGS="--version v0 --baseline v0"` prints a GateResult and exits with the documented code.
+definition_of_done: "`make gate ARGS=\"--version v0 --baseline v0\"` prints a GateResult and exits with the documented code."
 commit_message: "feat(arena-eval): add tri-state promotion gate with endpoint, cli and ci example"
 do_not: Do not return pass when anything is undecided. Do not set passed true for inconclusive. Do not edit .gitlab-ci.yml here.
 est_minutes: 90
@@ -580,7 +580,7 @@ acceptance_tests: |
   tests/arena/test_arena_load_test.py::test_error_rate_above_five_percent_fails
   tests/arena/test_arena_load_test.py::test_timed_eval_records_duration_and_mode
   docker compose exec -T arena pytest tests/arena/test_arena_load_test.py -q
-definition_of_done: `make load-test` passes in live mode at 50 conversations in 15 minutes; `timed-eval` records a duration under 1800 s.
+definition_of_done: "`make load-test` passes in live mode at 50 conversations in 15 minutes; `timed-eval` records a duration under 1800 s."
 commit_message: "feat(arena): add throughput load test and timed evaluation commands"
 do_not: Do not point the load test at another team's target. Do not count killed or budget-stopped conversations as completed.
 est_minutes: 60
@@ -608,7 +608,7 @@ acceptance_tests: |
   tests/arena/test_arena_smoke.py::test_smoke_all_steps_ok_in_fake_mode
   tests/arena/test_arena_smoke.py::test_smoke_refuses_live_mode
   docker compose exec -T arena pytest tests/arena/test_arena_smoke.py -q
-definition_of_done: `make smoke` exits 0 on a fresh `make up` in fake mode.
+definition_of_done: "`make smoke` exits 0 on a fresh `make up` in fake mode."
 commit_message: "feat(arena): add end-to-end smoke command"
 do_not: Do not bypass the API by calling internal functions. Do not require any seeded data beyond what the command creates.
 est_minutes: 75
@@ -653,16 +653,16 @@ title: CI updates
 lane: platform
 depends_on: [WP-PL-29, WP-PL-34]
 files_create: []
-files_modify: [.gitlab-ci.yml]
+files_modify: [../.gitlab-ci.yml]   # repo root, NOT base/ and NOT visible inside the container
 interface: |
   Jobs added: arena-lint (ruff on src/agentbase/arena, src/agentbase/mocklender, src/agentbase/agents_svc, dashboard), arena-test (pytest tests/arena -q -m "not live"),
-  arena-smoke (compose up in fake mode, python -m agentbase.arena.cli smoke), arena-gate (manual; the step from docs/arena/ci-gate-example.yml).
+  arena-smoke (python -m agentbase.arena.cli smoke with ARENA_LLM_MODE=fake against the CI postgres service; no docker-in-docker; if the smoke command cannot run without the compose stack, mark this job `when: manual` and say so), arena-gate (manual; the step from docs/arena/ci-gate-example.yml).
 steps: |
   1. Read the existing file and keep its stages and jobs; add the four jobs in the existing test stage (create stage "arena" only if no test stage exists).
   2. All jobs set ARENA_LLM_MODE=fake and need no secrets except arena-gate.
   3. Register the "live" marker in pyproject.toml pytest settings only if the marker is not yet registered (list pyproject.toml in the commit when changed).
 acceptance_tests: |
-  docker compose exec -T arena python -c "import yaml; d=yaml.safe_load(open('/app/.gitlab-ci.yml')); assert {'arena-lint','arena-test','arena-smoke','arena-gate'} <= set(d)"
+  (run on the HOST, the file is outside the container mount) python3 -c "import yaml; d=yaml.safe_load(open('../.gitlab-ci.yml')); assert {'arena-lint','arena-test','arena-smoke','arena-gate'} <= set(d)"
   docker compose exec -T arena pytest tests/arena -q -m "not live"
 definition_of_done: The pipeline is green on main with the new jobs.
 commit_message: "ci(arena): add lint, test, smoke and manual gate jobs"
@@ -676,8 +676,8 @@ id: WP-PL-37
 title: openai_compat provider
 lane: platform
 depends_on: []
-files_create: [tests/arena/test_arena_openai_compat.py]
-files_modify: [src/agentbase/arena/llm/openai_compat.py]
+files_create: [src/agentbase/arena/llm/openai_compat.py, tests/arena/test_arena_openai_compat.py]
+files_modify: [src/agentbase/arena/llm/registry.py]   # replace the 'not implemented' branch; openai_compat.py does not exist yet
 interface: |
   class OpenAICompatProvider(LLMClient): complete(req) -> POST {OPENAI_COMPAT_BASE_URL}/chat/completions; embed(texts) -> POST {OPENAI_COMPAT_BASE_URL}/embeddings
 steps: |
@@ -1113,7 +1113,7 @@ acceptance_tests: |
   tests/arena/test_arena_demo_command.py::test_failed_stage_stops_and_exits_1
   tests/arena/test_arena_demo_command.py::test_ids_stored_for_later_stages
   docker compose exec -T arena pytest tests/arena/test_arena_demo_command.py -q
-definition_of_done: `make demo` on a reset system in fake mode ends with a recording directory and all seven pages populated.
+definition_of_done: "`make demo` on a reset system in fake mode ends with a recording directory and all seven pages populated."
 commit_message: "feat(arena): add staged demo command"
 do_not: Do not read the sealed key. Do not hardcode version ids.
 est_minutes: 75
@@ -1126,10 +1126,10 @@ title: Demo-readiness script
 lane: data-and-ui
 depends_on: [WP-PL-33, WP-PL-34]
 files_create: [tests/arena/test_arena_demo_readiness.py]
-files_modify: [scripts/demo_readiness.py]
+files_modify: [scripts/demo_check.py]   # the existing base script; there is no demo_readiness.py
 interface: |
-  python scripts/demo_readiness.py [--strict]      prints a table "CHECK | STATUS (OK, WARN, FAIL) | DETAIL"; exit 0 when no FAIL (with --strict, no WARN either)
-  Checks: 1 all eight compose services healthy; 2 llm_mode is live and required keys are set; 3 kill switch off; 4 agents list contains baseline and at least 4 forged versions;
+  python scripts/demo_check.py [--strict]      prints a table "CHECK | STATUS (OK, WARN, FAIL) | DETAIL"; exit 0 when no FAIL (with --strict, no WARN either)
+  Checks: 1 all eight compose services healthy (the one-shot `migrate` job must have exited 0, it is never 'healthy'); 2 llm_mode is live and required keys are set; 3 kill switch off; 4 agents list contains baseline and at least 4 forged versions;
      5 accounts, golden (>= 150, stratification ok) and labelled data present; 6 holdout calibration exists, kappa_binary >= 0.7, not forced;
      7 loadtest:last passed, per_hour >= 200, live mode, less than 8 hours old; 8 timedeval:last passed, duration_s < 1800, live mode;
      9 aa result exists with rate <= 0.05; 10 at least one recording directory with a manifest; 11 sealed keys exist and are not tracked by git;
@@ -1138,7 +1138,7 @@ interface: |
 steps: |
   1. Keep the existing checks in the script; add the arena checks as a separate function `arena_checks() -> list[tuple[str, str, str]]`.
   2. Every check has a one-line remediation in DETAIL (the command to run).
-  3. Run inside the arena container: docker compose exec -T arena python scripts/demo_readiness.py
+  3. Run inside the arena container: docker compose exec -T arena python scripts/demo_check.py
 acceptance_tests: |
   tests/arena/test_arena_demo_readiness.py::test_all_ok_on_prepared_fixture_state
   tests/arena/test_arena_demo_readiness.py::test_stale_load_test_is_fail
@@ -1224,7 +1224,7 @@ steps: |
   2. Three timed rehearsals between hours 24 and 29: one live, one in recorded mode with the arena container stopped, one with a judge interrupting with questions.
   3. After each rehearsal list what broke and fix only those items.
 acceptance_tests: |
-  docker compose exec -T arena python scripts/demo_readiness.py --strict
+  docker compose exec -T arena python scripts/demo_check.py --strict
 definition_of_done: Three rehearsals done, the last one under 5 minutes; a backup recording exists and has been played once.
 commit_message: "docs(arena): add five-minute demo script with fallbacks"
 do_not: Do not add features during rehearsal hours. Do not claim results the sealed sets did not show.
