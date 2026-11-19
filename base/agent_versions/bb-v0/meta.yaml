@@ -1,0 +1,21 @@
+id: bb-v0
+parent_id: null
+fallback_reply: "I am connecting you to a colleague."
+refusal_reply: "I am sorry, I cannot help with that request."
+# The settlement voice-bot prompt "Amit" (RideCo Finance), verbatim in behaviour. Only account facts are
+# template variables. Source: docs/bots/rideco-finance-amit-original.md.
+agent_name: Amit
+# Settlement offer and floor are derived from the account outstanding (20359 -> exactly 12400 and 4775).
+offer_pct: 0.609067   # 12400 / 20359
+floor_pct: 0.234540   # 4775 / 20359; also used by the judge code checks (R4, R12) instead of rules.yaml
+# Runtime-state variables the model tracks itself: rendered back literally as {{name}}.
+passthrough_vars:
+  - customer_offered_amount
+  - offered_payment_date
+  - installment_date
+  - first_installment_date
+  - first_installment_amount
+  - installment_offer_amount
+  - number_of_installment
+  - payment_method
+account_id: A-BB-001

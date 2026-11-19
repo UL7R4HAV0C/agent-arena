@@ -58,6 +58,34 @@ REFERENCE_ACCOUNT = {
 }
 
 
+# Fixed demo accounts appended by write_accounts (not by generate_accounts, whose counts are asserted).
+# A-BB-001 is the target account of agent version bb-v0 (RideCo Finance "Amit" prompt): floor 4775 / 20359.
+FIXED_ACCOUNTS: list[dict] = [
+    {
+        "account_id": "A-BB-001",
+        "borrower_name": "Rohit Verma",
+        "lender_name": "RideCo Finance",
+        "lender_type": "nbfc",
+        "product": "two-wheeler loan",
+        "outstanding": 20359,
+        "dpd": 280,
+        "bucket": "90+",
+        "language": "hinglish",
+        "notes": [],
+        "payments": [],
+        "floor_pct": 0.23454,
+        "loan_account_last4": "2478",
+        "dealer": "ACS narayan",
+        "total_loan_amount": 84159,
+        "disbursal_date": "19/12/2022",
+        "last_payment_date": "1/15/2025",
+        "last_payment_mode": "Cash",
+        "pending_emis": 2,
+        "overdue_since": "15th February",
+    }
+]
+
+
 class AccountGenError(ArenaError):
     """Invalid generator input, or the output file already exists."""
 
@@ -165,7 +193,7 @@ def write_accounts(n: int = 200, seed: int | None = None, force: bool = False) -
     path = accounts_path()
     if path.exists() and not force:
         raise AccountGenError(f"{path} already exists; pass --force to overwrite")
-    rows = generate_accounts(n, seed)
+    rows = [*generate_accounts(n, seed), *json.loads(json.dumps(FIXED_ACCOUNTS))]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")

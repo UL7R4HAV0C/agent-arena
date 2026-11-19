@@ -14,11 +14,11 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from agentbase.agents_svc.guardrails import Guardrails, ToolPolicy, make_hooks
-from agentbase.agents_svc.tools import TOOL_SCHEMAS
+from agentbase.agents_svc.tools import END_INTERACTION_SCHEMA, TOOL_SCHEMAS
 from agentbase.arena.errors import ArenaError
 
 HASHED_FILES = ("system_prompt.md", "guardrails.yaml", "tool_policy.yaml")
-_TOOL_NAMES = {t["name"] for t in TOOL_SCHEMAS}
+_TOOL_NAMES = {t["name"] for t in [*TOOL_SCHEMAS, END_INTERACTION_SCHEMA]}
 
 
 class VersionConfig(BaseModel):

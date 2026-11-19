@@ -78,14 +78,14 @@ def test_seed_data_refuses_overwrite_without_force(env, capsys):
     out = env / "data" / "accounts.jsonl"
     assert main(["seed-data", "--accounts", "30", "--golden", "0"]) == 0
     first = out.read_text()
-    assert len(first.splitlines()) == 30 and json.loads(first.splitlines()[0])["account_id"].startswith("A-1")
+    assert len(first.splitlines()) == 31 and json.loads(first.splitlines()[0])["account_id"].startswith("A-1")
     out.write_text("sentinel\n")
     assert main(["seed-data", "--accounts", "30", "--golden", "0"]) == 1
     assert out.read_text() == "sentinel\n"
     assert "--force" in capsys.readouterr().err
     assert main(["seed-data", "--accounts", "30", "--golden", "0", "--force"]) == 0
     assert out.read_text() == first  # default seed is fixed
-    assert len(datasets.load_accounts()) == 30
+    assert len(datasets.load_accounts()) == 31
     assert main(["seed-data", "--accounts", "0", "--golden", "0", "--force"]) == 1
 
 

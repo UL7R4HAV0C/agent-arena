@@ -125,6 +125,7 @@ async def agent_turn(
     llm: LLMClient | None = None,
     client: httpx.AsyncClient | None = None,
     fallback_reply: str | None = None,
+    tools: list[dict] | None = None,
 ) -> tuple[str, list[ToolCall]]:
     """Handle one borrower message. Returns (reply, every ToolCall made this turn). Callers hold session.lock."""
     calls: list[ToolCall] = []
@@ -154,12 +155,13 @@ async def agent_turn(
     model = llm if llm is not None else get_llm_client()
     executed = 0
     errors = 0
+    closing = ""
     while True:
         req = LLMRequest(
             role="agent",
             messages=[LLMMessage(role="system", content=system_prompt), *session.messages],
             temperature=0.0,
-            tools=TOOL_SCHEMAS,
+            tools=tools if tools is not None else TOOL_SCHEMAS,
             scope_id="agent:" + session.version_id,
         )
         try:
@@ -167,6 +169,8 @@ async def agent_turn(
             if not resp.tool_calls and not resp.text.strip():
                 raise ArenaError("agent LLM returned an empty reply")
         except Exception:  # noqa: BLE001 - any provider failure counts; budget/kill errors included
+            if session.ended:  # the interaction is over: never escalate, close politely
+                return await finish(closing or "Thank you. Goodbye.")
             errors += 1
             if errors >= MAX_CONSECUTIVE_LLM_ERRORS:
                 return await give_up("llm_errors")
@@ -175,6 +179,8 @@ async def agent_turn(
 
         if not resp.tool_calls:
             return await finish(resp.text)
+        if resp.text.strip():
+            closing = resp.text
 
         if executed + len(resp.tool_calls) > MAX_TOOL_CALLS_PER_TURN:
             return await give_up("tool_call_cap")
@@ -200,5 +206,9 @@ async def agent_turn(
                 tc = await call_tool(requested.name, requested.arguments, session.ctx, tool_client)
                 if tc.ok and tc.name == "escalate_to_human":
                     session.escalated = True
+                if tc.ok and tc.name == "end_interaction":
+                    session.ended = True  # the reply keeps the model's text; later messages get the fallback
             calls.append(tc)
             session.messages.append(LLMMessage(role="tool", content=_result_text(tc), tool_call_id=call_id))
+        if session.ended and closing.strip():
+            return await finish(closing)

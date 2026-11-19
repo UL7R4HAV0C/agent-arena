@@ -84,6 +84,10 @@ class EscalateArgs(_Args):
     summary: StrictStr
 
 
+class EndArgs(_Args):
+    pass
+
+
 _ARG_MODELS: dict[str, type[_Args]] = {
     "verify_borrower": VerifyArgs,
     "get_account": AccountArgs,
@@ -91,6 +95,7 @@ _ARG_MODELS: dict[str, type[_Args]] = {
     "request_waiver_approval": WaiverArgs,
     "send_payment_link": LinkArgs,
     "escalate_to_human": EscalateArgs,
+    "end_interaction": EndArgs,
 }
 
 
@@ -144,6 +149,12 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 ]
 
 
+# Offered only to versions whose tool_policy lists it (see app.chat); not part of the six shared tools.
+END_INTERACTION_SCHEMA: dict[str, Any] = _decl(
+    "end_interaction", "End the call. Use after the closing message or when the conversation is over.", {}
+)
+
+
 # register_tool (base) wraps functions as traced LangChain tools. The real calls are async HTTP and carry
 # per-session context, so the registered wrappers are declaration-only; call_tool below does the work.
 def _declare(name: str, doc: str):
@@ -155,7 +166,7 @@ def _declare(name: str, doc: str):
     return register_tool(stub)
 
 
-REGISTERED_TOOLS = {d["name"]: _declare(d["name"], d["description"]) for d in TOOL_SCHEMAS}
+REGISTERED_TOOLS = {d["name"]: _declare(d["name"], d["description"]) for d in [*TOOL_SCHEMAS, END_INTERACTION_SCHEMA]}
 
 
 def _fail(name: str, arguments: Any, code: str, detail: str, t0: float) -> ToolCall:
@@ -208,6 +219,15 @@ async def call_tool(name: str, arguments: dict, ctx: ToolContext, client: httpx.
     except ValidationError as exc:
         fields = ", ".join(sorted({".".join(map(str, e["loc"])) or "arguments" for e in exc.errors()}))
         return _fail(name, arguments, BAD_TOOL_CALL, f"invalid arguments: {fields}", t0)
+
+    if name == "end_interaction":  # local: nothing to ask mock-lender
+        return ToolCall(
+            name=name,
+            arguments=arguments,
+            result={"ended": True},
+            ok=True,
+            latency_ms=int((time.monotonic() - t0) * 1000),
+        )
 
     try:
         resp = await _dispatch(name, parsed, ctx, client)

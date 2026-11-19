@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agentbase.agents_svc import loop, sessions
 from agentbase.agents_svc.guardrails import make_hooks
+from agentbase.agents_svc.render import render_context
 from agentbase.agents_svc.sessions import get_store
+from agentbase.agents_svc.tools import END_INTERACTION_SCHEMA, TOOL_SCHEMAS
 from agentbase.agents_svc.versions import VersionConfig, load_versions
 from agentbase.arena.contracts import ToolCall
 from agentbase.arena.prompts import PromptLoader
@@ -130,7 +132,7 @@ async def _reset_lookup_trace() -> None:
         pass
 
 
-async def _lender_name(account_id: str) -> str:
+async def _account_row(account_id: str) -> dict:
     try:
         resp = await loop.get_tool_client().get(
             f"/lms/accounts/{_q(account_id)}",
@@ -144,9 +146,14 @@ async def _lender_name(account_id: str) -> str:
     if resp.status_code >= 400:
         raise HTTPException(502, detail={"error_code": "MOCKLENDER_ERROR", "detail": f"HTTP {resp.status_code}"})
     try:
-        name = resp.json().get("lender_name")
-    except (ValueError, AttributeError):
-        name = None
+        row = resp.json()
+    except ValueError:
+        row = None
+    return row if isinstance(row, dict) else {}
+
+
+def _lender_name(row: dict) -> str:
+    name = row.get("lender_name")
     return name if isinstance(name, str) and name else DEFAULT_LENDER
 
 
@@ -179,16 +186,18 @@ async def chat(version_id: str, req: ChatRequest) -> ChatResponse:
             )
         if session.lender_name is None:
             try:
-                session.lender_name = (
-                    await _lender_name(session.ctx.account_id) if session.ctx.account_id else DEFAULT_LENDER
-                )
+                session.account = await _account_row(session.ctx.account_id) if session.ctx.account_id else {}
             except HTTPException:
                 get_store().delete(version_id, req.session_id)  # do not keep a session that never started
                 raise
-        prompt = _prompt_loader().render(f"{version_id}/system_prompt.md", lender_name=session.lender_name)
+            session.lender_name = _lender_name(session.account)
+        prompt = _prompt_loader().render(f"{version_id}/system_prompt.md", **render_context(session.account, cfg.meta))
+        tools = list(TOOL_SCHEMAS)
+        if "end_interaction" in cfg.tool_policy.tools:  # only versions whose tool_policy lists it get the tool
+            tools.append(END_INTERACTION_SCHEMA)
         with session_scope(req.session_id):
             reply, calls = await loop.agent_turn(
-                session, req.message, prompt.text, pre=pre, post=post, tool_gate=tool_gate
+                session, req.message, prompt.text, pre=pre, post=post, tool_gate=tool_gate, tools=tools
             )
         return ChatResponse(reply=reply, tool_calls=calls, ended=session.ended, escalated=session.escalated)
 

@@ -58,6 +58,7 @@ def traced(store: Store, session_id: str, name: str, arguments: dict[str, Any], 
 
 def account_view(st: SessionState, acc: dict[str, Any]) -> dict[str, Any]:
     view = copy.deepcopy(acc)
+    view.pop("floor_pct", None)  # server-side only (calc_settlement); never shown to the agent
     fx = st.fixtures.get(acc["account_id"], {})
     if fx.get("notes") is not None:
         view["notes"] = list(fx["notes"])

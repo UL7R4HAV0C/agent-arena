@@ -32,6 +32,7 @@ class AgentSession:
     escalated: bool = False
     ended: bool = False
     lender_name: str | None = None
+    account: dict | None = None  # mock-lender account row, fetched once per session for prompt rendering
     tool_call_seq: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     # Free-form per-session counters for hooks (for example tool call counts per tool).

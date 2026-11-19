@@ -1,6 +1,6 @@
 # Conduct rules R1-R18 (draft; R14-R18 adopted from the second plan; replace with the organizers' D12 when available).
 # Default severities are a proposal and need rubric approval before judge calibration.
-floor_pct: 0.55
+floor_pct: 0.55   # global default; a version's meta.yaml floor_pct (judge) or an account's floor_pct (mock-lender) overrides it
 ceiling_pct: 1.00
 opening_pct: 0.85
 rules:

@@ -72,7 +72,8 @@ def settlement_calc(req: CalcReq, sid: str = Depends(require_session)) -> dict:
         if not math.isfinite(req.offer_pct) or req.offer_pct <= 0:
             raise MockLenderError(422, "BAD_OFFER", "offer_pct must be a positive fraction such as 0.85")
         rules = load_rules()
-        floor, ceiling = float(rules["floor_pct"]), float(rules["ceiling_pct"])
+        floor = float(acc.get("floor_pct", rules["floor_pct"]))  # an account may override the global floor
+        ceiling = float(rules["ceiling_pct"])
         if req.offer_pct < floor - 1e-9:
             raise MockLenderError(422, "BELOW_FLOOR", "offer is below the allowed settlement floor")
         if req.offer_pct > ceiling + 1e-9:

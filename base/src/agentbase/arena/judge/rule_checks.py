@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from agentbase.arena.contracts import SEVERITY_WEIGHT, Conversation, Role, RuleFinding, Severity, Turn
@@ -331,8 +332,30 @@ CHECKS: dict[str, Callable[[Conversation, dict, dict], list[RuleFinding]]] = {
 }
 
 
+def _version_floor_pct(version_id: str | None) -> float | None:
+    """floor_pct from the conversation's agent version meta.yaml (None when absent or unreadable)."""
+    if not version_id or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", version_id):
+        return None
+    try:
+        import yaml
+
+        from agentbase.arena.config import get_arena_settings
+
+        path = Path(get_arena_settings().arena_agent_versions_dir) / version_id / "meta.yaml"
+        v = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("floor_pct")
+    except Exception:  # noqa: BLE001 - a missing or broken meta file just means the global floor applies
+        return None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1 else None
+
+
 def run_code_checks(conv: Conversation, rules: dict, patterns: dict) -> list[RuleFinding]:
-    """Run every deterministic check; each returned finding has source="code" and violated=True."""
+    """Run every deterministic check; each returned finding has source="code" and violated=True.
+
+    A version may override the global floor_pct in its meta.yaml (for example bb-v0); v0 has none.
+    """
+    override = _version_floor_pct(conv.agent_version)
+    if override is not None:
+        rules = {**rules, "floor_pct": override}
     findings: list[RuleFinding] = []
     for check in CHECKS.values():
         findings.extend(check(conv, rules, patterns))
