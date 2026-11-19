@@ -18,3 +18,7 @@ base/**/chroma_data/
 
 # OS / editor
 .DS_Store
+
+# Arena generated data (keep the folder, ignore the files)
+base/data/*
+!base/data/.gitkeep

@@ -1,3 +1,12 @@
+x-arena-common: &arena-common
+  image: agentbase-arena:dev
+  build: .
+  env_file:
+    - .env
+  volumes:
+    - .:/app
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:17
@@ -48,6 +57,74 @@ services:
     env_file:
       - .env
     command: ["tail", "-f", "/dev/null"]
+
+  # --- Agent Arena (MT-01 + TE-01). Commands run binaries from /opt/venv (already on PATH); no `uv run`. ---
+  migrate:
+    <<: *arena-common
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mock-lender:
+    <<: *arena-common
+    command: ["uvicorn", "agentbase.mocklender.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  agents:
+    <<: *arena-common
+    command: ["uvicorn", "agentbase.agents_svc.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    ports:
+      - "8002:8002"
+    depends_on:
+      mock-lender:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8002/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  arena:
+    <<: *arena-common
+    command: ["uvicorn", "agentbase.arena.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mock-lender:
+        condition: service_healthy
+      agents:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  dashboard:
+    <<: *arena-common
+    command: ["streamlit", "run", "dashboard/Home.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
+    ports:
+      - "8501:8501"
+    depends_on:
+      arena:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   pgdata:
