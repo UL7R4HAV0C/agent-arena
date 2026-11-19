@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.errors import BudgetExceeded
 from agentbase.arena.llm.base import LLMClient, LLMRequest, LLMResponse
+from agentbase.arena.tracing import llm_span
 
 log = logging.getLogger(__name__)
 
@@ -196,6 +197,13 @@ class GuardedClient:
         return getattr(self._inner, name)
 
     async def complete(self, req: LLMRequest) -> LLMResponse:
+        with llm_span(req.role, req.scope_id, None) as span:
+            span.set_request("\n".join(f"[{m.role}] {m.content}" for m in req.messages))
+            resp = await self._complete(req)
+            span.set_response(resp.text, resp.input_tokens, resp.output_tokens)
+            return resp
+
+    async def _complete(self, req: LLMRequest) -> LLMResponse:
         guard = self.guard
         est = sum(len(m.content) for m in req.messages) // 4 + req.max_output_tokens
         attempts = len(BACKOFF_SECONDS)

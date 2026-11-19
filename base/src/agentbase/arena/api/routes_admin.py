@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import logging
 
@@ -10,6 +11,7 @@ from fastapi import APIRouter
 from agentbase.arena.api.deps import ArenaRoute, startup_bootstrap
 from agentbase.arena.db import repo
 from agentbase.arena.llm.budget import get_budget_guard
+from agentbase.arena.tracing import init_tracing
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +62,7 @@ async def admin_budget(scope_id: str) -> dict:
 
 
 async def _startup() -> None:
+    await asyncio.to_thread(init_tracing, "arena")  # sync MLflow client: keep it off the event loop
     await startup_bootstrap()
     try:
         pool = importlib.import_module("agentbase.arena.runner.pool")

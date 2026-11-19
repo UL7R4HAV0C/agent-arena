@@ -1,5 +1,6 @@
 """Agents service (port 8002): health, version listing and the chat endpoint (tool-calling agent)."""
 
+import asyncio
 import re
 
 import httpx
@@ -13,8 +14,15 @@ from agentbase.agents_svc.versions import VersionConfig, load_versions
 from agentbase.arena.contracts import ToolCall
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.prompts import PromptLoader
+from agentbase.arena.tracing import init_tracing
 
 app = FastAPI(title="agents")
+
+
+@app.on_event("startup")
+async def _init_tracing() -> None:
+    await asyncio.to_thread(init_tracing, "agents")  # sync MLflow client: keep it off the event loop
+
 
 DEFAULT_LENDER = "Meridian Finance Ltd"
 LOOKUP_SESSION = "_lender_lookup"  # keeps the lender lookup out of the borrower session's mock-lender trace
