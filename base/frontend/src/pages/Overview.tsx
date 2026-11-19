@@ -1,21 +1,43 @@
-import { Page, PageHead, BeingBuilt, Card } from '../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { CirclePlus, Play } from 'lucide-react';
+import { Button, Card, Chip, Page, PageHead } from '../components/ui';
+import { settleStageStates } from '../features/live/timeline';
 import { WorkflowChart } from '../components/WorkflowChart';
+import { STATUS_LABEL, STATUS_TONE, tickerText } from '../components/shell/status';
 import { useActiveRunId } from '../state/activeRun';
 import { useRun } from '../api/runStore';
+import { HowItWorks } from '../features/overview/HowItWorks';
+import { Kpis } from '../features/overview/Kpis';
+import { RecentRuns } from '../features/overview/RecentRuns';
 
 export default function OverviewPage() {
-  const { runId } = useActiveRunId();
+  const nav = useNavigate();
+  const { runId, select } = useActiveRunId();
   const r = useRun(runId);
+  const run = r.run && !r.notFound ? r.run : null;
+  const ticker = run ? tickerText(run, r.events) : 'Idle. Start a run to watch the loop work, or click any step above to see what it does.';
   return (
     <Page>
-      <PageHead hero kicker="Red-team and eval loop" title="Attack your AI agent before your customers do.">
-        Nine steps run in a loop: test the basics, attack, judge, verify, patch, regress, gate, release.
+      <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>red-team and eval loop</>} title="Attack your AI agent before your customers do."
+        actions={<>
+          <Button variant="primary" icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
+          <Button icon={<Play size={16} />} disabled={!runId} onClick={() => nav('/live')}>Watch the latest run</Button>
+        </>}>
+        Point Agent Arena at any conversational agent. Adversarial personas attack it, a judge scores every conversation, a blue team patches the prompt, and a statistical gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
       </PageHead>
-      <div className="rise">
-        <Card tag="How it works" label={r.run ? `run ${r.run.id.slice(0, 8)}` : 'idle: click a step to see what it does'}>
-          <WorkflowChart idle={!r.run} stageStates={r.run ? r.stageStates : undefined} activeStage={r.activeStage} round={r.round} attempt={r.attempt} runStatus={r.run?.status} />
+
+      <Kpis />
+
+      <div className="rise flex flex-col gap-[18px]">
+        <Card tag="Live workflow" tagTone="accent" label={run ? `run ${run.id.slice(0, 8)} · click a step to see what happens inside` : 'click any step to see what happens inside'}>
+          <WorkflowChart idle={!run} stageStates={run ? settleStageStates(r.stageStates) : undefined} activeStage={r.activeStage} round={r.round} attempt={r.attempt} runStatus={run?.status} />
+          <div role="status" className="mt-3 flex min-h-[42px] items-center gap-2.5 rounded-[10px] border border-line bg-surface-2 px-3.5 py-2.5 text-[13px]">
+            {run && <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>}
+            <span className="min-w-0 flex-1 text-ink-soft">{ticker}</span>
+          </div>
         </Card>
-        <div className="mt-[18px]"><BeingBuilt name="Overview" /></div>
+        <RecentRuns activeId={runId} onSelect={select} />
+        <HowItWorks />
       </div>
     </Page>
   );

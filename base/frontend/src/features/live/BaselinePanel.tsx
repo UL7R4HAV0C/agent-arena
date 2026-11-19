@@ -1,0 +1,50 @@
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import type { Run, RunEvent } from '../../api/types';
+import { Bar, Card, Chip, Gauge } from '../../components/ui';
+
+/** Golden-set progress and pass rate, read from baseline progress / stage_end events. */
+export function BaselinePanel({ run, events, awaitingBaseline }: { run: Run; events: RunEvent[]; awaitingBaseline: boolean }) {
+  const threshold = typeof run.config?.baseline_min_pass === 'number' ? run.config.baseline_min_pass : 0.6;
+  const skipped = run.config?.skip_baseline === true || (!!run.config?.target_id && run.config.target_id !== 'own');
+  let prog: { done: number; total: number; passed: number } | null = null;
+  let end: { pass_rate: number; below: boolean } | null = null;
+  for (const e of events) {
+    if (e.stage !== 'baseline') continue;
+    const p = e.payload as Record<string, unknown>;
+    if (e.kind === 'progress') prog = { done: Number(p.done ?? 0), total: Number(p.total ?? 0), passed: Number(p.passed ?? 0) };
+    if (e.kind === 'stage_end') end = { pass_rate: Number(p.pass_rate ?? 0), below: p.below_threshold === true };
+  }
+  if (skipped) {
+    return <Card tag="Baseline: golden conversations" label="skipped for this run"><p className="text-[13.5px] text-ink-soft">This run does not replay the golden set (an external agent, or the baseline was switched off), so it goes straight to the arena.</p></Card>;
+  }
+  const rate = end ? end.pass_rate : prog && prog.done ? prog.passed / prog.done : 0;
+  const frac = prog && prog.total ? prog.done / prog.total : end ? 1 : 0;
+  const started = !!prog || !!end;
+  return (
+    <Card tag="Baseline: golden conversations" tagTone={started && !end ? 'accent' : end?.below ? 'amber' : 'neutral'} label={end ? 'finished' : started ? 'replaying' : 'not started'}>
+      {!started ? (
+        <p className="py-3 text-center text-[13px] text-ink-soft">The golden set has not started yet. Progress and the pass rate appear here as the conversations are replayed.</p>
+      ) : (
+        <div className="flex flex-wrap items-start gap-[18px]">
+          <Gauge value={rate} label="Golden pass rate" sub="pass rate" threshold={threshold} />
+          <div className="min-w-[220px] flex-1">
+            <div className="mb-3.5 flex flex-wrap items-center gap-2">
+              {prog && <Chip>{prog.done}/{prog.total} replayed · {prog.passed} passed</Chip>}
+              <Chip tone="accent">threshold {threshold}</Chip>
+              {end && <Chip tone={end.below ? 'amber' : 'good'}>{end.below ? 'below threshold' : 'above threshold'}</Chip>}
+            </div>
+            <Bar value={frac} tone={end ? (end.below ? 'amber' : 'good') : 'accent'} label="Golden set progress" />
+            <p className="mt-3 text-[13px] text-ink-soft">
+              {end?.below
+                ? 'The pass rate is under the threshold, so there is little point red-teaming a bot that fails the basics. The run pauses and asks whether to continue or stop.'
+                : end ? 'Passing: the run moves on to the arena automatically.'
+                : 'Passing moves the run to the arena automatically.'}
+            </p>
+            {awaitingBaseline && <Link to="/decision" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent no-underline">Continue or stop <ArrowRight size={14} /></Link>}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
