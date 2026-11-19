@@ -118,12 +118,29 @@ def _template_variables(prompt: str) -> tuple[set[str], list[str]]:
                 continue
             if isinstance(node, jnodes.Name) and node.ctx == "load":
                 found.add(node.name)
+            elif (
+                isinstance(node, jnodes.Getattr)
+                and isinstance(node.node, jnodes.Name)
+                and node.node.name == "sarvam_variables"
+                and node.attr == "current_date"
+            ):
+                found.add("sarvam_variables.current_date")
             else:
                 problems.append(
                     f"system_prompt uses unsupported template syntax ({type(node).__name__}); "
                     "only bare variables like {{lender_name}} are allowed"
                 )
     return found, problems
+
+
+def _tool_names(parent: dict) -> list[str]:
+    """Tools a patch must cover: the shared schemas plus end_interaction when the parent's policy lists it (bb-v0)."""
+    from agentbase.agents_svc.tools import TOOL_SCHEMAS
+
+    names = [t["name"] for t in TOOL_SCHEMAS]
+    if "end_interaction" in _policy_tools(parent.get("tool_policy") or {}) and "end_interaction" not in names:
+        names.append("end_interaction")
+    return names
 
 
 def _policy_tools(policy: dict) -> dict:
@@ -240,7 +257,7 @@ def validate_patch(
     return problems
 
 
-_MAJOR_RE = re.compile(r"^v(\d+)(?:\.\d+)?$")
+_MAJOR_RE = re.compile(r"^(?:.+-)?v(\d+)(?:\.\d+)?$")
 _LEGACY_MAJOR_RE = re.compile(r"^v(\d+)")
 
 
@@ -256,10 +273,12 @@ def next_patch_id(from_version: str, existing: set[str]) -> str:
     (``v0`` -> ``v1.1``, ``v1.2``); promoting ``v1.2`` makes its children ``v2.1``, ``v2.2``. ``n`` is the smallest
     positive integer whose id does not exist yet (gaps are reused)."""
     major = parse_major(from_version) + 1
+    m = re.match(r"^(.+-)v\d", from_version)  # lineage prefix, e.g. bb-v0 -> "bb-"; v0 and its children have none
+    prefix = m.group(1) if m else ""
     n = 1
-    while f"v{major}.{n}" in existing:
+    while f"{prefix}v{major}.{n}" in existing:
         n += 1
-    return f"v{major}.{n}"
+    return f"{prefix}v{major}.{n}"
 
 
 # ---- inputs ------------------------------------------------------------------------------------------
@@ -475,12 +494,11 @@ def _dump_yaml(data: Any) -> str:
 
 async def propose_patch(from_version: str, cluster_ids: list[UUID]) -> AgentVersion:
     """Create the next ``v<major+1>.<attempt>`` candidate version for the clusters. See the module docstring."""
-    from agentbase.agents_svc.tools import TOOL_SCHEMAS
     from agentbase.agents_svc.versions import config_hash
     from agentbase.arena.data.datasets import load_rules
 
-    tool_names = [t["name"] for t in TOOL_SCHEMAS]
     parent = await asyncio.to_thread(_read_parent, from_version)
+    tool_names = _tool_names(parent)
     clusters = await _load_clusters(cluster_ids)
     views, attacker = await _cluster_views(clusters)
     rules = [
@@ -584,6 +602,9 @@ async def _publish(from_version, parent, proposal: PatchProposal, clusters, conf
             created_at=datetime.now(UTC),
         )
         await repo.upsert_version(version)
+    from agentbase.arena import prompt_registry
+
+    await asyncio.to_thread(prompt_registry.register_agent_version, new_id)  # optional; never raises
     return version
 
 

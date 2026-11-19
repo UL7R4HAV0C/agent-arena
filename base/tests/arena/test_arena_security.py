@@ -261,7 +261,8 @@ def test_no_bare_http_clients_in_arena_code():
         r"httpx\.(AsyncClient|Client|get|post|put|patch|delete|request|stream)\(|^\s*(import|from)\s+(requests|aiohttp|urllib\.request)\b",
         re.MULTILINE,
     )
-    known: set[str] = set()
+    # prompt_registry talks only to the internal MLflow tracking server (never the agent under test or a third party).
+    known: set[str] = {"prompt_registry.py"}
     offenders = []
     for p in root.rglob("*.py"):
         rel = p.relative_to(root).as_posix()

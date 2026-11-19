@@ -117,6 +117,9 @@ def llm_span(role: str, scope_id: str, session_id: str | None = None) -> Iterato
 
         mode = get_arena_settings().arena_llm_mode
         tags = {"role": role, "scope_id": scope_id, "session_id": sid, "llm_mode": mode}
+        from agentbase.arena.prompt_registry import prompt_tag_for_role
+
+        tags.update(prompt_tag_for_role(role))
         mlflow = _mlflow()
         cm = mlflow.start_span(name=f"llm.{role}", span_type="LLM")
         span = cm.__enter__()
