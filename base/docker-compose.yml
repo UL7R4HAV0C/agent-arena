@@ -128,6 +128,23 @@ services:
       timeout: 3s
       retries: 12
 
+  # Agent Arena web UI (Vite + React build served by nginx). Same-origin /api/ -> arena:8000 (strips the prefix).
+  frontend:
+    build:
+      context: ./frontend
+    image: agentbase-frontend:dev
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      arena:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
 volumes:
   pgdata:
   chroma_data:

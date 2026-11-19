@@ -1,0 +1,96 @@
+import { useEffect } from 'react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { GitCompare, OctagonX, Pause, Play, Square, Swords, TriangleAlert, WifiOff } from 'lucide-react';
+import { useActiveRunId } from '../../state/activeRun';
+import { useRun } from '../../api/runStore';
+import { useAdminStatus, usePauseRun, useResumeRun, useStopRun, useUnkill } from '../../api/hooks';
+import { TERMINAL_RUN_STATUSES } from '../../api/types';
+import { Banner, Button, Chip, useToast } from '../ui';
+import { NavPill } from './NavPill';
+import { STATUS_LABEL, STATUS_TONE, tickerText } from './status';
+import { ApiError } from '../../api/client';
+
+function KillIndicator() {
+  const s = useAdminStatus();
+  if (s.error) {
+    const off = !(s.error instanceof ApiError) || s.error.status === 0 || s.error.status >= 500;
+    return <Chip tone="amber" icon={<WifiOff size={12} />} className="shrink-0" >{off ? 'API offline' : 'status n/a'}</Chip>;
+  }
+  if (!s.data) return null;
+  return s.data.killed
+    ? <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch engaged: open settings"><Chip tone="crit" icon={<OctagonX size={12} />}>KILL ON</Chip></Link>
+    : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1500px]:hidden"><span className="text-good">LLM live</span></Chip></Link>;
+}
+
+export function AppShell() {
+  const { runId, selected, select } = useActiveRunId();
+  const r = useRun(runId);
+  const status = useAdminStatus();
+  const nav = useNavigate();
+  const { toast } = useToast();
+  const pause = usePauseRun(), resume = useResumeRun(), stop = useStopRun(), unkill = useUnkill();
+  const run = r.run;
+
+  // a stale stored id (db wiped, unknown id) must not stick forever
+  useEffect(() => { if (r.notFound && selected) select(null); }, [r.notFound, selected, select]);
+
+  const live = !!run && !TERMINAL_RUN_STATUSES.includes(run.status);
+  const killed = status.data?.killed === true;
+  const decision = r.pendingDecision;
+  const act = <T,>(p: Promise<T>) => p.then(() => r.refresh()).catch((e: unknown) => toast(e instanceof Error ? e.message : 'Action failed', { tone: 'bad' }));
+
+  return (
+    <>
+      <a href="#main-content" className="absolute -left-[999px] top-2 z-[100] rounded-lg bg-accent px-3.5 py-2 text-white focus:left-2">Skip to content</a>
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><div className="ambient-blob absolute -right-[18vw] -top-[20vw] h-[46vw] w-[46vw] rounded-full blur-[70px]" style={{ background: 'radial-gradient(circle, rgba(0,113,227,0.08), transparent 70%)' }} /></div>
+
+      <header className="sticky top-0 z-[12] flex h-16 items-center gap-4 border-b border-line bg-surface px-7 max-[900px]:gap-3 max-[900px]:px-3.5">
+        <Link to="/overview" aria-label="Agent Arena home" className="flex shrink-0 items-center gap-2.5 text-ink no-underline">
+          <div aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-accent text-white"><Swords size={15} /></div>
+          <div className="font-display text-[16.5px] font-bold tracking-tight">Agent Arena</div>
+        </Link>
+        <NavPill dotFor={decision ? '/decision' : undefined} />
+        <KillIndicator />
+        <button type="button" onClick={() => nav(run ? '/live' : '/new')} aria-label="Agent under test and active run"
+          className="flex max-w-[190px] shrink-0 cursor-pointer items-center gap-2 overflow-hidden whitespace-nowrap rounded-full border border-line bg-surface-2 py-1.5 pl-1.5 pr-3 text-[13px] font-semibold text-ink transition hover:border-ink/20 hover:shadow-[0_3px_10px_-4px_var(--shadow-2)] active:scale-[0.97]">
+          <span aria-hidden className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-accent font-display text-[11px] font-bold text-white">{(run?.current_version ?? run?.start_version ?? 'A').charAt(0).toUpperCase()}</span>
+          <span className="truncate max-[900px]:hidden">{run ? `${run.current_version} · ${STATUS_LABEL[run.status].toLowerCase()}` : 'No run yet'}</span>
+        </button>
+      </header>
+
+      <div className="sticky top-16 z-[11]">
+        {run && (
+          <div className="flex min-h-[46px] flex-wrap items-center gap-3.5 border-b border-line bg-surface px-7 py-2 text-[12.5px] max-[900px]:px-3.5">
+            <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
+            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
+            <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
+            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{run.calls_used}/{run.calls_cap || '?'} calls</span>
+            {live && (
+              <>
+                {run.status === 'paused'
+                  ? <Button size="sm" icon={<Play size={14} />} loading={resume.isPending} onClick={() => act(resume.mutateAsync(run.id))}>Resume</Button>
+                  : <Button size="sm" icon={<Pause size={14} />} loading={pause.isPending} disabled={run.status === 'awaiting_decision'} onClick={() => act(pause.mutateAsync(run.id))} title="Takes effect at the next stage boundary">Pause</Button>}
+                <Button size="sm" variant="danger" icon={<Square size={13} />} loading={stop.isPending} onClick={() => { if (window.confirm('Stop this run?')) void act(stop.mutateAsync(run.id)); }}>Stop</Button>
+              </>
+            )}
+          </div>
+        )}
+        {killed && (
+          <Banner tone="bad" icon={<OctagonX size={16} />} actions={<Button size="sm" loading={unkill.isPending} onClick={() => act(unkill.mutateAsync())}>Disarm and resume</Button>}>
+            <b>Kill switch engaged.</b> All LLM calls are halted. No further spend until you disarm it.
+          </Banner>
+        )}
+        {decision && (
+          <Banner tone="warn" icon={<GitCompare size={16} />} actions={<Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : 'Review diff'}</Button>}>
+            {decision.kind === 'baseline_low'
+              ? <><b>Baseline pass rate is low.</b> The run is waiting for you to continue or stop.</>
+              : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> The run is waiting for your decision.</>}
+          </Banner>
+        )}
+        {r.error && !r.notFound && runId && <Banner tone="warn" icon={<TriangleAlert size={16} />}>Cannot reach run {runId.slice(0, 8)}: {r.error.message}. Retrying.</Banner>}
+      </div>
+
+      <main id="main-content" className="relative mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
+    </>
+  );
+}

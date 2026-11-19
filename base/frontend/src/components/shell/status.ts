@@ -1,0 +1,28 @@
+import type { Run, RunEvent, RunStatus } from '../../api/types';
+import type { Tone } from '../ui';
+
+export const STATUS_TONE: Record<RunStatus, Tone> = { queued: 'neutral', running: 'good', paused: 'amber', awaiting_decision: 'amber', completed: 'good', stopped: 'neutral', failed: 'flagged', killed: 'flagged', interrupted: 'amber' };
+export const STATUS_LABEL: Record<RunStatus, string> = { queued: 'Queued', running: 'Running', paused: 'Paused', awaiting_decision: 'Waiting for you', completed: 'Completed', stopped: 'Stopped', failed: 'Failed', killed: 'Killed', interrupted: 'Interrupted' };
+export const isActiveStatus = (s?: RunStatus) => s === 'running' || s === 'awaiting_decision';
+
+/** One-line description of the newest event (for the run bar ticker). */
+export function tickerText(run: Run | null, events: RunEvent[]): string {
+  if (!run) return '';
+  if (run.status === 'awaiting_decision') return run.pending_decision?.kind === 'baseline_low' ? 'Baseline pass rate is low: continue or stop?' : 'A patch is ready: your decision is needed.';
+  const e = events[events.length - 1];
+  if (!e) return run.stage ? `stage: ${run.stage}` : 'starting';
+  const p = e.payload as Record<string, unknown>;
+  const msg = typeof p.message === 'string' ? p.message : null;
+  const stage = e.stage ?? '';
+  switch (e.kind) {
+    case 'stage_start': return `${stage} started`;
+    case 'stage_end': return `${stage} finished`;
+    case 'progress': return `${stage} in progress`;
+    case 'decision_needed': return 'decision needed';
+    case 'decision_made': return 'decision recorded';
+    case 'round_end': return `round ${String(p.round ?? '')} finished`;
+    case 'run_end': return `run ${String(p.status ?? 'ended')}`;
+    case 'error': return msg ? `error: ${msg}` : 'error';
+    default: return msg ?? e.kind.replace('_', ' ');
+  }
+}

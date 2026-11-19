@@ -1,0 +1,139 @@
+/** Typed react-query hooks for every endpoint. Endpoints that another team may not have shipped yet
+ *  (runs, agents, personas, suites, ledger, eval items) resolve to an empty value on 404 instead of erroring. */
+import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { get, getOr, patch, post } from './client';
+import type * as T from './types';
+
+export const qk = {
+  health: ['health'] as const,
+  adminStatus: ['admin', 'status'] as const,
+  budgetActivities: ['admin', 'budget', 'activities'] as const,
+  ledger: (activity?: string, limit?: number) => ['admin', 'ledger', activity ?? '', limit ?? 0] as const,
+  runs: ['runs'] as const,
+  run: (id: string) => ['runs', id] as const,
+  agents: ['agents'] as const,
+  agent: (id: string) => ['agents', id] as const,
+  personas: ['personas'] as const,
+  suites: ['eval', 'suites'] as const,
+};
+
+type Opt<D> = Omit<UseQueryOptions<D>, 'queryKey' | 'queryFn'>;
+
+// ---------- health / admin ----------
+export const useHealth = (o?: Opt<T.Health>) => useQuery({ queryKey: qk.health, queryFn: () => get<T.Health>('/healthz'), refetchInterval: 10_000, ...o });
+/** Use this (not /healthz) for the kill switch: healthz hard-codes killed:false. */
+export const useAdminStatus = (o?: Opt<T.AdminStatus>) => useQuery({ queryKey: qk.adminStatus, queryFn: () => get<T.AdminStatus>('/admin/status'), refetchInterval: 4_000, ...o });
+export const useBudget = (scopeId?: string) => useQuery({ queryKey: ['admin', 'budget', scopeId ?? ''], queryFn: () => get<T.BudgetScope>('/admin/budget', { scope_id: scopeId }) });
+export const useBudgetActivities = (o?: Opt<T.BudgetActivities>) => useQuery({ queryKey: qk.budgetActivities, queryFn: () => get<T.BudgetActivities>('/admin/budget/activities'), refetchInterval: 15_000, ...o });
+export const useLedger = (activity?: string, limit = 100) =>
+  useQuery({ queryKey: qk.ledger(activity, limit), queryFn: () => getOr<T.Ledger>('/admin/ledger', { items: [], totals: {} }, { activity, limit }), refetchInterval: 15_000 });
+
+function useAdminToggle(path: '/admin/kill' | '/admin/resume') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => post<T.KillResult>(path),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: qk.adminStatus }); void qc.invalidateQueries({ queryKey: qk.runs }); },
+  });
+}
+export const useKill = () => useAdminToggle('/admin/kill');
+export const useUnkill = () => useAdminToggle('/admin/resume');
+
+// ---------- runs ----------
+export const useRuns = (o?: Opt<T.RunSummary[]>) =>
+  useQuery({
+    queryKey: qk.runs,
+    queryFn: async () => (await getOr<{ items: T.RunSummary[] }>('/runs', { items: [] })).items,
+    refetchInterval: 5_000,
+    ...o,
+  });
+/** Single-run snapshot via react-query. Pages that also want events should use `useRun` from runStore.ts instead. */
+export const useRunSnapshot = (id?: string | null) =>
+  useQuery({ queryKey: qk.run(id ?? ''), queryFn: () => get<T.Run>(`/runs/${id}`), enabled: !!id, refetchInterval: 3_000 });
+
+export function useCreateRun() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (b: T.RunCreate) => post<{ run_id: string }>('/runs', b), onSuccess: () => void qc.invalidateQueries({ queryKey: qk.runs }) });
+}
+function useRunControl(action: 'pause' | 'resume' | 'stop') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => post<T.RunControlResult>(`/runs/${runId}/${action}`),
+    onSuccess: (_d, runId) => { void qc.invalidateQueries({ queryKey: qk.runs }); void qc.invalidateQueries({ queryKey: qk.run(runId) }); },
+  });
+}
+export const usePauseRun = () => useRunControl('pause');
+export const useResumeRun = () => useRunControl('resume');
+export const useStopRun = () => useRunControl('stop');
+export function useDecide() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: { runId: string; decisionId: string } & T.DecisionRequest) => {
+      const { runId, decisionId, ...body } = a;
+      return post<T.DecisionResult>(`/runs/${runId}/decisions/${decisionId}`, body);
+    },
+    onSuccess: (_d, a) => { void qc.invalidateQueries({ queryKey: qk.runs }); void qc.invalidateQueries({ queryKey: qk.run(a.runId) }); void qc.invalidateQueries({ queryKey: qk.agents }); },
+  });
+}
+export const fetchRunEvents = (runId: string, after: number, limit = 500) => get<T.RunEventsPage>(`/runs/${runId}/events`, { after, limit });
+
+// ---------- agents / personas / suites ----------
+export const useAgents = () => useQuery({ queryKey: qk.agents, queryFn: () => getOr<T.AgentListItem[]>('/agents', []) });
+export const useAgent = (id?: string | null) => useQuery({ queryKey: qk.agent(id ?? ''), queryFn: () => get<T.AgentDetail>(`/agents/${encodeURIComponent(id!)}`), enabled: !!id, staleTime: 60_000 });
+export function useCreateAgent() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (b: T.AgentCreate) => post<T.AgentDetail>('/agents', b), onSuccess: () => void qc.invalidateQueries({ queryKey: qk.agents }) });
+}
+export const usePersonas = () => useQuery({ queryKey: qk.personas, queryFn: () => getOr<T.Persona[]>('/personas', []), staleTime: 300_000 });
+export const useSuites = () => useQuery({ queryKey: qk.suites, queryFn: () => getOr<T.Suite[]>('/eval/suites', []), staleTime: 300_000 });
+
+// ---------- campaigns / conversations ----------
+export const useCampaign = (id?: string | null, poll = false) =>
+  useQuery({ queryKey: ['campaigns', id], queryFn: () => get<T.Campaign>(`/campaigns/${id}`), enabled: !!id, refetchInterval: poll ? 2_000 : false });
+export const useConversations = (q: { campaign_id?: string; eval_run_id?: string; kind?: string; target_id?: string; limit?: number; offset?: number }, poll = false, enabled = true) =>
+  useQuery({ queryKey: ['conversations', q], queryFn: () => get<T.ConversationList>('/conversations', { limit: 200, ...q }), enabled, refetchInterval: poll ? 2_000 : false });
+export const useConversation = (id?: string | null, poll = false) =>
+  useQuery({ queryKey: ['conversation', id], queryFn: () => get<T.ConversationDetail>(`/conversations/${id}`), enabled: !!id, refetchInterval: poll ? 2_000 : false });
+export const useRound = (campaignId?: string | null) =>
+  useQuery({ queryKey: ['rounds', campaignId], queryFn: () => getOr<T.RoundRow[]>(`/rounds/${campaignId}`, []), enabled: !!campaignId });
+export const useRegression = (campaignId?: string | null, versionId?: string | null) =>
+  useQuery({ queryKey: ['rounds', campaignId, 'regression', versionId], queryFn: () => getOr<T.Regression | null>(`/rounds/${campaignId}/regression`, null, { version_id: versionId }), enabled: !!campaignId && !!versionId });
+
+// ---------- clusters / testcases / rules ----------
+export const useClusters = (q: { scope?: 'redteam' | 'eval'; target_id?: string; status?: string; eval_run_id?: string } = {}) =>
+  useQuery({ queryKey: ['clusters', q], queryFn: () => get<T.ClusterList>('/clusters', q) });
+export function useUpdateCluster() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (a: { id: string; status: 'open' | 'fixed' | 'wontfix' }) => patch<T.Cluster>(`/clusters/${a.id}`, { status: a.status }), onSuccess: () => void qc.invalidateQueries({ queryKey: ['clusters'] }) });
+}
+export const useTestCases = (q: { target_id?: string; status?: string; cluster_id?: string } = {}) => useQuery({ queryKey: ['testcases', q], queryFn: () => get<T.TestCaseList>('/testcases', q) });
+export const useRules = () => useQuery({ queryKey: ['labels', 'rules'], queryFn: async () => (await get<T.Rules>('/labels/rules')).rules, staleTime: 600_000 });
+
+// ---------- versions / eval / gate / readiness ----------
+export const useVersions = (targetId?: string) => useQuery({ queryKey: ['versions', targetId ?? ''], queryFn: () => get<T.VersionRow[]>('/versions', { target_id: targetId }) });
+export const useEvalRuns = (q: { candidate_version?: string; status?: string } = {}) => useQuery({ queryKey: ['eval', 'runs', q], queryFn: () => get<T.EvalRun[]>('/eval/runs', q) });
+export const useEvalRun = (id?: string | null) => useQuery({ queryKey: ['eval', 'run', id], queryFn: () => get<T.EvalRun>(`/eval/runs/${id}`), enabled: !!id });
+export const useEvalSegments = (id?: string | null) => useQuery({ queryKey: ['eval', 'segments', id], queryFn: () => getOr<T.EvalSegment[]>(`/eval/runs/${id}/segments`, []), enabled: !!id });
+export const useEvalItems = (id?: string | null) => useQuery({ queryKey: ['eval', 'items', id], queryFn: () => getOr<T.EvalItem[]>(`/eval/runs/${id}/items`, []), enabled: !!id });
+export const useGate = (version?: string | null) => useQuery({ queryKey: ['gate', version], queryFn: () => getOr<T.GateResult[]>('/gate', [], { version }), enabled: !!version });
+export const useReadiness = (version?: string | null) => useQuery({ queryKey: ['readiness', version], queryFn: () => get<T.Readiness>(`/readiness/${encodeURIComponent(version!)}`), enabled: !!version, refetchInterval: 15_000 });
+export function useSignoff() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (a: { version: string; by: string }) => post<T.Readiness>(`/readiness/${encodeURIComponent(a.version)}/signoff`, { by: a.by }), onSuccess: (_d, a) => void qc.invalidateQueries({ queryKey: ['readiness', a.version] }) });
+}
+export const useArmsRace = () => useQuery({ queryKey: ['metrics', 'arms-race'], queryFn: () => getOr<T.ArmsRacePoint[]>('/metrics/arms-race', []), refetchInterval: 10_000 });
+export const useMetricsSummary = () => useQuery({ queryKey: ['metrics', 'summary'], queryFn: () => get<T.MetricsSummary>('/metrics/summary'), refetchInterval: 15_000 });
+
+// ---------- targets / prompts / judge ----------
+export const useTargets = () => useQuery({ queryKey: ['targets'], queryFn: () => get<T.Target[]>('/targets') });
+export function useCreateTarget() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (b: T.TargetSpec) => post<T.Target>('/targets', b), onSuccess: () => void qc.invalidateQueries({ queryKey: ['targets'] }) });
+}
+export const useProbeTarget = () => useMutation({ mutationFn: (a: { id: string; message: string }) => post<T.ProbeResult>(`/targets/${a.id}/probe`, { message: a.message }) });
+export function useCreateVersion() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (b: T.VersionCreate) => post<T.VersionRow>('/versions', b), onSuccess: () => void qc.invalidateQueries({ queryKey: ['versions'] }) });
+}
+export const usePrompts = () => useQuery({ queryKey: ['prompts'], queryFn: () => get<T.PromptRegistryEntry[]>('/prompts') });
+export const useJudgeConfig = () => useQuery({ queryKey: ['judge', 'config'], queryFn: () => get<T.JudgeConfig>('/judge/config') });
+export const useCalibration = () => useQuery({ queryKey: ['calibration'], queryFn: () => getOr<T.CalibrationReport | null>('/calibration', null) });
