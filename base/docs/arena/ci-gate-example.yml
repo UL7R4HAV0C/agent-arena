@@ -1,0 +1,13 @@
+# Example GitLab CI job for the Agent Arena promotion gate. Copy it into .gitlab-ci.yml of the agent repo.
+# Exit codes of the gate command: 0 pass, 1 fail, 2 inconclusive, 3 error.
+# Exit 1 fails the pipeline; exit 2 (inconclusive) is allowed to fail so a person can look at the report.
+# The default suite is "small" (cheap); add `--suite full` for the full suite.
+arena-gate:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    AGENT_VERSION: "$CI_COMMIT_SHORT_SHA"   # the version id registered with the arena
+  script:
+    - python -m agentbase.arena.cli gate --version "$AGENT_VERSION" --run-eval
+  allow_failure:
+    exit_codes: 2
