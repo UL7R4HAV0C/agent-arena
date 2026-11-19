@@ -117,6 +117,27 @@ def render_history(rows: list[dict]) -> None:
     )
 
 
+def render_readiness(api, version: str, recorded: bool) -> None:
+    st.subheader("Readiness")
+    resp = api.get(f"/readiness/{version}")
+    if load_error("readiness", resp):
+        return
+    ready = bool(resp.get("ready"))
+    st.markdown(f"## {':green[READY]' if ready else ':red[NOT READY]'}")
+    for c in resp.get("checks") or []:
+        st.markdown(f"- {'✅' if c.get('ok') else '❌'} **{c.get('name')}**: {c.get('detail')}")
+    by = st.text_input("Signed off by", key="signoff_by").strip()
+    if st.button("Human sign-off", key="signoff", disabled=recorded):
+        if not by:
+            st.error("Enter your name before signing off.")
+        else:
+            res = api.post(f"/readiness/{version}/signoff", json={"by": by})
+            if not load_error("the sign-off", res):
+                st.success(f"Sign-off recorded by {by}.")
+    if recorded:
+        st.caption("Sign-off is disabled in recorded mode.")
+
+
 def render_page(api) -> None:
     st.title("Gate")
     versions = api.get("/versions")
@@ -136,6 +157,8 @@ def render_page(api) -> None:
         st.success(f"Gate decided: {(res.get('status') or '').upper()}")
     if recorded:
         st.caption("Running the gate is disabled in recorded mode.")
+
+    render_readiness(api, version, recorded)
 
     history = api.get("/gate", version=version)
     if load_error("gate history", history):

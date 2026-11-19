@@ -133,6 +133,18 @@ def record(
         conversations(campaign_id=campaign_id)
     conversations()  # the Live page with a blank campaign box
 
+    # Round page: the latest attack campaign (its default), its round table and per-version regression
+    latest = _items(r.capture("/conversations", kind="attack", limit=1))
+    round_campaign = campaign_id or (
+        str(latest[0].get("campaign_id")) if latest and latest[0].get("campaign_id") else None
+    )
+    if round_campaign:
+        r.capture(f"/rounds/{round_campaign}")
+        for v in versions:
+            r.capture(f"/rounds/{round_campaign}/regression", version_id=v)
+    for v in versions:
+        r.capture(f"/readiness/{v}")
+
     r.capture("/testcases")
     r.capture("/clusters")
     r.capture("/clusters", scope="redteam")

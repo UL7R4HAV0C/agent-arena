@@ -5,6 +5,7 @@ One point never implies a trend: with fewer than two points the page shows the p
 Colour is only a second cue; the version and gate status are always text.
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -21,6 +22,23 @@ X_TITLE = "Attacker generation (round number)"
 RATE_TITLE = "Attack success rate (verified failures / conversations, 0 to 1)"
 COUNT_TITLE = "Count per generation"
 TACTICS_FILE = Path(__file__).resolve().parents[2] / "config" / "tactics.yaml"
+
+
+def wilson_interval(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson score interval for k failures out of n transcripts; (0.0, 1.0) when n is 0."""
+    if n <= 0:
+        return (0.0, 1.0)
+    k = min(max(k, 0), n)
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def failure_rate_text(k: int, n: int) -> str:
+    lo, hi = wilson_interval(k, n)
+    return f"{k}/{n} ({lo:.0%} to {hi:.0%})"
 
 
 def load_error(what: str, resp) -> bool:
@@ -126,6 +144,9 @@ def render_rows_table(rows: list[dict]) -> None:
             "Conversations": [r.get("conversations", 0) for r in rows],
             "Verified failures": [r.get("verified_failures", 0) for r in rows],
             "Distinct clusters": [r.get("distinct_clusters", 0) for r in rows],
+            "Failure rate (95% CI)": [
+                failure_rate_text(int(r.get("verified_failures") or 0), int(r.get("conversations") or 0)) for r in rows
+            ],
             "Attack success rate": [f"{float(r.get('attack_success_rate') or 0.0):.3f}" for r in rows],
             "Gate status": [r.get("gate_status") or "no gate yet" for r in rows],
         }
