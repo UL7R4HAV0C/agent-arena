@@ -473,3 +473,70 @@ class ArenaRoundRegression(Base):
     severity: Mapped[str] = mapped_column(Text, default="none", server_default="none")
     violated_rule_ids: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
     created_at: Mapped[datetime] = _created_at()
+
+
+class ArenaRun(Base):
+    """One orchestrated red-blue run (the closed loop driven from the UI). Events and decisions hang off it."""
+
+    __tablename__ = "arena_runs"
+    __table_args__ = (Index("ix_arena_runs_status", "status"), Index("ix_arena_runs_started", "started_at"))
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    # queued|running|paused|awaiting_decision|completed|stopped|failed|killed|interrupted
+    status: Mapped[str] = mapped_column(Text)
+    target_id: Mapped[str] = mapped_column(Text, default="own", server_default="own")
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    start_version: Mapped[str] = mapped_column(Text)
+    current_version: Mapped[str] = mapped_column(Text)
+    promoted_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    current_round: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    current_attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    stage: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    rounds: Mapped[list[Any]] = mapped_column(JSONB, default=list)  # RoundSummary list, updated as the run moves
+    campaign_ids: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)  # {"<round>": campaign uuid}
+    calls_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class ArenaRunEvent(Base):
+    """Append-only event log of a run. The monotone id is the SSE Last-Event-ID and the polling cursor."""
+
+    __tablename__ = "arena_run_events"
+    __table_args__ = (Index("ix_arena_run_events_run_id", "run_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("arena_runs.id", ondelete="CASCADE"))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    round: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stage: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class ArenaRunDecision(Base):
+    """A human decision a run waits for (kind patch: go/edit/reject; kind baseline_low: continue/stop)."""
+
+    __tablename__ = "arena_run_decisions"
+    __table_args__ = (Index("ix_arena_run_decisions_run", "run_id"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("arena_runs.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)  # patch | baseline_low
+    round: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(Text, default="pending", server_default="pending")
+    patch_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    parent_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recommendation: Mapped[str] = mapped_column(Text, default="", server_default="")
+    change_log: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    words_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    words_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    edited_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = _created_at()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

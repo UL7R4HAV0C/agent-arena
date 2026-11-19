@@ -1,4 +1,4 @@
-"""Arena tables: the metadata lists all 21 tables, and (when the DB is reachable and migrated) they work."""
+"""Arena tables: the metadata lists every arena table, and (when the DB is reachable and migrated) they work."""
 
 import uuid
 
@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "arena_replays", "arena_clusters", "arena_cluster_members", "arena_eval_runs", "arena_eval_items",
     "arena_segment_results", "arena_gate_results", "arena_labels", "arena_calibration_runs",
     "arena_llm_calls", "arena_kv", "arena_round_scripts", "arena_round_regressions",
+    "arena_runs", "arena_run_events", "arena_run_decisions",
 }  # fmt: skip
 
 

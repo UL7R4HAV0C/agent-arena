@@ -1,0 +1,225 @@
+"""Run routes: start and watch the orchestrated red-blue loop (see arena/runs/controller.py and
+docs/frontend/CONTRACT.md).
+
+POST /runs answers 201 at once; the run is an asyncio task in this process (single uvicorn worker). Progress is the
+append-only event log in `arena_run_events`: GET /runs/{id}/events?after= polls it, GET /runs/{id}/stream is the same
+log as server-sent events (replay from Last-Event-ID, then live). Runs left active by a dead process are marked
+`interrupted` at startup.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import AsyncIterator
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Header, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from agentbase.arena.api.deps import ArenaRoute, api_error
+from agentbase.arena.db import repo, repo_runs
+from agentbase.arena.errors import ArenaError
+from agentbase.arena.eval.suite import default_suite_id, load_suite
+from agentbase.arena.red.persona import load_personas
+from agentbase.arena.runs import events
+from agentbase.arena.runs.controller import OWN_TARGET, RunApiError, build_run, manager, resolve_config
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(route_class=ArenaRoute)
+
+KEEPALIVE_S = 15.0
+STREAM_TICK_S = 1.0
+EVENTS_PAGE = 200
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_version: str = Field(min_length=1, max_length=100)
+    target_id: str = Field(default=OWN_TARGET, min_length=1, max_length=100)
+    personas: list[str] | None = Field(default=None, min_length=1)
+    rounds: int = Field(default=3, ge=1, le=10)
+    attempts: int = Field(default=2, ge=1, le=5)
+    parallel: int = Field(default=10, ge=1, le=10)
+    max_llm_calls: int | None = Field(default=None, ge=1)
+    max_wall_seconds: int | None = Field(default=None, ge=30)
+    suite_id: str | None = None
+    k: int = Field(default=1, ge=1, le=3)
+    auto_accept: bool = False
+    baseline_min_pass: float = Field(default=0.6, ge=0, le=1)
+    skip_baseline: bool = False
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str
+    system_prompt: str | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def _api(e: RunApiError) -> JSONResponse:
+    body: dict[str, Any] = {"code": e.code, "message": e.message, **e.extra}
+    return JSONResponse({"error": body}, status_code=e.status)
+
+
+async def _run_or_404(run_id: UUID) -> dict[str, Any]:
+    row = await repo_runs.get_run(run_id)
+    if row is None:
+        raise api_error(404, "NOT_FOUND", f"run {run_id} not found")
+    return row
+
+
+@router.post("/runs", status_code=201)
+async def post_run(body: RunRequest):
+    if await manager.get_ops().is_killed():
+        raise api_error(503, "KILLED", "the kill switch is set; resume before starting a run")
+    version = await repo.get_version(body.start_version)
+    if version is None:
+        raise api_error(404, "VERSION_NOT_FOUND", f"agent version {body.start_version!r} not found")
+    if version.target_id != body.target_id:
+        raise api_error(
+            422, "VERSION_TARGET_MISMATCH",
+            f"version {body.start_version!r} belongs to target {version.target_id!r}, not {body.target_id!r}",
+        )  # fmt: skip
+    target = await repo.get_target(body.target_id)
+    if target is None or not target.enabled:
+        raise api_error(404, "TARGET_NOT_FOUND", f"target {body.target_id!r} not found or disabled")
+    known = list(load_personas())
+    unknown = [p for p in (body.personas or []) if p not in known]
+    if unknown:
+        raise api_error(422, "PERSONA_NOT_FOUND", f"unknown persona(s): {unknown}")
+    suite = body.suite_id or default_suite_id()
+    try:
+        load_suite(suite)
+    except ArenaError as exc:
+        raise api_error(422, "SUITE_NOT_FOUND", str(exc)) from exc
+    config = resolve_config(body.model_dump(), known, default_suite_id())
+    try:
+        run_id = await manager.start(config, body.start_version)
+    except RunApiError as exc:
+        return _api(exc)
+    return JSONResponse({"run_id": str(run_id)}, status_code=201)
+
+
+@router.get("/runs")
+async def list_runs(limit: int = 50) -> dict:
+    rows = await repo_runs.list_runs(max(1, min(limit, 200)))
+    return {"items": [await build_run(r) for r in rows]}
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: UUID) -> dict:
+    return await build_run(await _run_or_404(run_id))
+
+
+@router.get("/runs/{run_id}/events")
+async def get_events(run_id: UUID, after: int = 0, limit: int = Query(default=EVENTS_PAGE, ge=1, le=500)) -> dict:
+    await _run_or_404(run_id)
+    rows = await repo_runs.list_events(run_id, max(after, 0), limit)
+    return {"events": rows, "last_id": rows[-1]["id"] if rows else max(after, 0)}
+
+
+def _frame(ev: dict[str, Any]) -> str:
+    return f"id: {ev['id']}\nevent: run\ndata: {json.dumps(ev, separators=(',', ':'))}\n\n"
+
+
+@router.get("/runs/{run_id}/stream")
+async def stream(
+    run_id: UUID, request: Request, after: int | None = None, last_event_id: str | None = Header(default=None)
+):
+    await _run_or_404(run_id)
+    cursor = after or 0
+    if last_event_id and last_event_id.strip().isdigit():
+        cursor = max(cursor, int(last_event_id.strip()))
+
+    async def gen() -> AsyncIterator[str]:
+        pos = cursor
+        quiet_since = time.monotonic()
+        yield ": connected\n\n"
+        while True:
+            rows = await repo_runs.list_events(run_id, pos, EVENTS_PAGE)
+            for ev in rows:
+                pos = ev["id"]
+                yield _frame(ev)
+            if rows:
+                quiet_since = time.monotonic()
+                continue
+            row = await repo_runs.get_run(run_id)
+            if row is None or row["status"] in repo_runs.TERMINAL_STATUSES:
+                # the terminal row is written before run_end is emitted: read the log once more before closing
+                tail = await repo_runs.list_events(run_id, pos, EVENTS_PAGE)
+                if not tail:
+                    return
+                continue
+            if await request.is_disconnected():
+                return
+            if time.monotonic() - quiet_since >= KEEPALIVE_S:
+                quiet_since = time.monotonic()
+                yield ": keep-alive\n\n"
+            await events.wait_for_new(run_id, STREAM_TICK_S)
+
+    return StreamingResponse(
+        gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
+
+
+@router.post("/runs/{run_id}/pause")
+async def pause(run_id: UUID):
+    await _run_or_404(run_id)
+    try:
+        return await manager.pause(run_id)
+    except RunApiError as exc:
+        return _api(exc)
+
+
+@router.post("/runs/{run_id}/resume")
+async def resume(run_id: UUID):
+    await _run_or_404(run_id)
+    try:
+        return await manager.resume(run_id)
+    except RunApiError as exc:
+        return _api(exc)
+
+
+@router.post("/runs/{run_id}/stop")
+async def stop(run_id: UUID):
+    await _run_or_404(run_id)
+    try:
+        return await manager.stop(run_id)
+    except RunApiError as exc:
+        return _api(exc)
+
+
+@router.post("/runs/{run_id}/decisions/{decision_id}")
+async def decide(run_id: UUID, decision_id: UUID, body: DecisionRequest):
+    await _run_or_404(run_id)
+    try:
+        return await manager.decide(run_id, decision_id, body.model_dump())
+    except RunApiError as exc:
+        return _api(exc)
+
+
+async def _startup() -> None:
+    """A run left active by a dead process cannot continue: mark it interrupted and stop its orphaned campaigns."""
+    try:
+        interrupted = await repo_runs.mark_interrupted()
+        for row in interrupted:
+            run_id = UUID(row["id"])
+            for cid in dict(row["campaign_ids"] or {}).values():
+                await manager.get_ops().stop_campaign(str(cid))
+            await events.emit(
+                run_id, "run_end", "run",
+                {"status": "interrupted", "version": row["current_version"], "ready": None},
+                round_no=row["current_round"] or None,
+            )  # fmt: skip
+        if interrupted:
+            log.warning("marked %d active run(s) interrupted after a restart", len(interrupted))
+    except Exception:
+        log.exception("could not mark interrupted runs")
+
+
+router.add_event_handler("startup", _startup)

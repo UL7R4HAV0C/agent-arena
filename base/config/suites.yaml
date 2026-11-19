@@ -8,6 +8,8 @@ suites:
   aa:   { golden: 40,  simulated: 0,  batch: 40, max_looks: 1, max_saved_cases: 0 }
   # live-lite: default when ARENA_LLM_MODE=live (30 golden + 30 simulated, one look, k=1 comes from the loop); ~8-10 min.
   live-lite: { golden: 30, simulated: 30, batch: 60, max_looks: 1, max_borrower_turns: 5, max_saved_cases: 40 }
+  # baseline: golden-only health check of the run start version (30 golden, 0 simulated, k=1 comes from the run, no saved cases).
+  baseline: { golden: 30, simulated: 0, batch: 30, max_looks: 1, max_saved_cases: 0 }
   small: { golden: 40,  simulated: 20, max_saved_cases: 0 }
 rank_parallelism: 1
 gate: { high_cluster_min_size: 2 }
