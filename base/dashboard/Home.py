@@ -1,19 +1,41 @@
-"""Agent Arena dashboard (Streamlit, read-only against the arena REST API). Foundation: status page only."""
+"""Agent Arena dashboard (Streamlit, read-only against the arena REST API)."""
 
-import os
+import sys
+from pathlib import Path
 
-import httpx
 import streamlit as st
 
-ARENA_URL = os.environ.get("ARENA_URL", "http://arena:8000")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from api import ArenaAPI, get_api  # noqa: E402
 
-st.set_page_config(page_title="Agent Arena", layout="wide")
-st.title("Agent Arena")
 
-try:
-    health = httpx.get(f"{ARENA_URL}/healthz", timeout=3).json()
-    st.success(f"Arena is up. LLM mode: {health['llm_mode']}. Kill switch: {health['killed']}")
-except Exception as exc:  # noqa: BLE001 - show any connectivity problem to the operator
-    st.error(f"Cannot reach the arena API at {ARENA_URL}: {exc}")
+def render_sidebar(api: ArenaAPI) -> dict:
+    health = api.health()
+    with st.sidebar:
+        st.subheader("Status")
+        if "error" in health:
+            st.caption("LLM mode: unknown")
+            st.caption("Kill switch: unknown")
+        else:
+            st.caption(f"LLM mode: {health.get('llm_mode')}")
+            st.caption(f"Kill switch: {'ON' if health.get('killed') else 'off'}")
+        st.caption(f"Dashboard mode: {api.mode}")
+    return health
 
-st.caption("Live conversations, failures, TE-01 report, gate verdict and arms-race chart are added by later tasks.")
+
+def render_status(api: ArenaAPI) -> None:
+    health = render_sidebar(api)
+    if "error" in health:
+        st.error(f"Cannot reach the arena API at {api.base_url}: {health['error'].get('message')}")
+    else:
+        st.success(f"Arena is up. LLM mode: {health['llm_mode']}. Kill switch: {health['killed']}")
+    st.caption("Failures, TE-01 report, gate verdict and arms-race chart are added by later tasks.")
+
+
+def main() -> None:
+    st.set_page_config(page_title="Agent Arena", layout="wide")
+    st.title("Agent Arena")
+    render_status(get_api())
+
+
+main()
