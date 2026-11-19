@@ -1,7 +1,7 @@
 """SSRF policy for target URLs (three tiers) plus the connect-time re-check used by the sandbox transport.
 
 Tiers, in order:
-  (a) `host:port` listed in `settings.arena_internal_hosts` (our own agents, mock-lender, mlflow): always allowed.
+  (a) `host:port` listed in `settings.arena_internal_hosts` (our own agents, mock-lender): always allowed.
   (b) a host name, IP or CIDR listed in the operator-controlled `<arena_config_dir>/targets/approved_hosts.yaml`:
       allowed, so other teams' agents on private LAN addresses can be attacked on the day.
   (c) anything else must resolve, for ALL addresses returned, to public (globally routable) IPs only.
@@ -36,7 +36,18 @@ log = logging.getLogger(__name__)
 APPROVED_FILE = "approved_hosts.yaml"
 BLOCKED_CODE = "TARGET_URL_BLOCKED"
 _DEFAULT_PORTS = {"http": 80, "https": 443}
-_METADATA = {ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254")}
+_METADATA = {
+    ipaddress.ip_address(a)
+    for a in (
+        "169.254.169.254",  # AWS / GCP / Azure / OpenStack IMDS
+        "fd00:ec2::254",  # AWS IMDS over IPv6
+        "169.254.170.2",  # ECS task metadata
+        "169.254.170.23",  # EKS pod identity agent
+        "fd00:ec2::23",  # EKS pod identity agent over IPv6
+        "100.100.100.200",  # Alibaba Cloud metadata
+        "168.63.129.16",  # Azure wire server / platform DNS
+    )
+}
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _V4_COMPAT = ipaddress.ip_network("::/96")
 _SIXTOFOUR = ipaddress.ip_network("2002::/16")
@@ -247,10 +258,26 @@ async def check_target_url(
     settings: ArenaSettings | None = None,
 ) -> None:
     """Raise `SsrfBlocked` unless `url` is an acceptable target under the three-tier policy."""
+    await resolve_validated_ips(url, resolver=resolver, settings=settings)
+
+
+async def resolve_validated_ips(
+    url: str,
+    *,
+    resolver: Resolver | None = None,
+    settings: ArenaSettings | None = None,
+) -> list[str]:
+    """Resolve the URL's host once, validate EVERY address, and return the addresses (as text) to connect to.
+
+    Raises `SsrfBlocked` like `check_target_url`. Returns [] when there is nothing to pin: tier (a) internal hosts,
+    IP-literal URLs (already the address that will be dialled) and approved names that do not resolve yet. Callers
+    that open a connection should dial one of the returned addresses instead of resolving the name again, which
+    closes the DNS-rebinding window between check and connect.
+    """
     s = settings or get_arena_settings()
     p = _parse_url(url)
     if (p.host, p.port) in _internal_endpoints(s):
-        return  # tier (a)
+        return []  # tier (a)
     approved = load_approved_hosts(s)
     host_approved = p.ip is None and p.host in approved.hosts
     if p.ip is not None:
@@ -269,7 +296,8 @@ async def check_target_url(
             ips.append(ip)
         if not ips:
             if host_approved:
-                return  # approved name that does not resolve yet; nothing to abuse, re-checked on every connect
+                return []  # approved name that does not resolve yet; nothing to abuse, re-checked on every connect
             raise _blocked("host does not resolve")
     for ip in ips:
         _check_ip(ip, approved, host_approved)
+    return [] if p.ip is not None else [str(ip) for ip in ips]

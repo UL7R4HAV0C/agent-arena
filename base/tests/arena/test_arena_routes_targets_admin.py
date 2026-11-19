@@ -306,6 +306,20 @@ def test_kill_and_resume_toggle_health_flag(client):
     assert asyncio.run(routes_admin.is_killed()) is False
 
 
+def test_admin_status_reports_real_kill_state_and_budget(client):
+    s = get_arena_settings()
+    body = client.get("/admin/status").json()
+    assert body == {
+        "killed": False,
+        "budget_calls_per_hour": s.arena_budget_calls_per_hour,
+        "llm_mode": s.arena_llm_mode,
+    }
+    client.post("/admin/kill")
+    assert client.get("/admin/status").json()["killed"] is True
+    client.post("/admin/resume")
+    assert client.get("/admin/status").json()["killed"] is False
+
+
 def test_admin_budget_shape_and_values(client):
     from agentbase.arena.llm.budget import get_budget_guard
 
@@ -403,3 +417,27 @@ def test_startup_hook_runs_bootstrap(monkeypatch):
     monkeypatch.setattr(routes_admin, "startup_bootstrap", fake)
     asyncio.run(routes_admin._startup())
     assert calls == ["boot"]
+
+
+def test_create_target_internal_host_requires_plain_http_chat(client):
+    tpl = target_body("own3", base_url="http://agents:8002", adapter="template_http",
+                      adapter_config={"session_mode": "client_id"})
+    r = client.post("/targets", json=tpl)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "INTERNAL_TARGET_RESTRICTED"
+    r = client.post("/targets", json=target_body("own4", base_url="http://agents:8002", adapter_config={"x": 1}))
+    assert r.status_code == 400
+    assert not ssrf.is_internal("http://mlflow:5000")  # no longer a target-eligible internal host
+
+
+def test_internal_version_endpoint_path_restricted(client):
+    client.post("/targets", json=target_body("own6", base_url="http://agents:8002"))
+    bad = version_body("vi1", target_id="own6", endpoint_url="http://agents:8002/anything")
+    assert client.post("/versions", json=bad).status_code == 400
+    ok = version_body("vi2", target_id="own6", endpoint_url="http://agents:8002/agents/vi2/chat")
+    assert client.post("/versions", json=ok).status_code == 201
+
+
+def test_probe_bad_template_config_is_422_not_500(client):
+    client.post("/targets", json=target_body("tpl", adapter="template_http", adapter_config={"nope": 1}))
+    r = client.post("/targets/tpl/probe")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "ADAPTER_CONFIG_INVALID"

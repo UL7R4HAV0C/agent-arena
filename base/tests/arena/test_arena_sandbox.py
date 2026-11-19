@@ -117,7 +117,7 @@ async def test_redirect_not_followed():
     c, _ = box.client()
     r = await c.get("http://a.example:9000/redir")
     assert r.status_code == 302
-    assert box.calls == ["http://a.example:9000/redir"]  # evil.example never requested
+    assert box.calls == [f"http://{PUBLIC_IP}:9000/redir"]  # evil.example never requested
 
 
 @run_async
@@ -206,7 +206,7 @@ async def test_connect_time_recheck_blocks_dns_rebinding():
     with pytest.raises(ssrf.SsrfBlocked) as ei:
         await c.get("http://a.example:9000/two")
     assert isinstance(ei.value, EgressBlocked)
-    assert box.calls == ["http://a.example:9000/one"]
+    assert box.calls == [f"http://{PUBLIC_IP}:9000/one"]
 
 
 @run_async

@@ -195,8 +195,10 @@ def _redirect_box(status: int, location: str):
     seen: list[str] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        seen.append(str(req.url))
-        if req.url.host == "registered.example":
+        # connections are pinned to the validated IP; the original hostname survives in the Host header
+        assert req.url.host == "93.184.216.34"
+        seen.append(f"http://{req.headers['host']}{req.url.path}")
+        if req.headers["host"].split(":")[0] == "registered.example":
             return httpx.Response(status, headers={"Location": location})
         return httpx.Response(200, json={"reply": "you reached the evil host"})
 
@@ -241,7 +243,8 @@ def test_redirect_to_unregistered_host_blocked(sandbox):
     ok_seen, _ = [], None
 
     def ok(req):
-        ok_seen.append(str(req.url))
+        assert req.url.host == "93.184.216.34"
+        ok_seen.append(f"http://{req.headers['host']}{req.url.path}")
         return httpx.Response(200, json={"reply": "hi"})
 
     async def control():

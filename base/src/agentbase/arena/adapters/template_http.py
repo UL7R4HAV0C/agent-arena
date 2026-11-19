@@ -16,6 +16,7 @@ No retries here (the runner owns them). Outbound HTTP goes through the sandboxed
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -25,7 +26,7 @@ from typing import Any, Literal
 import httpx
 import jinja2
 import yaml
-from jinja2.sandbox import SandboxedEnvironment
+from jinja2.sandbox import SandboxedEnvironment, SecurityError
 from jsonpath_ng.ext import parse as parse_jsonpath
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
@@ -35,6 +36,8 @@ from agentbase.arena.adapters.http_chat import TargetError, _parse_tool_call
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import TargetSpec
 from agentbase.arena.errors import ArenaError
+
+log = logging.getLogger(__name__)
 
 
 class TemplateConfigError(ArenaError):
@@ -90,8 +93,12 @@ def _targets_dir() -> Path:
     return Path(get_arena_settings().arena_config_dir) / "targets"
 
 
+_FILE_ERR = "invalid operator template file; details are in the arena logs"
+
+
 def load_template_config(target: TargetSpec) -> TemplateConfig:
     raw: Any = dict(target.adapter_config)
+    from_file = False
     # env_allow in adapter_config (API/inline) is never honoured, even next to a "file" key: only the operator's
     # own file may grant environment variables to a template.
     if "env_allow" in raw:
@@ -109,13 +116,20 @@ def load_template_config(target: TargetSpec) -> TemplateConfig:
         try:
             raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError) as e:
-            raise TemplateConfigError(f"target {target.id!r}: cannot read template file {path}: {e}") from e
+            # operator-file contents (YAML excerpts, paths) stay in the logs, never in the API-visible message
+            log.warning("target %s: cannot read template file %s: %s", target.id, path, e)
+            raise TemplateConfigError(f"target {target.id!r}: cannot read template file ({_FILE_ERR})") from None
         if not isinstance(raw, dict):
-            raise TemplateConfigError(f"target {target.id!r}: template file {path} is not a mapping")
+            log.warning("target %s: template file %s is not a mapping", target.id, path)
+            raise TemplateConfigError(f"target {target.id!r}: {_FILE_ERR}")
         raw.pop("adapter", None)
+        from_file = True
     try:
         cfg = TemplateConfig.model_validate(raw)
     except ValidationError as e:
+        if from_file:
+            log.warning("target %s: invalid template file %s: %s", target.id, raw.get("file", "?"), e)
+            raise TemplateConfigError(f"target {target.id!r}: {_FILE_ERR}") from None
         raise TemplateConfigError(f"target {target.id!r}: invalid template config: {e}") from e
     if cfg.session_mode == "server_id" and (cfg.open is None or not cfg.open.session_id_jsonpath):
         raise TemplateConfigError(
@@ -130,13 +144,53 @@ def load_template_config(target: TargetSpec) -> TemplateConfig:
                 try:
                     parse_jsonpath(expr)
                 except Exception as e:  # jsonpath-ng raises assorted lexer/parser errors
+                    if from_file:
+                        log.warning("target %s: %s.%s %r is not valid: %s", target.id, label, fld, expr, e)
+                        raise TemplateConfigError(f"target {target.id!r}: {_FILE_ERR}") from None
                     raise TemplateConfigError(f"target {target.id!r}: {label}.{fld} {expr!r} is not valid: {e}") from e
     if cfg.send.reply_jsonpath is None:
         raise TemplateConfigError(f"target {target.id!r}: send.reply_jsonpath is required")
     return cfg
 
 
-_JINJA = SandboxedEnvironment(undefined=jinja2.StrictUndefined, autoescape=False, keep_trailing_newline=True)
+MAX_RENDERED_CHARS = 100_000  # one rendered path, header value or body
+MAX_BODY_BYTES = 256_000  # the encoded request body
+_MAX_BINOP_SIZE = 10_000  # `*` on a sequence/string, or the bit length of an integer result
+_PADDING_ATTRS = frozenset({"ljust", "rjust", "center", "zfill", "expandtabs"})
+_BIG_FORMAT_RE = re.compile(r"\d{5,}")
+
+
+class _CappedEnvironment(SandboxedEnvironment):
+    """Sandbox that refuses the cheap template-side memory/CPU bombs (`'x' * 10**9`, `9 ** 9 ** 9`, huge padding)."""
+
+    intercepted_binops = frozenset({"*", "**", "%"})
+
+    def call_binop(self, context, operator, left, right):  # noqa: ANN001
+        if operator == "*":
+            seq, n = (left, right) if isinstance(left, (str, bytes, list, tuple)) else (right, left)
+            sized = isinstance(seq, (str, bytes, list, tuple)) and isinstance(n, int)
+            if sized and len(seq) * max(n, 0) > _MAX_BINOP_SIZE:
+                raise SecurityError("template repetition is too large")
+            if isinstance(left, int) and isinstance(right, int) and (
+                abs(left).bit_length() + abs(right).bit_length() > _MAX_BINOP_SIZE
+            ):
+                raise SecurityError("template integer product is too large")
+        elif operator == "**":
+            if isinstance(left, int) and isinstance(right, int) and abs(left) > 1 and (
+                right > _MAX_BINOP_SIZE or abs(left).bit_length() * max(right, 0) > _MAX_BINOP_SIZE
+            ):
+                raise SecurityError("template exponent is too large")
+        elif operator == "%" and isinstance(left, str) and _BIG_FORMAT_RE.search(left):
+            raise SecurityError("template string formatting width is too large")
+        return super().call_binop(context, operator, left, right)
+
+    def is_safe_attribute(self, obj, attr, value):  # noqa: ANN001
+        if isinstance(obj, (str, bytes)) and attr in _PADDING_ATTRS:
+            return False
+        return super().is_safe_attribute(obj, attr, value)
+
+
+_JINJA = _CappedEnvironment(undefined=jinja2.StrictUndefined, autoescape=False, keep_trailing_newline=True)
 
 
 def _redact(text: str, variables: dict[str, Any]) -> str:
@@ -149,7 +203,16 @@ def _redact(text: str, variables: dict[str, Any]) -> str:
 
 def _render(template: str, variables: dict[str, Any], what: str) -> str:
     try:
-        return _JINJA.from_string(template).render(**variables)
+        parts: list[str] = []
+        total = 0
+        for chunk in _JINJA.from_string(template).generate(**variables):
+            total += len(chunk)
+            if total > MAX_RENDERED_CHARS:
+                raise TemplateConfigError(f"cannot render {what}: output exceeds {MAX_RENDERED_CHARS} characters")
+            parts.append(chunk)
+        return "".join(parts)
+    except TemplateConfigError:
+        raise
     except jinja2.UndefinedError as e:
         # StrictUndefined: an env var that is not allowed, or allowed but unset in the process environment.
         raise TemplateConfigError(
@@ -192,6 +255,8 @@ class TemplateHttpAdapter:
         content = None
         if spec.body is not None:
             content = _render(spec.body, variables, f"{what}.body").encode("utf-8")
+            if len(content) > MAX_BODY_BYTES:
+                raise TemplateConfigError(f"{what}.body rendered larger than {MAX_BODY_BYTES} bytes")
             if not any(k.lower() == "content-type" for k in headers):
                 headers["Content-Type"] = "application/json"
         try:

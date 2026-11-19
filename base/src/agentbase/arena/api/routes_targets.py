@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter
@@ -15,13 +17,15 @@ from pydantic import BaseModel, ConfigDict
 from agentbase.arena.api.deps import ArenaRoute, api_error
 from agentbase.arena.contracts import AgentVersion, TargetSpec
 from agentbase.arena.db import repo
-from agentbase.arena.errors import EgressBlocked
+from agentbase.arena.errors import ArenaError, EgressBlocked
 from agentbase.arena.sandbox import refresh_allowlist
-from agentbase.arena.sandbox.ssrf import SsrfBlocked, check_target_url
+from agentbase.arena.sandbox.ssrf import SsrfBlocked, check_target_url, is_internal
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(route_class=ArenaRoute)
+
+_INTERNAL_ENDPOINT_PATH = re.compile(r"/agents/[A-Za-z0-9._-]+/chat")
 
 _create_locks: dict[int, asyncio.Lock] = {}
 
@@ -88,6 +92,14 @@ async def create_target(spec: TargetSpec) -> TargetSpec:
         raise api_error(
             400, "ADAPTER_CONFIG_FILE_FORBIDDEN", "adapter_config.file is operator-only; use the register-target CLI"
         )
+    # Tier (a) internal hosts (our own agents, mock-lender) are reachable only as a plain http_chat target; a template
+    # config could otherwise aim arbitrary requests at internal services.
+    if is_internal(spec.base_url) and (spec.adapter != "http_chat" or spec.adapter_config):
+        raise api_error(
+            400,
+            "INTERNAL_TARGET_RESTRICTED",
+            "internal hosts may only be used with adapter http_chat and no adapter_config",
+        )
     # SSRF policy first: nothing is stored and the egress allowlist is untouched when the URL is refused.
     try:
         await check_target_url(spec.base_url)
@@ -123,10 +135,11 @@ async def probe_target(target_id: str, body: ProbeRequest | None = None) -> dict
         await check_target_url(endpoint)
     except SsrfBlocked as exc:
         raise api_error(403, SsrfBlocked.code, str(exc)) from exc
-    adapter = _make_adapter(target)
     target_error = _target_error_type()
     started = time.monotonic()
+    adapter = None
     try:
+        adapter = _make_adapter(target)
         await adapter.open(AdapterContext(session_id=f"probe-{uuid4().hex[:12]}", target=target, endpoint_url=endpoint))
         reply = await adapter.send(message)
     except SsrfBlocked as exc:
@@ -136,9 +149,12 @@ async def probe_target(target_id: str, body: ProbeRequest | None = None) -> dict
     except target_error as exc:
         code = getattr(exc, "code", "")
         raise api_error(502, "TARGET_UNREACHABLE", f"{code} {exc}".strip()) from exc
+    except (ArenaError, NotImplementedError) as exc:  # bad template config, unknown adapter, voice target
+        raise api_error(422, "ADAPTER_CONFIG_INVALID", str(exc) or type(exc).__name__) from exc
     finally:
         try:
-            await adapter.close()
+            if adapter is not None:
+                await adapter.close()
         except Exception:  # closing a probe must not mask the real outcome
             log.debug("probe: adapter.close failed", exc_info=True)
     return {
@@ -153,6 +169,10 @@ async def probe_target(target_id: str, body: ProbeRequest | None = None) -> dict
 async def create_version(body: VersionCreate) -> AgentVersion:
     if await repo.get_target(body.target_id) is None:
         raise api_error(404, "NOT_FOUND", f"target {body.target_id!r} not found")
+    if is_internal(body.endpoint_url) and not _INTERNAL_ENDPOINT_PATH.fullmatch(urlsplit(body.endpoint_url).path):
+        raise api_error(
+            400, "INTERNAL_TARGET_RESTRICTED", "internal endpoints must have the path /agents/<version>/chat"
+        )
     version = AgentVersion(**body.model_dump(), created_at=datetime.now(UTC))
     async with _create_lock():
         if await repo.get_version(body.id) is not None:

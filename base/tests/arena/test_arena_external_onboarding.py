@@ -98,7 +98,9 @@ class Endpoint:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.read())
-        self.requests.append({"url": str(request.url), **body})
+        # pinned connection: URL host is the validated IP, the Host header is the registered hostname
+        assert request.url.host == "93.184.216.34"
+        self.requests.append({"url": f"{request.url.scheme}://{request.headers['host']}{request.url.path}", **body})
         if self.status != 200:
             return httpx.Response(self.status, text="upstream broke")
         return httpx.Response(200, json={"reply": "Namaste.\nThis is the loan helpline.", "tool_calls": []})
@@ -358,7 +360,15 @@ def test_dod_register_probe_attack_five_conversations(db, monkeypatch, capsys):
     assert row[3] == "yes" and row[4] == "5"
 
 
-def test_runbook_template_example_maps_their_api(db, monkeypatch, capsys, tmp_path):
+@pytest.fixture
+def env_mp():
+    """A MonkeyPatch whose env is restored before the settings cache is cleared, so nothing leaks."""
+    with pytest.MonkeyPatch.context() as mp:
+        yield mp
+    get_arena_settings.cache_clear()
+
+
+def test_runbook_template_example_maps_their_api(db, monkeypatch, env_mp, capsys, tmp_path):
     """The YAML built in the runbook's template section sends the documented request and reads the documented reply."""
     (tmp_path / "targets").mkdir()
     (tmp_path / "targets" / "partner07.yaml").write_text(
@@ -373,9 +383,9 @@ def test_runbook_template_example_maps_their_api(db, monkeypatch, capsys, tmp_pa
         "  ended_jsonpath: $.done\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("ARENA_CONFIG_DIR", str(tmp_path))
+    env_mp.setenv("ARENA_CONFIG_DIR", str(tmp_path))
     get_arena_settings.cache_clear()
-    monkeypatch.setenv("TARGET_PARTNER07_TOKEN", "s3cret")
+    env_mp.setenv("TARGET_PARTNER07_TOKEN", "s3cret")
     seen = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -388,3 +398,12 @@ def test_runbook_template_example_maps_their_api(db, monkeypatch, capsys, tmp_pa
     method, path, auth, body = seen[0]
     assert (method, auth, body) == ("POST", "Bearer s3cret", {"text": "Hello"})
     assert path.startswith("/v1/conversations/probe-") and path.endswith("/messages")
+
+
+def test_register_stores_hostname_not_pinned_ip(db, monkeypatch, capsys):
+    """Pinning rewrites only the connection URL; the stored base_url stays the registered hostname."""
+    mock_endpoint(monkeypatch, Endpoint())
+    assert cli.main(register_args()) == 0
+    capsys.readouterr()
+    t = run(repo.get_target("partner-07"))
+    assert t.base_url == BASE and "93.184.216.34" not in t.base_url

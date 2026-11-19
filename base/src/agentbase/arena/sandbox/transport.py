@@ -19,7 +19,7 @@ import httpx
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import TargetSpec
 from agentbase.arena.errors import EgressBlocked
-from agentbase.arena.sandbox.ssrf import Resolver, check_target_url
+from agentbase.arena.sandbox.ssrf import Resolver, resolve_validated_ips
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +131,19 @@ class Allowlist:
         return ep is not None and ep in self._static
 
 
+def _pin(request: httpx.Request, ip: str) -> httpx.Request:
+    """A copy of `request` that dials `ip`, keeping the Host header and the TLS server name (SNI + cert check)."""
+    host = request.url.host
+    extensions = {**request.extensions, "sni_hostname": host}
+    return httpx.Request(
+        request.method,
+        request.url.copy_with(host=ip),
+        headers=request.headers,  # already carries Host: <original name>[:port]
+        stream=request.stream,
+        extensions=extensions,
+    )
+
+
 class SandboxedTransport(httpx.AsyncBaseTransport):
     def __init__(
         self,
@@ -150,8 +163,11 @@ class SandboxedTransport(httpx.AsyncBaseTransport):
             raise EgressBlocked(f"egress to {url} blocked: host:port is not on the sandbox allowlist")
         if not self._allowlist.is_static(url):
             # Defence against DNS rebinding: a name that was public when the target was registered may point at an
-            # internal service now, so resolve again and apply the full policy on every request.
-            await check_target_url(url, resolver=self._resolver)
+            # internal service now, so resolve again, apply the full policy, and then connect to the exact address
+            # that was validated (never resolve a second time). Host header and TLS server name stay the original.
+            ips = await resolve_validated_ips(url, resolver=self._resolver)
+            if ips:
+                request = _pin(request, ips[0])
         return await self._inner.handle_async_request(request)
 
     async def aclose(self) -> None:
