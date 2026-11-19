@@ -50,7 +50,7 @@ log = logging.getLogger(__name__)
 __all__ = ["SavedCaseError", "SavedCaseOutcome", "outcomes", "reset_state", "run_saved_cases"]
 
 WALL_FRACTION = 0.8
-CASE_CONCURRENCY = 2  # cases in flight at once; baseline and candidate of one case run together
+CASE_CONCURRENCY = 6  # cases in flight at once; baseline and candidate of one case run together
 
 State = Literal["regressed", "fixed", "still_open", "clean", "undetermined"]
 
@@ -229,12 +229,17 @@ async def run_saved_cases(eval_run_id: UUID) -> list[SavedCaseOutcome]:
         same = run.baseline_version == run.candidate_version
         done = _split(await _run_replays(eval_run_id), run.baseline_version, run.candidate_version)
         scope = scope_for("eval", eval_run_id)
+        # judge replays with the run's own k (not the global eval k=3): 3x fewer judge calls at k=1, and baseline
+        # replays then share the run's judge_config_hash so `_cached_baseline` can actually hit
+        meta = await repo_eval.get_eval_meta(eval_run_id) or {}
+        k = int(meta.get("ensemble_k") or 0) or None
         stop = asyncio.Event()
         sem = asyncio.Semaphore(CASE_CONCURRENCY)
 
         async def side(tc: TestCase, version: str, attempt: int) -> None:
             await replay_once(
-                tc, version_id=version, attempt=attempt, purpose="regression", eval_run_id=eval_run_id, scope_id=scope
+                tc, version_id=version, attempt=attempt, purpose="regression", eval_run_id=eval_run_id, scope_id=scope,
+                ensemble_k=k,
             )
 
         async def one(tc: TestCase) -> None:

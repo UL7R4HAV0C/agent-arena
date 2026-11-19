@@ -16,6 +16,7 @@ activities:
   loop:        {sarvam_calls: 1270, deepseek_calls: 345}     # patcher loop, one round
   external:    {sarvam_calls: 415,  deepseek_calls: 330}     # other teams' agents
   demo:        {sarvam_calls: 150,  deepseek_calls: 25}      # live demo beats, rehearsal and real
+  playground:  {sarvam_calls: 200,  deepseek_calls: 0}        # UI playground chat messages (1 call counted per message; the agents service makes the real LLM calls)
 total:
   sarvam_calls: 11700
   deepseek_calls: 3350

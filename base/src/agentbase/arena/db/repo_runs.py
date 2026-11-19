@@ -120,6 +120,60 @@ async def list_runs(limit: int = 50) -> list[dict[str, Any]]:
     return await repo._run(fn)
 
 
+_ACTIVITY_NAME = {"loop": "patch", "external": "redteam", "aa": "eval"}
+# scopes that carry no run-unique id (patch / cluster triage): attributed by the run's time window (one run at a time)
+_WINDOW_PREFIXES = ("loop:", "triage:")
+
+
+def run_scope_filter(run: dict[str, Any]) -> Any:
+    """SQL condition selecting the arena_llm_calls rows attributable to the run: its campaigns (`redteam:`/
+    `external:<campaign>`, judge calls share that scope), its eval runs (`eval:<id>`, `triage:<id>`), its persona
+    regressions (`regression:<campaign>:...`), plus patch/triage scopes inside the run's time window."""
+    from sqlalchemy import and_, or_
+
+    c = m.ArenaLlmCall
+    cids = [v for v in (run.get("campaign_ids") or {}).values() if v]
+    eids = [v for v in (run.get("summary") or {}).get("eval_run_ids", []) if v]
+    exact = [f"{a}:{x}" for x in cids for a in ("redteam", "external")]
+    exact += [f"{a}:{x}" for x in eids for a in ("eval", "triage")]
+    conds = [c.scope_id.in_(exact)] if exact else []
+    conds += [c.scope_id.like(f"regression:{x}:%") for x in cids]
+    t0 = datetime.fromisoformat(run["started_at"]) if run.get("started_at") else None
+    if t0 is not None:
+        t1 = datetime.fromisoformat(run["ended_at"]) if run.get("ended_at") else datetime.now(UTC)
+        win = or_(*[c.scope_id.like(f"{p}%") for p in _WINDOW_PREFIXES])
+        conds.append(and_(win, c.created_at >= t0, c.created_at <= t1))
+    return or_(*conds) if conds else None
+
+
+async def run_llm_usage(run: dict[str, Any]) -> dict[str, Any]:
+    """{calls, tokens, by_activity} over every LLM call attributable to the run (all providers, fake included)."""
+    cond = run_scope_filter(run)
+    if cond is None:
+        return {"calls": 0, "tokens": 0, "by_activity": {}}
+
+    def fn(s: Session) -> dict[str, Any]:
+        c = m.ArenaLlmCall
+        q = (
+            select(
+                c.scope_id, func.count(), func.coalesce(func.sum(c.input_tokens + c.output_tokens), 0)
+            )
+            .where(cond)
+            .group_by(c.scope_id)
+        )
+        by: dict[str, int] = {}
+        calls = tokens = 0
+        for scope, n, tok in s.execute(q):
+            prefix = scope.split(":", 1)[0]
+            name = _ACTIVITY_NAME.get(prefix, prefix)
+            by[name] = by.get(name, 0) + int(n)
+            calls += int(n)
+            tokens += int(tok)
+        return {"calls": calls, "tokens": tokens, "by_activity": by}
+
+    return await repo._run(fn)
+
+
 async def active_runs() -> list[dict[str, Any]]:
     def fn(s: Session) -> list[dict[str, Any]]:
         q = select(m.ArenaRun).where(m.ArenaRun.status.in_(ACTIVE_STATUSES))

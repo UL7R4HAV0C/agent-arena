@@ -106,7 +106,7 @@ class ArenaSettings(BaseSettings):
     arena_per_target_rps: float = 2.0
     arena_turn_timeout_s: int = 30
     arena_max_turns: int = 10
-    arena_llm_rpm: int = 60
+    arena_llm_rpm: int = 240  # was 60: the global bucket capped the gate's judge calls at ~65/min
     arena_budget_calls_per_hour: int = 4000
 
     # Verification and judging.

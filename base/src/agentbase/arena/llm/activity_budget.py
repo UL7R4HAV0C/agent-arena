@@ -19,7 +19,7 @@ from agentbase.arena.config import get_arena_settings
 
 log = logging.getLogger(__name__)
 
-ACTIVITIES = ("smoke", "labelset", "calibration", "eval", "redteam", "aa", "loop", "external", "demo")
+ACTIVITIES = ("smoke", "labelset", "calibration", "eval", "redteam", "aa", "loop", "external", "demo", "playground")
 PROVIDERS = ("sarvam", "deepseek")
 
 

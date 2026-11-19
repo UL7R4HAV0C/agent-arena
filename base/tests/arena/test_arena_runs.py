@@ -801,3 +801,47 @@ def test_edit_version_is_validated_written_and_registered(db, versions_dir):
         assert ei.value.code == "VERSION_EXISTS"
 
     asyncio.run(go())
+
+
+# ---- run-wide call accounting ---------------------------------------------------------------------
+
+
+@scenario({"severe": [True], "gates": ["pass"]})
+async def test_calls_used_counts_every_scope_of_the_run(h):
+    from agentbase.arena.db import models as m
+
+    rid = await h.start(auto_accept=True, skip_baseline=False)
+    run = await h.wait(rid, {"completed", "failed"})
+    assert run["status"] == "completed", run["error"]
+    cid = run["campaign_ids"]["1"]
+    eids = run["summary"]["eval_run_ids"]
+    assert len(eids) == 2  # baseline eval + gate eval were recorded
+    t0 = datetime.fromisoformat(run["started_at"])
+
+    def row(scope, role, tin, tout, at=None, n=1):
+        return [m.ArenaLlmCall(
+            scope_id=scope, role=role, provider="deepseek", model="x", input_tokens=tin, output_tokens=tout,
+            latency_ms=1, status="ok", created_at=at or t0,
+        ) for _ in range(n)]  # fmt: skip
+
+    rows = [
+        *row(f"redteam:{cid}", "judge", 10, 5, n=3),  # arena calls (attack + triage judge)
+        *row(f"eval:{eids[0]}", "judge", 10, 5, n=4),  # baseline
+        *row(f"eval:{eids[1]}", "simulator", 10, 5, n=2),  # gate
+        *row(f"triage:{eids[1]}", "judge", 10, 5),
+        *row(f"regression:{cid}:v0-p1:ab12cd34", "judge", 10, 5, n=2),
+        *row("loop:patch:v0", "patcher", 100, 50),  # no run id in the scope: attributed by time window
+        *row("loop:patch:v0", "patcher", 1, 1, at=datetime(2001, 1, 1, tzinfo=UTC)),  # outside the window
+        *row("eval:someone-else", "judge", 1, 1),  # another eval run: not ours
+    ]
+
+    def add(s):
+        s.add_all(rows)
+
+    await repo._run(add)
+    run = await h.run(rid)
+    assert run["calls_used"] == 3 + 4 + 2 + 1 + 2 + 1 == 13
+    by = run["calls_by_activity"]
+    assert by["redteam"] == 3 and by["eval"] == 6 and by["patch"] == 1 and by["regression"] == 2 and by["triage"] == 1
+    assert run["tokens_total"] == 12 * 15 + 150
+    assert run["calls_cap"] == 2 * 60 and run["calls_cap_scope"] == "arena"

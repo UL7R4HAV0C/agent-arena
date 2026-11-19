@@ -45,6 +45,7 @@ LLM_CALLS_PER_CONV = 60
 DEFAULT_WALL_S = 1700
 EXTERNAL_MAX_CONVERSATIONS, EXTERNAL_CONCURRENCY, EXTERNAL_RPS = 30, 2, 1.0
 EVOLVE_PLANS = 50
+PROGRESS_HEARTBEAT_S = 10.0  # a progress event at least this often during baseline / gate
 STAGES = ("agent", "baseline", "arena", "judge", "verify", "patch", "regress", "gate", "release")
 PATCH_ACTIONS = ("go", "edit", "reject")
 BASELINE_ACTIONS = ("continue", "stop")
@@ -95,13 +96,18 @@ async def build_run(row: dict[str, Any]) -> dict[str, Any]:
     """The `Run` object of the contract from a stored row (adds the pending decision and the call cap)."""
     cfg = row["config"]
     pending = await repo_runs.pending_decision(UUID(row["id"])) if row["status"] in repo_runs.ACTIVE_STATUSES else None
+    usage = await repo_runs.run_llm_usage(row)
+    by_activity = {a: usage["by_activity"].get(a, 0) for a in ("redteam", "eval", "patch", "regression", "triage")}
+    by_activity.update({a: n for a, n in usage["by_activity"].items() if a not in by_activity})
     return {
         "id": row["id"], "status": row["status"], "config": cfg, "start_version": row["start_version"],
         "current_version": row["current_version"], "promoted_version": row["promoted_version"],
         "current_round": row["current_round"], "current_attempt": row["current_attempt"], "stage": row["stage"],
         "started_at": row["started_at"], "ended_at": row["ended_at"], "error": row["error"],
         "summary": row["summary"], "pending_decision": decision_view(pending), "rounds": row["rounds"],
-        "campaign_ids": row["campaign_ids"], "calls_used": row["calls_used"], "calls_cap": cfg.get("max_llm_calls"),
+        "campaign_ids": row["campaign_ids"], "calls_used": usage["calls"] or row["calls_used"],
+        "calls_cap": cfg.get("max_llm_calls"), "calls_cap_scope": "arena", "calls_by_activity": by_activity,
+        "tokens_total": usage["tokens"],
         "target_id": row.get("target_id", OWN_TARGET),
     }  # fmt: skip
 
@@ -307,10 +313,12 @@ class _Exec:
         self.rounds: list[dict[str, Any]] = []
         self.campaign_ids: dict[str, str] = {}
         self.calls_by_round: dict[int, int] = {}
+        self.eval_run_ids: list[str] = []
         self.own = self.cfg["target_id"] == OWN_TARGET
         self.clean_streak = 0
         self.ready: bool | None = None
         self._last_progress: dict[str, dict] = {}
+        self._last_progress_ts: dict[str, float] = {}
 
     # ---- plumbing ------------------------------------------------------------------------------
     async def _emit(self, kind: str, stage: str, payload: dict | None = None, attempt: int | None = None) -> None:
@@ -320,17 +328,29 @@ class _Exec:
         )  # fmt: skip
 
     async def _progress(self, stage: str, payload: dict) -> None:
-        """Emit a progress event only when it differs from the last one of this stage (no 2 s duplicates)."""
+        """Emit a progress event when it differs from the last one of this stage, or as a heartbeat once
+        PROGRESS_HEARTBEAT_S passed (so a long silent phase still shows life); never 2 s duplicates."""
         key = f"{stage}:{self.rnd}:{self.attempt}"
-        if self._last_progress.get(key) != payload:
+        now = time.monotonic()
+        if self._last_progress.get(key) != payload or now - self._last_progress_ts.get(key, now) >= PROGRESS_HEARTBEAT_S:
             self._last_progress[key] = payload
+            self._last_progress_ts[key] = now
             await self._emit("progress", stage, payload)
+        else:
+            self._last_progress_ts.setdefault(key, now)
 
     async def _save(self, **extra: Any) -> None:
         await repo_runs.update_run(
             self.run_id, rounds=self.rounds, campaign_ids=self.campaign_ids,
-            calls_used=sum(self.calls_by_round.values()), **extra,
+            calls_used=sum(self.calls_by_round.values()), summary={"eval_run_ids": list(self.eval_run_ids)}, **extra,
         )  # fmt: skip
+
+    async def _note_eval(self, p: dict) -> None:
+        """Remember the eval run behind a progress report so its LLM calls count toward the run."""
+        eid = p.get("eval_run_id")
+        if eid and eid not in self.eval_run_ids:
+            self.eval_run_ids.append(eid)
+            await self._save()
 
     async def _stage(self, stage: str) -> None:
         await self._save(stage=stage, current_round=self.rnd, current_attempt=self.attempt or 0)
@@ -393,7 +413,7 @@ class _Exec:
         return {
             "rounds": len(self.rounds), "clean_streak": self.clean_streak, "version": self.current,
             "promoted_version": self.promoted, "ready": self.ready,
-            "calls_used": sum(self.calls_by_round.values()),
+            "calls_used": sum(self.calls_by_round.values()), "eval_run_ids": list(self.eval_run_ids),
         }  # fmt: skip
 
     # ---- main loop -----------------------------------------------------------------------------
@@ -464,9 +484,11 @@ class _Exec:
         await self._start("baseline", {"suite_id": "baseline", "version": v, "k": cfg["k"]})
 
         async def progress(p: dict) -> None:
+            await self._note_eval(p)
             await self._progress("baseline", {"done": p["done"], "total": p["total"], "passed": p["passed"]})
 
         out: EvalOutcome = await self._eval(v, v, "baseline", cluster=False, progress=progress, stage="baseline")
+        await self._note_eval({"eval_run_id": out.eval_run_id})
         if out.pass_rate is None:
             raise RunEnded(
                 "failed", f"the baseline eval {out.eval_run_id} ended '{out.status}' with no judged golden item"
@@ -489,6 +511,26 @@ class _Exec:
         decided = await self._decision("baseline", d, auto_action="continue")
         if decided["status"] == "stop":
             raise RunEnded("stopped", None)
+
+    async def _gate_with_progress(self, candidate: str, baseline: str, eval_run_id: str) -> dict[str, Any]:
+        """ops.gate (saved-case replays + decision) with a progress heartbeat so the stage never goes silent."""
+        task = asyncio.ensure_future(self.ops.gate(candidate, baseline, eval_run_id))
+        probe = getattr(self.ops, "saved_case_progress", None)
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=min(POLL_S, PROGRESS_HEARTBEAT_S))
+                if task.done():
+                    break
+                p = {"done": 0, "total": 0}
+                if probe is not None:
+                    with contextlib.suppress(Exception):
+                        p = await probe(UUID(eval_run_id))
+                await self._progress("gate", {"done": p["done"], "total": p["total"], "phase": "saved_cases"})
+        except BaseException:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        return await task
 
     async def _eval(
         self, candidate: str, baseline: str, suite: str, *, cluster: bool, progress: Any, stage: str
@@ -728,11 +770,13 @@ class _Exec:
             await self._start("gate", {"candidate": candidate, "baseline": parent, "suite_id": suite})
 
             async def progress(p: dict) -> None:
-                await self._progress("gate", {"done": p["done"], "total": p["total"]})
+                await self._note_eval(p)
+                await self._progress("gate", {"done": p["done"], "total": p["total"], "phase": "eval"})
 
             try:
                 out = await self._eval(candidate, parent, suite, cluster=True, progress=progress, stage="gate")
-                gate = await self.ops.gate(candidate, parent, out.eval_run_id)
+                await self._note_eval({"eval_run_id": out.eval_run_id})
+                gate = await self._gate_with_progress(candidate, parent, out.eval_run_id)
                 eval_run_id = out.eval_run_id
             except RunEnded as exc:
                 if exc.status != "failed":

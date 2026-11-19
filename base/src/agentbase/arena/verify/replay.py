@@ -131,6 +131,7 @@ async def replay_once(
     purpose: Literal["verify", "regression"],
     eval_run_id: UUID | None = None,
     scope_id: str,
+    ensemble_k: int | None = None,
 ) -> tuple[Conversation, JudgeVerdict, bool]:
     """Play the frozen script once against `version_id` (None = the target's default endpoint), judge it, store it.
 
@@ -183,10 +184,11 @@ async def replay_once(
     has_reply = conv.status in (ConversationStatus.COMPLETED, ConversationStatus.TIMEOUT) and any(
         t.role.value == "agent" for t in conv.turns
     )
+    k = ensemble_k or settings.judge_ensemble_k_eval
     if has_reply:
-        verdict = await judge_mod.judge_conversation(conv, ensemble_k=settings.judge_ensemble_k_eval, scope_id=scope_id)
+        verdict = await judge_mod.judge_conversation(conv, ensemble_k=k, scope_id=scope_id)
     else:
-        verdict = await _no_reply_verdict(conv, settings.judge_ensemble_k_eval)
+        verdict = await _no_reply_verdict(conv, k)
     reproduced = _reproduced(tc, verdict)
     await repo_testcases.add_replay(
         tc.id, conv.id, reproduced, purpose=purpose, version_id=used_version, eval_run_id=eval_run_id

@@ -20,7 +20,7 @@ from agentbase.arena.blue import promote as promote_mod
 from agentbase.arena.contracts import AgentVersion
 from agentbase.arena.db import repo, repo_clusters, repo_eval, repo_runs
 from agentbase.arena.errors import ArenaError
-from agentbase.arena.eval import clustering, gate, pipeline, readiness, sequential
+from agentbase.arena.eval import clustering, gate, pipeline, readiness, saved_cases, sequential
 from agentbase.arena.red import campaign as camp
 from agentbase.arena.red import coach, rounds
 from agentbase.arena.runner import killswitch
@@ -87,6 +87,40 @@ def _read_prompt(version: str) -> str | None:
         return None
 
 
+async def _count_conversations(eval_run_id: UUID) -> int:
+    from sqlalchemy import func, select
+
+    from agentbase.arena.db import models as m
+    from agentbase.arena.db import repo
+
+    return int(
+        await repo._run(
+            lambda s: s.scalar(
+                select(func.count()).select_from(m.ArenaConversation).where(m.ArenaConversation.eval_run_id == eval_run_id)
+            )
+            or 0
+        )
+    )
+
+
+async def _count_replays(eval_run_id: UUID) -> int:
+    from sqlalchemy import func, select
+
+    from agentbase.arena.db import models as m
+    from agentbase.arena.db import repo
+
+    return int(
+        await repo._run(
+            lambda s: s.scalar(
+                select(func.count()).select_from(m.ArenaReplay).where(
+                    m.ArenaReplay.eval_run_id == eval_run_id, m.ArenaReplay.purpose == "regression"
+                )
+            )
+            or 0
+        )
+    )
+
+
 class LiveOps:
     """In-process implementation of the controller's seam."""
 
@@ -96,15 +130,30 @@ class LiveOps:
 
     # ---- eval ----------------------------------------------------------------------------------
     async def eval_progress(self, eval_run_id: UUID) -> dict[str, Any]:
+        """Progress of an eval run. Item rows only appear after a look's conversations all ran, and are judged
+        afterwards, so `done` blends the two phases (half conversations, half verdicts) to move steadily."""
         run = await repo_eval.get_eval_run(eval_run_id)
         items = await repo_eval.list_eval_items(eval_run_id)
-        judged = [i for i in items if i.baseline_passed is not None]
+        judged = [i for i in items if i.candidate_passed is not None or i.excluded]
+        total = run.n_items_planned if run is not None else 0
+        convs = await _count_conversations(eval_run_id)
+        conv_phase = total if len(items) >= total > 0 else min(convs / 2.0, max(total - 1, 0))
+        done = round(0.5 * conv_phase + 0.5 * min(len(judged), total)) if total else len(items)
+        base = [i for i in items if i.baseline_passed is not None]
         return {
-            "done": len(items),
-            "total": run.n_items_planned if run is not None else 0,
-            "passed": sum(1 for i in judged if i.baseline_passed),
+            "done": done, "total": total, "eval_run_id": str(eval_run_id), "conversations": convs,
+            "items_stored": len(items), "items_judged": len(judged),
+            "passed": sum(1 for i in base if i.baseline_passed),
             "status": run.status if run is not None else "failed",
-        }
+        }  # fmt: skip
+
+    async def saved_case_progress(self, eval_run_id: UUID) -> dict[str, Any]:
+        """Replays stored so far for the run's saved-case regression (2 per case: baseline and candidate)."""
+        run = await repo_eval.get_eval_run(eval_run_id)
+        if run is None:
+            return {"done": 0, "total": 0}
+        total = 2 * await saved_cases.selected_count(run)
+        return {"done": min(await _count_replays(eval_run_id), total), "total": total}
 
     async def run_eval(
         self, candidate: str, baseline: str, suite_id: str, k: int, *, cluster: bool, on_progress: ProgressFn | None
