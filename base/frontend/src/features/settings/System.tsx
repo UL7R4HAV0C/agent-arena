@@ -23,8 +23,8 @@ export function System() {
   return (
     <Card tag="System" label="live checks" flush className="rise-item">
       <ul className="m-0 list-none p-0">
-        <Row name="Arena API" state={st(health)} detail={health.data ? <>healthz {health.data.status}, llm_mode {health.data.llm_mode}</> : health.error ? msg(health.error) : 'checking'} />
-        <Row name="Agents service" state={st(agents)} detail={agents.data ? `${agents.data.length} agent versions listed via /api/agents` : agents.error ? msg(agents.error) : 'checking'} />
+        <Row name="Arena API" state={st(health)} detail={health.data ? <>healthy, LLM mode: {health.data.llm_mode}</> : health.error ? msg(health.error) : 'checking'} />
+        <Row name="Agents service" state={st(agents)} detail={agents.data ? `${agents.data.length} agent versions registered` : agents.error ? msg(agents.error) : 'checking'} />
         <Row name="MLflow prompt registry" state={st(prompts)} detail={prompts.data ? `${prompts.data.length} prompts readable` : prompts.error ? msg(prompts.error) : 'checking'} />
       </ul>
       <div className="border-t border-line px-[22px] py-4">
@@ -32,7 +32,7 @@ export function System() {
         {m.isLoading ? <Loading className="py-2" /> : m.error ? <p className="text-sm text-flagged">Metrics unavailable: {msg(m.error)}</p> : m.data && (
           <div className="flex flex-wrap gap-2">
             <Chip>{num(m.data.conversations_total)} conversations</Chip><Chip>{num(m.data.conversations_last_hour)} last hour</Chip>
-            <Chip>{num(m.data.verified_test_cases)} verified test cases</Chip><Chip tone={m.data.open_severe_clusters ? 'amber' : 'neutral'}>{num(m.data.open_severe_clusters)} open severe clusters</Chip>
+            <Chip>{num(m.data.verified_test_cases)} verified test cases</Chip><Chip tone={m.data.open_severe_clusters ? 'amber' : 'neutral'}>{num(m.data.open_severe_clusters)} open severe failure patterns</Chip>
             <Chip>{num(m.data.llm_calls_last_hour)} LLM calls last hour</Chip><Chip>{num(m.data.targets)} targets</Chip><Chip>{num(m.data.versions)} versions</Chip>
           </div>
         )}

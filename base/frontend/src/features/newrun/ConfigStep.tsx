@@ -25,7 +25,7 @@ function Personas({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => void
               <span className="flex flex-wrap items-center gap-1.5"><b>{p.id} {p.name}</b><Chip>{p.language}</Chip></span>
               <span className="mt-1 block text-[11.5px] leading-snug text-ink-soft">{p.goal}</span>
               <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <Chip tone="accent">{p.variants.length} attack-bank variants</Chip>
+                <Chip tone="accent">{p.variants.length} attack variants</Chip>
                 {p.target_rules.map((r) => <RuleChip key={r} id={r} />)}
               </span>
             </span>
@@ -69,10 +69,10 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
       </div>
 
       {attackOnly ? (
-        <Banner tone="info" flush className="mb-[18px]">URL agents skip the golden baseline, the evaluation suite and the patcher, so those settings are hidden. Only the arena, judge and verify stages run.</Banner>
+        <Banner tone="info" flush className="mb-[18px]">URL agents skip the baseline, the test set and the patcher, so those settings are hidden. Only the arena, judge and verify stages run.</Banner>
       ) : (
         <>
-          <Field label="Evaluation suite" hint={suite ? `${suite.golden} golden + ${suite.simulated} simulated, k = ${suite.k}${suite.saved_cases ? `, ${suite.saved_cases} saved cases` : ''}. Used by the gate after each patch.` : undefined}>
+          <Field label="Test set" hint={suite ? `${suite.golden} golden + ${suite.simulated} simulated, k = ${suite.k}${suite.saved_cases ? `, ${suite.saved_cases} saved cases` : ''}. Used to check each patch against the original.` : undefined}>
             {(fid) => suites.isLoading ? <Loading label="Loading suites" /> : suites.error ? <ErrorState error={suites.error} onRetry={() => void suites.refetch()} /> : (
               <select id={fid} value={suiteId} onChange={(e) => set({ suiteId: e.target.value })} className={inputCls}>
                 {suiteList.map((s) => <option key={s.id} value={s.id}>{s.id}{s.description ? ` - ${s.description}` : ''}</option>)}
@@ -81,14 +81,14 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
           </Field>
           <div className="mb-[18px]">
             <div className="mb-[7px] flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-soft">
-              <label htmlFor="baseline-min">Baseline gate</label>
+              <label htmlFor="baseline-min">Minimum baseline pass rate</label>
               <span className="font-mono text-[13px] normal-case tracking-normal text-ink">{cfg.baselineMin.toFixed(2)}</span>
             </div>
             <input id="baseline-min" type="range" min={0} max={1} step={0.05} value={cfg.baselineMin} disabled={cfg.skipBaseline} onChange={(e) => set({ baselineMin: Number(e.target.value) })} className="w-full accent-[var(--accent)] disabled:opacity-40" />
             <div className="mt-1 text-xs text-ink-faint">0 = just record the starting pass rate. Set above 0 to be asked whether to continue when the baseline pass rate is lower than this.</div>
           </div>
           <div className="rounded-xl border border-line px-4">
-            <SwitchRow id="skipbase-t" title="Skip the baseline" desc="Go straight to the arena without measuring the start version on the golden set first. Saves calls, loses the reference point.">
+            <SwitchRow id="skipbase-t" title="Skip the baseline" desc="Go straight to the arena without first measuring the start version on ordinary conversations. Saves calls, loses the reference point.">
               <Switch on={cfg.skipBaseline} onChange={(v) => set({ skipBaseline: v })} label="Skip the baseline" />
             </SwitchRow>
             <SwitchRow id="aa-t" title="Auto-accept patches" desc="The patcher's recommendation is applied immediately, still logged.">

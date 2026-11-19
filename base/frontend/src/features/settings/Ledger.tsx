@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, Chip, Empty, ErrorState, Loading, Button } from '../../components/ui';
+import { Card, Chip, Empty, ErrorState, Loading, Button, ScrollBox } from '../../components/ui';
 import { useBudgetActivities, useLedger } from '../../api/hooks';
 import { cn } from '../../lib/cn';
 import { num } from '../../lib/format';
@@ -31,7 +31,7 @@ export function Ledger() {
       </div>
       {q.isLoading ? <Loading /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !items.length ? <Empty title="No ledger rows">{activity ? `No call is recorded for "${activity}".` : 'No LLM call has been recorded yet.'}</Empty> : (
         <>
-          <div className="max-h-[440px] overflow-auto">
+          <ScrollBox className="max-h-[440px] overflow-x-auto">
             <table className={TABLE}>
               <thead className="sticky top-0"><tr><th className={TH}>Time</th><th className={TH}>Activity</th><th className={TH}>Role</th><th className={TH}>Provider</th><th className={TH}>Model</th><th className={cn(TH, NUM)}>In</th><th className={cn(TH, NUM)}>Out</th><th className={cn(TH, NUM)}>Latency</th></tr></thead>
               <tbody>{items.map((it, i) => (
@@ -45,7 +45,7 @@ export function Ledger() {
                   <td className={cn(TD, NUM)}>{it.latency_ms == null ? '-' : `${num(it.latency_ms)} ms`}</td>
                 </tr>))}</tbody>
             </table>
-          </div>
+          </ScrollBox>
           <div className="flex items-center justify-between gap-3 border-t border-line px-[18px] py-3 text-[12.5px] text-ink-soft">
             <span>Showing the newest {items.length} rows{limit >= 500 ? ' (the API maximum)' : ''}.</span>
             {items.length >= limit && limit < 500 && <Button size="sm" onClick={() => setLimit((l) => Math.min(500, l * 2))}>Load more</Button>}

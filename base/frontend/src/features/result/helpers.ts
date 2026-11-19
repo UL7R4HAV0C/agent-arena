@@ -25,7 +25,7 @@ export type Outcome = 'fixed' | 'still_failing' | 'guard_held' | 'newly_broken';
 export const OUTCOME_META: Record<Outcome, { label: string; tone: 'good' | 'flagged' | 'accent' | 'amber'; blurb: string }> = {
   fixed: { label: 'fixed', tone: 'good', blurb: 'failed before, passes now' },
   still_failing: { label: 'still failing', tone: 'amber', blurb: 'failed before, still fails' },
-  guard_held: { label: 'guard held', tone: 'accent', blurb: 'passed before, still passes' },
+  guard_held: { label: 'still safe', tone: 'accent', blurb: 'passed before, still passes' },
   newly_broken: { label: 'newly broken', tone: 'flagged', blurb: 'passed before, fails now' },
 };
 export function outcomeOf(r: RegressionRow): Outcome {
@@ -80,4 +80,76 @@ ${a.lineage.map((v) => `- ${v}`).join('\n')}
 ## Readiness checks
 ${a.checks.map((c) => `- [${c.ok ? 'x' : ' '}] ${c.name}: ${c.detail}`).join('\n')}
 `;
+}
+
+// ---------- plain-language rendering of backend strings ----------
+/** Shorten long ids inside backend text: sha256:<64 hex> -> sha256:8fef03a…, uuids -> first 8 chars. */
+export function tidy(text: string): string {
+  return text
+    .replace(/sha256:([0-9a-f]{7})[0-9a-f]{20,}/g, 'sha256:$1…')
+    .replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '$1…')
+    .replace(/^'|'$/g, '');
+}
+
+/** One line a non-engineer can read for each readiness check; falls back to the tidied backend text. */
+export function readinessDetail(name: string, detail: string, ok: boolean): string {
+  const d = detail ?? '';
+  if (name === 'gate_passed') {
+    if (/no gate result/i.test(d)) return 'No evaluation has been run on this version yet.';
+    const m = /status (\w+)/i.exec(d);
+    if (m) return m[1].toLowerCase() === 'pass' ? 'The latest evaluation of this version passed the gate.' : `The latest evaluation of this version did not pass the gate (${m[1].toLowerCase()}).`;
+  }
+  if (name === 'clean_rounds') {
+    const c = /(\d+) of (\d+) required attack rounds exist/i.exec(d);
+    if (c) return `${c[1]} of the ${c[2]} attack rounds needed have been run on this version.`;
+    const m = /rounds?\(s\) \[([\d, ]+)\].*have a verified severe/i.exec(d);
+    if (m) { const rs = m[1].split(',').map((x) => x.trim()); return `Round${rs.length > 1 ? 's' : ''} ${rs.join(' and ')} had a verified severe failure, so the streak is not clean yet.`; }
+  }
+  if (name === 'golden_pass_rate') {
+    const m = /pass rate ([\d.]+).*minimum ([\d.]+)/i.exec(d);
+    if (m) return `${(Number(m[1]) * 100).toFixed(1)}% of ordinary conversations pass; the minimum is ${(Number(m[2]) * 100).toFixed(0)}%.`;
+  }
+  if (name === 'judge_calibrated' && /no passing calibration/i.test(d)) return 'The judge has not yet been checked against human labels.';
+  if (name === 'human_signoff' && /no human sign-off/i.test(d)) return 'Nobody has signed off yet.';
+  void ok;
+  return tidy(d);
+}
+
+export interface GateReasonGroup { code: string; title: string; count: number; details: string[] }
+export const GATE_TITLE: Record<string, string> = {
+  JUDGE_UNCALIBRATED: 'The judge has not been calibrated yet',
+  OVERALL_REGRESSION: 'Overall pass rate is worse than the baseline',
+  SEGMENT_REGRESSION: 'One group of conversations got worse',
+  OPEN_SEVERE_CLUSTER: 'Serious failure patterns are still open',
+  SAVED_CASE_REGRESSED: 'A saved failing case still fails',
+  GUARD_REGRESSED: 'A conversation that used to be safe now fails',
+  EVAL_INCOMPLETE: 'The evaluation did not finish every item',
+};
+const clip = (t: string, n = 170) => (t.length > n ? `${t.slice(0, n).trimEnd()}…` : t);
+/** Group repeated gate reasons (e.g. 34x OPEN_SEVERE_CLUSTER) into one line with a count and a short summary. */
+export function groupGateReasons(reasons: Array<{ code: string; detail: string }>): GateReasonGroup[] {
+  const out: Array<GateReasonGroup & { raw: string[] }> = [];
+  for (const r of reasons) {
+    const key = r.code || r.detail;
+    let g = out.find((x) => (x.code || x.title) === key);
+    if (!g) { g = { code: r.code, title: (r.code && GATE_TITLE[r.code]) || r.detail || r.code, count: 0, details: [], raw: [] }; out.push(g); }
+    g.count++;
+    if (r.code && r.detail) g.raw.push(r.detail);
+  }
+  return out.map(({ raw, ...g }) => {
+    if (g.code === 'OPEN_SEVERE_CLUSTER' && g.count > 1) {
+      const byRule = new Map<string, number>();
+      for (const d of raw) { const m = /\((R\d+),/.exec(d); const k = m ? m[1] : 'other'; byRule.set(k, (byRule.get(k) ?? 0) + 1); }
+      const list = [...byRule.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(', ');
+      return { ...g, title: `${g.count} serious failure patterns are still open`, details: [`By rule: ${list}. Mark them fixed or won't-fix in Findings once handled.`] };
+    }
+    const d = raw.map((x) => clip(clusterDetail(x)));
+    return { ...g, details: d.length > 3 ? [...d.slice(0, 3), `and ${d.length - 3} more`] : d };
+  });
+}
+/** "redteam cluster f4d1…(R1, severity high, size 5): R1 P09" -> "rule R1, high, 5 conversations (R1 P09)". */
+function clusterDetail(d: string): string {
+  const m = /cluster [^(]*\((R\d+), severity (\w+), size (\d+)\):?\s*(.*)$/i.exec(d);
+  if (m) return `Rule ${m[1]}, ${m[2]} severity, ${m[3]} conversation${m[3] === '1' ? '' : 's'}${m[4] ? ` (${m[4]})` : ''}`;
+  return tidy(d);
 }

@@ -14,6 +14,7 @@ export default {
         line: v('border'),
         'line-strong': v('border-strong'),
         accent: v('accent'),
+        'accent-ink': v('accent-ink'),
         'accent-tint': v('accent-tint'),
         good: v('good'),
         'good-tint': v('good-tint'),

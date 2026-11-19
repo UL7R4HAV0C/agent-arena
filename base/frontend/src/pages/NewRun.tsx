@@ -48,7 +48,7 @@ export default function NewRunPage() {
               <button key={s} type="button" role="tab" aria-selected={i === step} aria-current={i === step ? 'step' : undefined} onClick={() => go(i)} disabled={i > 0 && !agent}
                 style={{ height: STEP_H }}
                 className={cn('relative z-[1] flex w-full cursor-pointer items-center gap-3 whitespace-nowrap border-0 border-b border-line bg-transparent px-[18px] text-left text-[13.5px] transition duration-150 ease-ease last:border-b-0 hover:bg-surface-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 max-[900px]:border-b-2 max-[900px]:border-b-transparent', i === step ? 'font-semibold text-ink max-[900px]:!border-b-accent' : 'font-medium text-ink-soft')}>
-                <span className={cn('w-4 font-mono text-[11px]', i === step ? 'text-accent' : 'text-ink-faint')}>0{i + 1}</span>{s}
+                <span className={cn('w-4 font-mono text-[11px]', i === step ? 'text-accent-ink' : 'text-ink-faint')}>0{i + 1}</span>{s}
               </button>
             ))}
           </nav>
@@ -57,12 +57,12 @@ export default function NewRunPage() {
           <Card tag={STEPS[step]} label={`step ${step + 1} of 3`}>
             {step === 0 && <AgentStep agent={agent} onChoose={setAgent} />}
             {step === 1 && <ConfigStep cfg={cfg} set={set} attackOnly={attackOnly} />}
-            {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} starting={create.isPending} startError={create.error} />}
-            <div className="mt-[22px] flex items-center justify-end gap-3 border-t border-line pt-[18px]">
+            {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} onBack={() => setStep(1)} starting={create.isPending} startError={create.error} />}
+            {step < 2 && <div className="mt-[22px] flex items-center justify-end gap-3 border-t border-line pt-[18px]">
               {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.kind === 'own' ? agent.id : agent.versionId}</b></span>}
               <Button icon={<ArrowLeft size={15} />} disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
               {step < 2 && <Button variant="primary" disabled={(step === 0 && !agent) || (step === 1 && !cfgOk)} onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}<ArrowRight size={15} /></Button>}
-            </div>
+            </div>}
           </Card>
         </div>
       </div>

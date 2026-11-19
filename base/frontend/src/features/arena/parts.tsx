@@ -7,7 +7,7 @@ import type { ToolCall, Turn } from '../../api/types';
 import type { CardStatus } from './data';
 
 export const STATUS: Record<CardStatus, { tone: Tone; label: string }> = {
-  off: { tone: 'neutral', label: 'Excluded' },
+  off: { tone: 'neutral', label: 'Not in round' },
   queued: { tone: 'neutral', label: 'Queued' },
   running: { tone: 'accent', label: 'Running' },
   judging: { tone: 'accent', label: 'Judging' },

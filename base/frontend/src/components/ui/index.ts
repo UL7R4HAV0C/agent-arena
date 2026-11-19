@@ -9,3 +9,5 @@ export * from './Toast';
 export * from './DiffView';
 export * from './Tooltip';
 export * from './Page';
+export * from './ScrollBox';
+export * from './Term';

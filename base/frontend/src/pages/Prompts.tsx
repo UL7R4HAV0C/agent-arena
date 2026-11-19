@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, Page, PageHead, Segmented, Empty } from '../components/ui';
+import { Card, Chip, Page, PageHead, Segmented, Empty } from '../components/ui';
 import { useAgents, useVersions, useRunSnapshot } from '../api/hooks';
 import { useActiveRunId } from '../state/activeRun';
 import { Lineage } from '../features/prompts/Lineage';
@@ -36,7 +36,7 @@ export default function PromptsPage() {
 
   return (
     <Page>
-      <PageHead kicker="08 · prompts" title="Prompts and versions">Every agent version, how it descends from the original, and every prompt the system uses. Each one is stored in the MLflow registry with a hash, so any run is reproducible.</PageHead>
+      <PageHead kicker={<><Chip tone="accent" dot>Registry</Chip><span>every version</span></>} title="Prompts and versions">Every agent version, how it descends from the original, and every prompt the system uses. Each one is stored in the MLflow registry with a hash, so any run is reproducible.</PageHead>
       <div className="rise space-y-5">
         <Lineage agents={agents.data} versions={versions.data} loading={agents.isLoading || versions.isLoading} error={agents.error ?? versions.error}
           onRetry={() => { void agents.refetch(); void versions.refetch(); }} selected={selected} onSelect={(id) => { pickVersion(id); scroll(); }} current={run?.current_version} start={run?.start_version} />

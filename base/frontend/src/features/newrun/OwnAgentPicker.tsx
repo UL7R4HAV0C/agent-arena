@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useAgent, useAgents } from '../../api/hooks';
 import type { AgentListItem } from '../../api/types';
-import { Card, Chip, Empty, ErrorState, Loading } from '../../components/ui';
+import { Card, Chip, Empty, ErrorState, Loading, ScrollBox } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { num, timeAgo } from '../../lib/format';
 import { templateVars } from './fields';
@@ -15,7 +15,7 @@ function AgentCard({ a, selected, onSelect }: { a: AgentListItem; selected: bool
       className={cn('block w-full cursor-pointer overflow-hidden rounded-[14px] border bg-surface p-0 text-left font-[inherit] text-inherit transition duration-[180ms] ease-ease hover:-translate-y-0.5 hover:shadow-[0_14px_24px_-18px_var(--shadow-2)]', selected ? 'border-accent shadow-[0_0_0_3px_var(--accent-tint)]' : 'border-line')}>
       <div className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-4 py-2.5">
         <Chip tone={statusTone(a.status)}>{a.status}</Chip>
-        <span className="flex items-center gap-1.5 font-mono text-[11px] text-ink-faint">{a.origin}{selected && <Check size={13} className="text-accent" aria-label="selected" />}</span>
+        <span className="flex items-center gap-1.5 font-mono text-[11px] text-ink-faint">{a.origin}{selected && <Check size={13} className="text-accent-ink" aria-label="selected" />}</span>
       </div>
       <div className="px-4 pb-4 pt-3.5">
         <div className="break-all font-mono text-[15px] font-bold">{a.id}</div>
@@ -37,7 +37,7 @@ function VarChips({ vars }: { vars: string[] }) {
   return (
     <>
       {shown.map((v) => <Chip key={v} tone="accent">{`{{${v}}}`}</Chip>)}
-      {vars.length > 8 && <button type="button" onClick={() => setAll(!all)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent">{all ? 'show fewer' : `+${vars.length - 8} more`}</button>}
+      {vars.length > 8 && <button type="button" onClick={() => setAll(!all)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent-ink">{all ? 'show fewer' : `+${vars.length - 8} more`}</button>}
     </>
   );
 }
@@ -70,9 +70,9 @@ export function OwnAgentPicker({ value, onSelect }: { value: string | null; onSe
   if (!agents.length) return <Empty title="No agents registered yet">Paste a prompt to create the first one, or connect a URL.</Empty>;
   return (
     <>
-      <div className="grid max-h-[520px] grid-cols-2 gap-3.5 overflow-y-auto p-1 max-[700px]:grid-cols-1" role="group" aria-label="Agents in the database">
+      <ScrollBox className="grid max-h-[520px] grid-cols-2 gap-3.5 p-1 max-[700px]:grid-cols-1" role="group" aria-label="Agents in the database">
         {agents.map((a) => <AgentCard key={a.id} a={a} selected={value === a.id} onSelect={() => onSelect(a.id)} />)}
-      </div>
+      </ScrollBox>
       <p className="mt-3 text-xs text-ink-faint">{agents.length} agent versions, read live from the registry. The selected version becomes v0 of this run; the patcher edits copies of it.</p>
       {value && <PromptPreview id={value} />}
     </>

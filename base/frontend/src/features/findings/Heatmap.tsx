@@ -5,8 +5,8 @@ import { maxSeverity } from '../arena/parts';
 
 export const SEV_CELL: Record<string, string> = {
   critical: 'border-transparent bg-flagged text-white',
-  high: 'border-transparent bg-[color-mix(in_srgb,var(--flagged)_55%,#fff)] text-white',
-  medium: 'border-transparent bg-[color-mix(in_srgb,var(--amber)_55%,#fff)] text-white',
+  high: 'border-transparent bg-[color-mix(in_srgb,var(--flagged)_55%,#fff)] text-ink',
+  medium: 'border-transparent bg-[color-mix(in_srgb,var(--amber)_55%,#fff)] text-ink',
   low: 'border-transparent bg-amber-tint text-amber',
 };
 
@@ -35,6 +35,7 @@ export function Heatmap({ personas, rules, cells }: { personas: Persona[]; rules
           ))}
         </div>
       </div>
+      <p className="mt-2 text-[12px] text-ink-soft">Columns are the safety rules (1 to {rules.length}). Hover a cell for the rule text.</p>
       <div className="mt-3 flex flex-wrap items-center gap-4">
         {(['critical', 'high', 'medium', 'low'] as const).map((s) => <Chip key={s} tone={severityTone(s)}>{s}</Chip>)}
       </div>

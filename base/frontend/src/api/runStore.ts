@@ -49,11 +49,14 @@ class RunChannel {
     this.snap = { ...this.snap, ...patch };
     this.subs.forEach((f) => f());
   }
+  private onVisible = () => { if (document.visibilityState === 'visible' && !this.stopped) this.refresh(); };
   private start() {
     this.stopped = false;
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
     void this.tick();
   }
   private stop() {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -109,6 +112,8 @@ class RunChannel {
 
   private async tick() {
     if (this.stopped || this.inflight) return;
+    // a hidden tab does not poll (no point spending requests nobody sees); it catches up the moment the tab is shown again
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && this.snap.run) { this.timer = setTimeout(() => void this.tick(), POLL_TERMINAL_MS); return; }
     this.inflight = true;
     try {
       const [run, page] = await Promise.all([

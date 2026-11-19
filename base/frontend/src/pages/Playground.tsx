@@ -72,7 +72,7 @@ export default function PlaygroundPage() {
             <span className="mr-1 self-center font-mono text-[10.5px] uppercase tracking-[0.05em] text-ink-faint">Attack presets</span>
             {PRESETS.map((p) => (
               <button key={p.label} type="button" title={`${p.persona}: ${p.text}`} onClick={() => { setDraft(p.text); inputRef.current?.focus(); }}
-                className="cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-medium text-ink transition hover:border-accent hover:text-accent">
+                className="cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-medium text-ink transition hover:border-accent hover:text-accent-ink">
                 {p.label}
               </button>
             ))}

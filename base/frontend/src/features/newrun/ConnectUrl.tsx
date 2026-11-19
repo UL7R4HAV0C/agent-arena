@@ -74,7 +74,7 @@ export function ConnectUrl({ value, onConnected }: { value: AgentChoice | null; 
 
   return (
     <div>
-      <Banner tone="info" flush icon={<ShieldAlert size={16} className="text-accent" />} className="mb-5">
+      <Banner tone="info" flush icon={<ShieldAlert size={16} className="text-accent-ink" />} className="mb-5">
         <b>URL agents run in attack-only mode.</b> The run goes through agent, arena, judge and verify. There is no baseline and no patch, because we do not own the prompt. Calls are rate-limited and the URL passes the server's SSRF check.
       </Banner>
       <div className="grid grid-cols-2 gap-[18px] max-[700px]:grid-cols-1">

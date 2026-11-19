@@ -47,7 +47,7 @@ export function Registry({ onPickAgent, onPickPersona, picked }: { onPickAgent: 
 
   return (
     <Card tag={<span className="inline-flex items-center gap-1.5"><Database size={12} />MLflow prompt registry</span>} tagTone="accent" label={q.data ? `${filtered.length} of ${rows.length} prompts` : undefined} className="rise-item"
-      actions={<a href={MLFLOW_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent no-underline hover:underline">Open MLflow<ExternalLink size={12} aria-hidden /><span className="sr-only">(opens in a new tab)</span></a>} flush>
+      actions={<a href={MLFLOW_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 py-1.5 text-[12.5px] font-semibold text-accent-ink no-underline hover:underline">Open MLflow<ExternalLink size={12} aria-hidden /><span className="sr-only">(opens in a new tab)</span></a>} flush>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-[18px] py-3.5">
         <label className="relative min-w-[200px] flex-1">
           <span className="sr-only">Search prompts</span>
@@ -92,7 +92,7 @@ export function Registry({ onPickAgent, onPickPersona, picked }: { onPickAgent: 
                     <tr key={r.name} className={cn('transition-colors', clickable(r) && 'cursor-pointer hover:bg-surface-2', on && 'bg-surface-2')} onClick={() => pick(r)}>
                       <td className={TD}>
                         {clickable(r)
-                          ? <button type="button" onClick={(e) => { e.stopPropagation(); pick(r); }} className={cn('cursor-pointer border-none bg-transparent p-0 text-left font-mono text-[12.5px] text-ink', on && 'font-semibold text-accent')}>{r.name}</button>
+                          ? <button type="button" onClick={(e) => { e.stopPropagation(); pick(r); }} className={cn('cursor-pointer border-none bg-transparent p-0 text-left font-mono text-[12.5px] text-ink', on && 'font-semibold text-accent-ink')}>{r.name}</button>
                           : <span className="font-mono text-[12.5px]">{r.name}</span>}
                       </td>
                       <td className={cn(TD, NUM)}>v{r.version}</td>

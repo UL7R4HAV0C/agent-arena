@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRightCircle, CheckCircle2, Flag, Gavel, Info, Pause, Play, PlayCircle, Rocket, Square, type LucideIcon } from 'lucide-react';
 import type { RunEvent, RunEventKind } from '../../api/types';
-import { Card } from '../../components/ui';
+import { Card, ScrollBox } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { eventSummary, type LogTone } from './timeline';
 import { clock } from './useNow';
@@ -10,7 +10,7 @@ const ICON: Record<RunEventKind, LucideIcon> = {
   run_started: Rocket, stage_start: PlayCircle, progress: ArrowRightCircle, stage_end: CheckCircle2, decision_needed: Gavel, decision_made: Gavel,
   round_end: Flag, run_end: Square, error: AlertTriangle, info: Info, paused: Pause, resumed: Play,
 };
-const TONE: Record<LogTone, string> = { neutral: 'text-ink-faint', good: 'text-good', flagged: 'text-flagged', amber: 'text-amber', accent: 'text-accent' };
+const TONE: Record<LogTone, string> = { neutral: 'text-ink-faint', good: 'text-good', flagged: 'text-flagged', amber: 'text-amber', accent: 'text-accent-ink' };
 const MAX = 200;
 
 export function EventLog({ events }: { events: RunEvent[] }) {
@@ -23,11 +23,11 @@ export function EventLog({ events }: { events: RunEvent[] }) {
   const nTicks = useMemo(() => events.filter((e) => e.kind === 'progress').length, [events]);
   return (
     <Card tag="Event log" label={`newest first · ${events.length} event${events.length === 1 ? '' : 's'}`}
-      actions={nTicks > 0 ? <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-soft"><input type="checkbox" checked={ticks} onChange={(e) => setTicks(e.target.checked)} />Show {nTicks} progress ticks</label> : undefined}>
+      actions={nTicks > 0 ? <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-soft"><input type="checkbox" className="h-4 w-4" checked={ticks} onChange={(e) => setTicks(e.target.checked)} />Show {nTicks} progress ticks</label> : undefined}>
       {shown.length === 0 ? (
         <p className="py-3 text-center text-[13px] text-ink-soft">No events yet. Everything the run does will be listed here as it happens.</p>
       ) : (
-        <div className="max-h-[260px] overflow-y-auto text-[12.5px]" tabIndex={0} role="log" aria-label="Event log">
+        <ScrollBox className="max-h-[260px] text-[12.5px]" tabIndex={0} role="log" aria-label="Event log">
           {shown.map((e) => {
             const s = eventSummary(e), Icon = ICON[e.kind] ?? Info;
             return (
@@ -39,7 +39,7 @@ export function EventLog({ events }: { events: RunEvent[] }) {
               </div>
             );
           })}
-        </div>
+        </ScrollBox>
       )}
     </Card>
   );

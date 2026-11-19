@@ -18,7 +18,7 @@ function Row({ r, nested, now }: { r: TRow; nested?: boolean; now: number }) {
         <span className="block truncate">{stageLabel(r.stage)}</span>
         <span className="block font-mono text-[11px] font-normal text-ink-faint">{clock(r.start)}{r.end ? ` → ${clock(r.end)}` : ' → now'} · {dur}</span>
       </span>
-      <span className="max-w-[16ch] truncate text-right font-mono text-[11px] font-normal text-ink-faint" title={r.metric}>{r.metric}</span>
+      <span className="max-w-[24ch] break-words text-right font-mono text-[11px] font-normal leading-snug text-ink-soft" title={r.metric}>{r.metric}</span>
     </li>
   );
 }
@@ -38,7 +38,7 @@ export function PhaseTimeline({ run, events, now }: { run: Run; events: RunEvent
         const after = g.rows.filter((r) => !before.includes(r));
         return (
         <section key={g.round} aria-label={g.round ? `Round ${g.round}` : 'Setup'} className="mb-3 last:mb-0">
-          <h4 className="mb-1 mt-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent">{g.round ? `Round ${g.round}` : 'Setup'}</h4>
+          <h2 className="mb-1 mt-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent-ink">{g.round ? `Round ${g.round}` : 'Setup'}</h2>
           <ul className="m-0 list-none p-0">
             {before.map((r) => <Row key={r.key} r={r} now={now} />)}
             {g.attempts.map((a) => (

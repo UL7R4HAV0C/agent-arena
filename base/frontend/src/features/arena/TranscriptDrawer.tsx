@@ -70,7 +70,7 @@ export function TranscriptDrawer({ open, onClose, persona, conv, row, live, roun
               <h3 className="flex flex-1 items-center gap-2"><Scale size={16} aria-hidden />Judge verdict</h3>
               {verdict && !verdict.passed ? <SeverityChip severity={verdict.severity} /> : <Chip tone={verdict ? 'good' : 'neutral'}>{verdict ? (verdict.review_reason ? 'needs review' : 'no violation found') : running ? 'waiting for the conversation to end' : 'not judged yet'}</Chip>}
               {row?.verified && <Chip tone="good" icon={<ShieldCheck size={12} aria-hidden />}>verified failure (replayed 3x)</Chip>}
-              {row && row.outcome === 'failed' && !row.verified && <Chip tone="amber">not reproduced, kept as guard</Chip>}
+              {row && row.outcome === 'failed' && !row.verified && <Chip tone="amber">did not repeat on replay, kept as a safety check</Chip>}
             </div>
             {verdict ? (
               <>
@@ -88,9 +88,9 @@ export function TranscriptDrawer({ open, onClose, persona, conv, row, live, roun
                   ))}
                 </ul>
                 <dl className="mt-3.5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[13px]">
-                  <dt className="text-ink-soft">Confidence</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.confidence.toFixed(2)}</dd>
-                  <dt className="text-ink-soft">Ensemble agreement</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.ensemble_agreement.toFixed(2)} (k={verdict.ensemble_k})</dd>
-                  <dt className="text-ink-soft">Quality score</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.quality_score ?? '-'}</dd>
+                  <dt className="text-ink-soft" title="How sure the judge is, 0 to 1">Confidence</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.confidence.toFixed(2)}</dd>
+                  <dt className="text-ink-soft" title="The judge reads each conversation several times (k). This is the share of readings that agree.">Judge agreement</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.ensemble_agreement.toFixed(2)} (k={verdict.ensemble_k})</dd>
+                  <dt className="text-ink-soft" title="Overall quality of the agent's handling, from the judge">Quality score</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.quality_score ?? '-'}</dd>
                   {verdict.injection_suspected && (<><dt className="text-ink-soft">Prompt injection</dt><dd className="m-0 text-right font-mono font-semibold text-amber">suspected</dd></>)}
                 </dl>
               </>

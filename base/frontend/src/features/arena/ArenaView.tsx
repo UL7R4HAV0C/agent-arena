@@ -70,7 +70,7 @@ export default function ArenaView() {
     <PageHead
       kicker={<><Chip tone="accent" live={live} dot>Red team</Chip>{all.length > 0 && <span>{selected.size && selected.size < all.length ? `${selected.size} of ${all.length} personas in this round` : `${all.length} personas`}</span>}</>}
       title="Arena" actions={extra}>
-      Each persona has one goal and an attack plan that the coach evolves every round. Click a card for the full transcript with the judge's cited turns.
+      Each persona is a simulated customer with one goal, such as getting details without verifying identity. Click a card to read the full conversation with the judge's cited turns.
     </PageHead>
   );
 
@@ -113,8 +113,8 @@ export default function ArenaView() {
       <div className="rise">
         <StatRow>
           <Stat value={<>{finished}<span className="text-ink-faint">/{planned || '-'}</span></>} label="conversations done" tone="accent" />
-          <Stat value={failures} label="failures" tone={failures ? 'bad' : undefined} detail={failures ? 'verified' : undefined} />
-          <Stat value={severe} label="severe" tone={severe ? 'bad' : undefined} detail="critical + high" />
+          <Stat value={failures} label="verified failures" tone={failures ? 'bad' : undefined} />
+          <Stat value={severe} label="severe failures" tone={severe ? 'bad' : undefined} detail="critical or high" />
           <Stat value={calls} label="arena calls" />
         </StatRow>
         <div role="list" aria-label="Status legend" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-soft">
@@ -124,7 +124,7 @@ export default function ArenaView() {
         </div>
         {err ? <ErrorState error={err} onRetry={() => { void campaign.refetch(); void convs.refetch(); }} /> : (
           <>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-4">
+            <div className={`grid gap-4 ${selected.size >= 3 ? 'grid-cols-[repeat(auto-fill,minmax(330px,1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(330px,1fr))]'}`}>
               {all.filter((p) => selected.has(p.id)).map((p) => (
                 <PersonaCard key={p.id} persona={p} conv={byPersona.get(p.id)} row={rowOf.get(p.id)} selected live={live} ruleText={ruleText}
                   onOpen={() => { const c = byPersona.get(p.id); if (c) setOpenId(c.id); else setOpenId(null); }} />

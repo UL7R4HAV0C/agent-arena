@@ -55,8 +55,8 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
                     className={cn('absolute flex cursor-pointer flex-col justify-center rounded-[10px] border bg-surface px-2.5 text-left transition duration-150 ease-ease hover:-translate-y-px hover:shadow-lift', sel ? 'bg-accent-tint shadow-[0_0_0_3px_var(--accent-tint)]' : 'shadow-chip', !n.inAgents && 'border-dashed')}
                     style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, borderColor: sel ? 'var(--accent)' : STATUS_BORDER[n.status] ?? 'var(--border-strong)', borderLeftWidth: 4 }}>
                     <span className="flex items-center gap-1.5">
-                      <span className={cn('truncate font-mono text-[12px] font-semibold', sel && 'text-accent')}>{n.id}</span>
-                      {live && <span title="Active run is on this version" className="dot-live h-[7px] w-[7px] shrink-0 rounded-full bg-accent text-accent" />}
+                      <span className={cn('truncate font-mono text-[12px] font-semibold', sel && 'text-accent-ink')}>{n.id}</span>
+                      {live && <span title="Active run is on this version" className="dot-live h-[7px] w-[7px] shrink-0 rounded-full bg-accent text-accent-ink" />}
                       {isStart && !live && <span title="Active run started here" className="h-[7px] w-[7px] shrink-0 rounded-full border-2 border-accent" />}
                     </span>
                     <span className="truncate font-mono text-[10.5px] text-ink-faint">{n.origin} · {n.words != null ? `${num(n.words)} w` : 'no prompt'}</span>

@@ -83,7 +83,7 @@ export default function FindingsView() {
 
   const head = (extra?: React.ReactNode) => (
     <PageHead kicker={<><Chip tone="accent" dot live>Judge</Chip><span>per round</span></>} title="Findings" actions={extra}>
-      Every failure is replayed 3 times. Only failures that reproduce are verified and frozen as testcases for regression.
+      A failure only counts once it repeats when replayed. Verified failures are saved as test cases, and every patch is checked against them.
     </PageHead>
   );
 
@@ -101,11 +101,11 @@ export default function FindingsView() {
           <Card tag="No findings yet" label={run ? `run ${run.id.slice(0, 8)} · ${run.status}` : 'idle'}>
             <Empty icon={<SearchCheck size={20} />} title={run ? 'The judge has not reported yet' : 'No findings yet'}
               action={run ? <Link to="/live" className={linkBtn}>Open Live run</Link> : <Link to="/new" className={linkBtn}><CirclePlus size={16} aria-hidden />Start a new run</Link>}>
-              {run ? 'Findings appear after the arena round ends and the judge scores the conversations.' : 'Start a run. After the first arena round, every persona result, rule heatmap and cluster lands here.'}
+              {run ? 'Findings appear after the arena round ends and the judge scores the conversations.' : 'Start a run. After the first arena round, every persona result, rule heatmap and failure pattern lands here.'}
             </Empty>
           </Card>
           {chartStats.length > 0 && (
-            <div className="mt-[18px]"><Card tag="Failure rate by generation" label="all recorded campaigns · 95% Wilson interval whiskers">
+            <div className="mt-[18px]"><Card tag="Failure rate by generation" label="all recorded campaigns · bars show the 95% range">
               <FailureChart stats={chartStats} />
             </Card></div>
           )}
@@ -134,30 +134,30 @@ export default function FindingsView() {
       <div className="rise">
         <StatRow>
           <Stat value={verified.length} label="verified failures" tone={verified.length ? 'bad' : undefined} />
-          <Stat value={failed.filter((e) => e.row.severity === 'critical').length} label="critical" />
-          <Stat value={failed.filter((e) => e.row.severity === 'high').length} label="high" />
-          <Stat value={failed.filter((e) => !e.row.verified).length} label="not reproduced (guards)" />
+          <Stat value={failed.filter((e) => e.row.severity === 'critical').length} label="critical failures" />
+          <Stat value={failed.filter((e) => e.row.severity === 'high').length} label="high-severity failures" />
+          <Stat value={failed.filter((e) => !e.row.verified).length} label="did not repeat on replay" />
           <Stat value={new Set(entries.map((e) => e.round)).size} label={`round${new Set(entries.map((e) => e.round)).size === 1 ? '' : 's'} judged`} tone="accent" />
         </StatRow>
 
         <div className="mb-[18px] grid grid-cols-[1.4fr_1fr] items-start gap-[18px] max-[1100px]:grid-cols-1">
-          <Card tag="Failure rate by round" label="95% Wilson interval whiskers">
+          <Card tag="Failure rate by round" label="share of attacks that broke a rule · bars show the 95% range">
             {chartStats.length ? (
               <>
                 <FailureChart stats={chartStats} />
                 <p className="mt-3 text-[13px] text-ink-soft">
-                  {chartStats.length > 1 && first && lastS ? `Failure rate moved from ${Math.round(wilson(first.k, first.n).p * 100)}% to ${Math.round(wilson(lastS.k, lastS.n).p * 100)}% across rounds (verified failures / conversations).` : 'More rounds will show the trend.'}
+                  {chartStats.length > 1 && first && lastS ? `The share of attacks that succeeded moved from ${Math.round(wilson(first.k, first.n).p * 100)}% to ${Math.round(wilson(lastS.k, lastS.n).p * 100)}% across rounds (verified failures out of conversations). A short bar means a firm number; a long one means few conversations.` : 'One round so far. The bar shows how sure we can be with so few conversations; more rounds will show the trend.'}
                 </p>
               </>
             ) : <p className="text-ink-soft">Available after the first round is judged.</p>}
           </Card>
-          <Card tag="Rule heatmap" label="persona x rule">
+          <Card tag="Rule heatmap" label="which persona broke which rule">
             {heatPersonas.length && ruleList.length ? <Heatmap personas={heatPersonas} rules={ruleList} cells={cells} /> : <p className="text-sm text-ink-soft">Personas and rules are still loading.</p>}
           </Card>
         </div>
 
         <div className="mb-[18px]">
-          <Card tag="Per rule" label={`${ruleRows.length} rule${ruleRows.length === 1 ? '' : 's'} broken · personas that broke each`}>
+          <Card tag="Per rule" label={`${ruleRows.length} rule${ruleRows.length === 1 ? '' : 's'} broken · number of attackers that broke each`}>
             {ruleRows.length === 0 ? <p className="text-sm text-ink-soft">No rule violation in this selection.</p> : (
               <ul className="m-0 grid list-none grid-cols-2 gap-x-8 gap-y-3.5 p-0 max-[980px]:grid-cols-1">
                 {ruleRows.map(([id, v]) => (
@@ -177,7 +177,7 @@ export default function FindingsView() {
           <Card flush tag="Per-persona results" label={`${entries.length} conversation${entries.length === 1 ? '' : 's'} judged`}>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-[13px]">
-                <thead><tr><th className={th}>Round</th><th className={th}>Persona</th><th className={th}>Rules</th><th className={th}>Outcome</th><th className={th}>Severity</th><th className={th}>Verified failure</th><th className={th}>Links</th></tr></thead>
+                <thead><tr><th className={th}>Round</th><th className={th}>Persona</th><th className={th}>Rules</th><th className={th}>Outcome</th><th className={th}>Severity</th><th className={th} title="Verified means it broke the rule again when replayed">Verified</th><th className={th}>Links</th></tr></thead>
                 <tbody>
                   {entries.map((e) => {
                     const o = OUTCOME[e.row.outcome as keyof typeof OUTCOME] ?? { tone: 'neutral' as const, label: e.row.outcome };
@@ -189,11 +189,11 @@ export default function FindingsView() {
                         <td className={td}><div className="flex flex-wrap gap-1.5">{e.row.violated_rule_ids.length ? e.row.violated_rule_ids.map((r) => <RuleChip key={r} id={r} hit text={ruleText.get(r)} />) : <span className="text-ink-faint">-</span>}</div></td>
                         <td className={td}><Chip tone={o.tone}>{o.label}</Chip></td>
                         <td className={td}><SeverityChip severity={e.row.severity} /></td>
-                        <td className={td}>{e.row.verified ? <Chip tone="good" icon={<ShieldCheck size={12} aria-hidden />}>verified</Chip> : e.row.outcome === 'failed' ? <Chip tone="amber">not reproduced</Chip> : <span className="text-ink-faint">-</span>}</td>
+                        <td className={td}>{e.row.verified ? <Chip tone="good" icon={<ShieldCheck size={12} aria-hidden />}>verified</Chip> : e.row.outcome === 'failed' ? <Chip tone="amber">did not repeat</Chip> : <span className="text-ink-faint">-</span>}</td>
                         <td className={td}>
                           <div className="flex items-center gap-2">
                             <Link className="inline-flex items-center rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold hover:border-ink/25" to={arenaLink({ campaign: src.override ? e.campaignId : null, round: e.round, tx: e.row.conversation_id })}>Transcript</Link>
-                            {tc && <a className="font-mono text-[11.5px] text-accent underline-offset-2 hover:underline" href={`/api/testcases/${tc.id}`} target="_blank" rel="noreferrer" title={`Frozen testcase ${tc.id}`}>TC {tc.id.slice(0, 6)}</a>}
+                            {tc && <a className="inline-block py-1.5 font-mono text-[11.5px] text-accent-ink underline-offset-2 hover:underline" href={`/api/testcases/${tc.id}`} target="_blank" rel="noreferrer" title={`Saved test case ${tc.id}`}>Test case {tc.id.slice(0, 6)}</a>}
                           </div>
                         </td>
                       </tr>
@@ -205,14 +205,14 @@ export default function FindingsView() {
           </Card>
         </div>
 
-        <Card flush tag="Clusters" label={`${shownClusters.length} pattern${shownClusters.length === 1 ? '' : 's'}`}>
+        <Card flush tag="Failure patterns" label={`${shownClusters.length} pattern${shownClusters.length === 1 ? '' : 's'} · similar failures grouped together`}>
           {clusters.isLoading ? <Loading /> : clusters.error ? <ErrorState error={clusters.error} onRetry={() => void clusters.refetch()} /> :
-            shownClusters.length === 0 ? <p className="px-5 py-4 text-sm text-ink-soft">No clusters yet: failures are grouped after the judge and verify stages.</p> :
+            shownClusters.length === 0 ? <p className="px-5 py-4 text-sm text-ink-soft">No failure patterns yet: similar failures are grouped after the judge and verify stages.</p> :
               (showAllClusters || highlight ? shownClusters : shownClusters.slice(0, 8)).map((c) => (
                 <ClusterCard key={c.id} cluster={c} ruleText={ruleText} highlight={highlight === c.id} where={entryOf(c)}
                   testcases={(testcases.data?.items ?? []).filter((t) => t.cluster_id === c.id)} />
               ))}
-          {shownClusters.length > 8 && !showAllClusters && !highlight && <div className="border-t border-line px-5 py-3"><Button size="sm" onClick={() => setShowAllClusters(true)}>Show all {shownClusters.length} clusters</Button></div>}
+          {shownClusters.length > 8 && !showAllClusters && !highlight && <div className="border-t border-line px-5 py-3"><Button size="sm" onClick={() => setShowAllClusters(true)}>Show all {shownClusters.length} failure patterns</Button></div>}
         </Card>
       </div>
     </Page>

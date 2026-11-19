@@ -26,7 +26,7 @@ export function FailureChart({ stats }: { stats: RoundStat[] }) {
             <circle cx={x(p.i)} cy={y(p.p)} r={5.5} fill={p.p > 0.3 ? 'var(--flagged)' : 'var(--good)'} stroke="#fff" strokeWidth={2} />
             <text x={x(p.i) + 12} y={y(p.p) + 4} fill="var(--ink)" fontWeight={600}>{Math.round(p.p * 100)}%</text>
             <text x={x(p.i)} y={H - 28} textAnchor="middle">{p.label}</text>
-            <text x={x(p.i)} y={H - 12} textAnchor="middle">{p.k}/{p.n} (CI {Math.round(p.lo * 100)}-{Math.round(p.hi * 100)}%)</text>
+            <text x={x(p.i)} y={H - 12} textAnchor="middle">{p.k} of {p.n} (range {Math.round(p.lo * 100)}–{Math.round(p.hi * 100)}%)</text>
           </g>
         ))}
       </g>

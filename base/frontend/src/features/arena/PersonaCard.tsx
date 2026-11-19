@@ -27,8 +27,7 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
   if ((status as string) === 'off') {
     // personas outside this round stay visible but compact, so the active cards keep the stage
     return (
-      <article aria-label={`${persona.id} ${persona.name}, not part of this round`} className="flex items-center gap-2.5 rounded-card border border-dashed border-line bg-surface-2/60 px-4 py-3 text-[12.5px] text-ink-faint">
-        <StatusChip status={status} />
+      <article aria-label={`${persona.id} ${persona.name}, not part of this round`} title="Not part of this round" className="flex items-center gap-2.5 rounded-card border border-dashed border-line bg-surface-2/60 px-4 py-3 text-[12.5px] text-ink-faint">
         <span className="font-mono text-[11px]">{persona.id}</span>
         <span className="truncate font-medium text-ink-soft">{persona.name}</span>
         <span className="ml-auto truncate">{persona.language}</span>
@@ -42,7 +41,7 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
         BORDER[status])}>
       <header className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-[18px] py-[13px]">
         <StatusChip status={status} />
-        <span className="font-mono text-[11px] text-ink-faint" title={plan.length ? `attack plan: ${plan.join(' > ')}` : undefined}>{persona.id}{plan[0] ? ` · ${plan[0]}` : ''}</span>
+        <span className="font-mono text-[11px] text-ink-faint" title={plan.length ? `attack plan: ${plan.join(' > ')}` : undefined}>{persona.id}{plan[0] ? ` · tactic ${plan[0]}` : ''}</span>
       </header>
       <div className="px-4 pb-4 pt-3.5">
         <div className="flex items-baseline gap-2 font-display text-base font-bold">{persona.name}<span className="font-body text-[12.5px] font-medium text-ink-faint">{persona.language}</span></div>

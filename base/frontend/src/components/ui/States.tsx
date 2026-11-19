@@ -7,8 +7,8 @@ import { cn } from '../../lib/cn';
 export function Empty({ icon, title, children, action, className }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('px-6 py-12 text-center', className)}>
-      <div className="mb-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-accent-tint text-accent">{icon ?? <Inbox size={20} />}</div>
-      <h3 className="mb-1.5 text-[17px]">{title}</h3>
+      <div className="mb-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-accent-tint text-accent-ink">{icon ?? <Inbox size={20} />}</div>
+      <h2 className="mb-1.5 text-[17px]">{title}</h2>
       {children && <p className="mx-auto mb-4 max-w-[46ch] text-sm text-ink-soft">{children}</p>}
       {action}
     </div>
@@ -28,7 +28,7 @@ export function ErrorState({ error, onRetry, title = 'Could not load this', clas
   return (
     <div role="alert" className={cn('px-6 py-10 text-center', className)}>
       <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-flagged-tint text-flagged"><AlertTriangle size={20} /></div>
-      <h3 className="mb-1.5 text-[17px]">{title}</h3>
+      <h2 className="mb-1.5 text-[17px]">{title}</h2>
       <p className="mx-auto mb-4 max-w-[52ch] break-words font-mono text-[12.5px] text-ink-soft">{msg}</p>
       {onRetry && <Button size="sm" onClick={onRetry}>Retry</Button>}
     </div>

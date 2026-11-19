@@ -9,7 +9,7 @@ export function Segmented<K extends string>({ items, value, onChange, label, cla
     <div role="group" aria-label={label} className={cn('inline-flex flex-wrap gap-0.5 rounded-btn border border-line bg-surface-2 p-[3px]', className)}>
       {items.map((it) => (
         <button key={it.key} type="button" disabled={it.disabled} aria-pressed={it.key === value} onClick={() => onChange(it.key)}
-          className={cn('cursor-pointer rounded-[7px] px-3 py-1.5 font-mono text-[12.5px] font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-40', it.key === value ? 'bg-surface text-accent shadow-[0_1px_2px_var(--shadow-2)]' : 'text-ink-soft hover:text-ink')}>
+          className={cn('cursor-pointer rounded-[7px] px-3 py-1.5 font-mono text-[12.5px] font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-40', it.key === value ? 'bg-surface text-accent-ink shadow-[0_1px_2px_var(--shadow-2)]' : 'text-ink-soft hover:text-ink')}>
           {it.label}
         </button>
       ))}
@@ -23,7 +23,7 @@ export function Tabs<K extends string>({ items, value, onChange, className }: { 
     <div role="tablist" className={cn('flex gap-1 border-b border-line', className)}>
       {items.map((it) => (
         <button key={it.key} role="tab" type="button" aria-selected={it.key === value} disabled={it.disabled} onClick={() => onChange(it.key)}
-          className={cn('-mb-px cursor-pointer border-b-2 px-3.5 py-2.5 text-[13.5px] font-semibold transition disabled:opacity-40', it.key === value ? 'border-accent text-accent' : 'border-transparent text-ink-soft hover:text-ink')}>
+          className={cn('-mb-px cursor-pointer border-b-2 px-3.5 py-2.5 text-[13.5px] font-semibold transition disabled:opacity-40', it.key === value ? 'border-accent text-accent-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
           {it.label}
         </button>
       ))}

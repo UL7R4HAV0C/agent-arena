@@ -13,7 +13,7 @@ import { OpChip } from './OpChip';
 import { RuleChip, useRuleText } from './RuleChip';
 
 const Ver = ({ id, cur, dashed }: { id: string; cur?: boolean; dashed?: boolean }) => (
-  <span className={cn('rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold', cur ? 'border-transparent bg-accent-tint text-accent' : 'border-line bg-surface-2', dashed && 'border-dashed')}>{id}</span>
+  <span className={cn('rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold', cur ? 'border-transparent bg-accent-tint text-accent-ink' : 'border-line bg-surface-2', dashed && 'border-dashed')}>{id}</span>
 );
 
 function diffStat(a: string, b: string) {
@@ -60,7 +60,7 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
         <div className="mt-[18px]"><GrowthMeter before={before} after={words} /></div>
       </Card>
 
-      <Card tag="change_log" label={`${d.change_log.length} change${d.change_log.length === 1 ? '' : 's'}`} bodyClassName="py-2 pb-2 pt-2">
+      <Card tag="What changed" label={`${d.change_log.length} change${d.change_log.length === 1 ? '' : 's'}`} bodyClassName="py-2 pb-2 pt-2">
         {d.change_log.length === 0 && <div className="py-4 text-sm text-ink-faint">The patcher did not list individual changes.</div>}
         {d.change_log.map((c, i) => (
           <div key={i} className="flex items-start gap-3 border-t border-line py-3 text-[13.5px] first:border-t-0">

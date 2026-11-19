@@ -3,7 +3,7 @@ import { Check, Square } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useDecide, useEvalItems } from '../../api/hooks';
 import type { Decision, Run, RunEvent } from '../../api/types';
-import { Banner, Bar, Button, Card, Chip, ConfirmModal, Empty, Gauge, Loading, useToast } from '../../components/ui';
+import { Banner, Bar, Button, Card, Chip, ConfirmModal, Empty, Gauge, Loading, ScrollBox, useToast } from '../../components/ui';
 import { pct } from '../../lib/format';
 import { RuleChip } from './RuleChip';
 
@@ -47,7 +47,7 @@ export function BaselineDecision({ run, d, events, onDone }: { run: Run; d: Deci
           : items.error ? <div className="py-4 text-sm text-flagged">Could not load the items: {items.error instanceof Error ? items.error.message : 'error'}</div>
           : failed.length === 0 ? <Empty title="The server lists no failed golden items">Either the per-item list is not available yet or every item passed.</Empty>
           : (
-            <ul className="m-0 max-h-[360px] list-none overflow-y-auto p-0">
+            <ScrollBox className="max-h-[360px]"><ul className="m-0 list-none p-0">
               {failed.map((i) => (
                 <li key={i.item_id} className="flex flex-wrap items-center gap-2.5 border-t border-line py-2.5 text-[13px] first:border-t-0">
                   <Chip tone="flagged">failed</Chip><span className="font-mono">{i.item_id}</span>
@@ -55,7 +55,7 @@ export function BaselineDecision({ run, d, events, onDone }: { run: Run; d: Deci
                   <span className="ml-auto flex gap-1.5">{i.rules.map((r) => <RuleChip key={r} id={r} />)}</span>
                 </li>
               ))}
-            </ul>
+            </ul></ScrollBox>
           )}
       </Card>
       <Card className="sticky bottom-4 z-[5]" bodyClassName="!p-0">

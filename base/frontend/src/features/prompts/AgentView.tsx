@@ -12,7 +12,7 @@ export function PromptText({ text, className }: { text: string; className?: stri
   const parts = useMemo(() => text.split(TEMPLATE_VAR), [text]);
   return (
     <pre tabIndex={0} aria-label="Prompt text" className={cn('m-0 max-h-[480px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-2 p-4 font-mono text-[12.5px] leading-[1.65]', className)}>
-      {parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-accent-tint px-1 font-semibold text-accent">{p}</mark> : <Fragment key={i}>{p}</Fragment>))}
+      {parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-accent-tint px-1 font-semibold text-accent-ink">{p}</mark> : <Fragment key={i}>{p}</Fragment>))}
     </pre>
   );
 }
@@ -33,7 +33,7 @@ function Guardrails({ a }: { a: AgentDetail }) {
   return (
     <div className="space-y-6">
       <section>
-        <h3 className="mb-2.5 flex items-center gap-2"><ShieldCheck size={16} className="text-accent" aria-hidden />Guardrails</h3>
+        <h3 className="mb-2.5 flex items-center gap-2"><ShieldCheck size={16} className="text-accent-ink" aria-hidden />Guardrails</h3>
         {!groups.length && !Object.keys(other).length ? <p className="text-sm text-ink-soft">This version declares no regex guardrails.</p> : (
           <div className="space-y-4">
             {groups.map(([name, pats]) => (
@@ -55,7 +55,7 @@ function Guardrails({ a }: { a: AgentDetail }) {
         )}
       </section>
       <section>
-        <h3 className="mb-2.5 flex items-center gap-2"><Lock size={16} className="text-accent" aria-hidden />Tool policy</h3>
+        <h3 className="mb-2.5 flex items-center gap-2"><Lock size={16} className="text-accent-ink" aria-hidden />Tool policy</h3>
         {!tools.length ? (Object.keys(rec(a.tool_policy)).length ? <Json value={a.tool_policy} /> : <p className="text-sm text-ink-soft">No tool policy declared.</p>) : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className={TABLE}>
@@ -122,8 +122,8 @@ export function AgentView({ id }: { id: string }) {
         {tab === 'prompt' && (
           <div>
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-soft">
-              <span>{a.template_vars?.length ? <>Template variables filled at call time: {a.template_vars.map((v) => <mark key={v} className="mx-0.5 rounded bg-accent-tint px-1 font-mono text-[11.5px] font-semibold text-accent">{`{{${v}}}`}</mark>)}</> : 'No template variables.'}</span>
-              <button type="button" onClick={copy} className="inline-flex cursor-pointer items-center gap-1.5 border-none bg-transparent text-[12.5px] font-semibold text-accent hover:underline"><Copy size={13} aria-hidden />Copy</button>
+              <span>{a.template_vars?.length ? <>Template variables filled at call time: {a.template_vars.map((v) => <mark key={v} className="mx-0.5 rounded bg-accent-tint px-1 font-mono text-[11.5px] font-semibold text-accent-ink">{`{{${v}}}`}</mark>)}</> : 'No template variables.'}</span>
+              <button type="button" onClick={copy} className="inline-flex cursor-pointer items-center gap-1.5 border-none bg-transparent text-[12.5px] font-semibold text-accent-ink hover:underline"><Copy size={13} aria-hidden />Copy</button>
             </div>
             {a.system_prompt ? <PromptText text={a.system_prompt} /> : <Empty title="No prompt text">This version has no system_prompt.md on disk.</Empty>}
           </div>

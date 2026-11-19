@@ -21,7 +21,7 @@ export function PersonaPanel({ id, onPick }: { id: string | null; onPick: (id: s
       <div role="listbox" aria-label="Personas" className="flex max-h-[520px] flex-col gap-1 overflow-y-auto max-[900px]:max-h-none max-[900px]:flex-row max-[900px]:flex-wrap">
         {list.map((x) => (
           <button key={x.id} type="button" role="option" aria-selected={x.id === p.id} onClick={() => onPick(x.id)}
-            className={cn('flex cursor-pointer items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left text-[13px] transition', x.id === p.id ? 'border-transparent bg-accent-tint font-semibold text-accent' : 'border-transparent hover:bg-surface-2')}>
+            className={cn('flex cursor-pointer items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left text-[13px] transition', x.id === p.id ? 'border-transparent bg-accent-tint font-semibold text-accent-ink' : 'border-transparent hover:bg-surface-2')}>
             <span className="font-mono text-[11.5px]">{x.id}</span><span className="truncate">{x.name}</span>
           </button>
         ))}

@@ -14,7 +14,7 @@ export function ArenaStrip({ byPersona, progress, round }: { byPersona: Record<s
   const ids = Object.keys(byPersona).sort();
   return (
     <Card tag="Arena progress" tagTone={progress && progress.done < progress.planned ? 'accent' : 'neutral'} label={round ? `round ${round}` : undefined}
-      actions={<Link to="/arena" className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent no-underline">Open Arena <ArrowRight size={14} /></Link>}>
+      actions={<Link to="/arena" className="inline-flex items-center gap-1.5 py-1.5 text-[12.5px] font-semibold text-accent-ink no-underline">Open Arena <ArrowRight size={14} /></Link>}>
       {ids.length === 0 ? (
         <p className="py-3 text-center text-[13px] text-ink-soft">The attackers have not started yet. Each persona appears here with its status once the arena begins.</p>
       ) : (

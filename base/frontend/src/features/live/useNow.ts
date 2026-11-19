@@ -5,7 +5,7 @@ export function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') setNow(Date.now()); }, 1000);
     return () => clearInterval(t);
   }, [active]);
   return now;

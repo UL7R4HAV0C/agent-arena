@@ -17,16 +17,16 @@ export function RunControls({ run, refresh }: { run: Run; refresh: () => void })
   const paused = run.status === 'paused';
   return (
     <>
-      <Card tag="Run controls" label="pause, stop, kill switch">
+      <Card tag="Run controls" label="pause, stop or halt everything">
         <div className="flex flex-wrap items-center gap-3">
           {paused
             ? <Button size="sm" icon={<Play size={14} />} loading={resume.isPending} onClick={() => void act(resume.mutateAsync(run.id), 'Run resumed')}>Resume</Button>
             : <Button size="sm" icon={<Pause size={14} />} loading={pause.isPending} disabled={!live || run.status === 'awaiting_decision' || run.status === 'queued'} onClick={() => void act(pause.mutateAsync(run.id), 'Pause requested: it takes effect at the next stage boundary')}>Pause</Button>}
-          <Button size="sm" variant="danger" icon={<Square size={13} />} disabled={!live} onClick={() => setConfirm('stop')}>Stop run</Button>
+          <Button size="sm" variant="dangerOutline" icon={<Square size={13} />} disabled={!live} onClick={() => setConfirm('stop')}>Stop run</Button>
           <span className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden />
           {killed
             ? <Button size="sm" variant="good" icon={<ShieldOff size={14} />} loading={unkill.isPending} onClick={() => void act(unkill.mutateAsync(), 'Kill switch disarmed')}>Disarm kill switch</Button>
-            : <Button size="sm" variant="danger" icon={<OctagonX size={14} />} onClick={() => setConfirm('kill')}>Kill switch</Button>}
+            : <Button size="sm" variant="dangerOutline" icon={<OctagonX size={14} />} onClick={() => setConfirm('kill')} title="Halts every LLM call in the whole system">Kill switch</Button>}
           <span className="ml-auto text-[12px] text-ink-faint">
             {!live ? 'This run has ended; there is nothing left to control.' : paused ? 'Paused at a stage boundary.' : run.status === 'awaiting_decision' ? 'Waiting for your decision, so it cannot be paused.' : 'Pause takes effect at the next stage boundary.'}
           </span>

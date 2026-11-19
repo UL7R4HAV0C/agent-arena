@@ -14,13 +14,13 @@
 
 :root {
   --bg: #f0f1f4; --surface: #ffffff; --surface-2: #f7f8fa;
-  --ink: #14151b; --ink-soft: #52545e; --ink-faint: #7b7e88;
+  --ink: #14151b; --ink-soft: #52545e; --ink-faint: #666974;
   --border: rgba(20,21,30,0.09); --border-strong: rgba(20,21,30,0.2);
   --shadow-1: rgba(30,34,60,0.06); --shadow-2: rgba(30,34,60,0.14);
-  --accent: #0071e3; --accent-tint: rgba(0,113,227,0.08);
-  --good: #1c8a5c; --good-tint: rgba(28,138,92,0.09);
+  --accent: #0071e3; --accent-ink: #0062c8; --accent-tint: rgba(0,113,227,0.08);
+  --good: #167a4f; --good-tint: rgba(28,138,92,0.09);
   --flagged: #c73b34; --flagged-tint: rgba(199,59,52,0.09);
-  --amber: #b3781f; --amber-tint: rgba(179,120,31,0.09);
+  --amber: #8f5f12; --amber-tint: rgba(179,120,31,0.09);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --spring-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -68,7 +68,7 @@
 /* ---------- Nav pill ---------- */
 .topnav a .n { display: none; }
 .topnav a[aria-current] .n { display: inline; }
-@media (max-width: 1340px) { .topnav a:not([aria-current]) .label { display: none; } .topnav a:not([aria-current]) .n { display: none; } }
+@media (max-width: 1420px) { .topnav a:not([aria-current]) .label { display: none; } .topnav a:not([aria-current]) .n { display: none; } }
 
 /* ---------- Workflow chart ---------- */
 .wf-wrap { container-type: inline-size; width: 100%; }
@@ -95,7 +95,7 @@
 .wf-node .badge { position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; border-radius: 50%; display: none; align-items: center; justify-content: center; color: #fff; }
 .wf-node .badge svg { width: 11px; height: 11px; stroke-width: 3; color: #fff; }
 .wf-node.active { border-color: var(--accent); background: var(--accent-tint); }
-.wf-node.active .t svg, .wf-node.active .m { color: var(--accent); }
+.wf-node.active .t svg, .wf-node.active .m { color: var(--accent-ink); }
 .wf-node.active::after { content: ""; position: absolute; inset: -5px; border-radius: 16px; border: 2px solid var(--accent); opacity: 0; animation: node-pulse 1.8s var(--ease) infinite; pointer-events: none; }
 @keyframes node-pulse { 0% { opacity: .55; transform: scale(.97); } 100% { opacity: 0; transform: scale(1.06); } }
 .wf-node.done { border-color: color-mix(in srgb, var(--good) 45%, transparent); }
@@ -111,6 +111,10 @@
 .legend .sw.fail { border-color: var(--flagged); background: var(--flagged-tint); }
 .legend .sw.flow { border: none; height: 2px; vertical-align: 3px; background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 9px); }
 .legend .sw.loop { border: none; height: 2px; vertical-align: 3px; background: repeating-linear-gradient(90deg, var(--amber) 0 3px, transparent 3px 7px); }
+
+/* ---------- Scroll affordance: a soft fade at the bottom edge of height-capped panels ---------- */
+.fade-b { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.fade-b.at-end { -webkit-mask-image: none; mask-image: none; }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

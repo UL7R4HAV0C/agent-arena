@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BadgeCheck, Check, Download, Hourglass, X } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useAgent, useReadiness, useSignoff } from '../../api/hooks';
 import type { Run, RunEvent, RoundSummary } from '../../api/types';
-import { Banner, Button, Card, Chip, ErrorState, Loading, Sparkline, Stat, StatRow } from '../../components/ui';
+import { Banner, Button, Card, LinkButton, ErrorState, Loading, Sparkline, Stat, StatRow } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { pct } from '../../lib/format';
 import { useLineage } from '../decision/helpers';
 import { Field, inputCls } from '../newrun/fields';
-import { humanEdits, READINESS_LABEL, releaseMarkdown } from './helpers';
+import { humanEdits, READINESS_LABEL, readinessDetail, releaseMarkdown } from './helpers';
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -17,7 +16,7 @@ export function NextRoundCard({ round, nextRound }: { round: RoundSummary; nextR
   return (
     <Card tag="Next round starts" tagTone="accent" label={nextRound ? `round ${nextRound}` : 'waiting for the next round'}>
       <p className="mb-3.5 text-sm">Round {round.round} was <b>{round.clean ? 'clean' : 'not clean'}</b> ({round.verified_failures} verified failure{round.verified_failures === 1 ? '' : 's'} in {round.conversations} conversations, clean streak {round.clean_streak}). The version is not proven yet, so the next round starts with <b>updated attackers</b>: the coach rewrites the tactics that worked and the ones that failed.</p>
-      <div className="flex flex-wrap items-center gap-3"><Link to="/arena"><Button icon={<ArrowRight size={15} />}>See the evolved attackers in the Arena</Button></Link><span className="text-xs text-ink-faint">Release needs consecutive clean rounds; the readiness card appears when the run ends.</span></div>
+      <div className="flex flex-wrap items-center gap-3"><LinkButton to="/arena" icon={<ArrowRight size={15} />}>See the evolved attackers in the Arena</LinkButton><span className="text-xs text-ink-faint">Release needs consecutive clean rounds; the readiness card appears when the run ends.</span></div>
     </Card>
   );
 }
@@ -33,6 +32,7 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
   const lineage = useLineage(version);
   const [by, setBy] = useState('operator');
   const [ticked, setTicked] = useState(0);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const checks = q.data?.checks ?? [];
   useEffect(() => { // tick the checks one by one the first time they arrive
     if (!checks.length) return;
@@ -41,6 +41,9 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
     const t = setTimeout(() => setTicked((n) => n + 1), 260);
     return () => clearTimeout(t);
   }, [checks.length, ticked]);
+
+  // after a successful sign-off, bring the release summary into view
+  useEffect(() => { if (signoff.isSuccess) setTimeout(() => summaryRef.current?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }), 150); }, [signoff.isSuccess]);
 
   if (q.isLoading) return <Card tag="Readiness"><Loading label="Running the readiness checks" /></Card>;
   if (q.error) return <Card tag="Readiness"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Card>;
@@ -59,17 +62,19 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
 
   return (
     <>
-      <Card tag={ready ? 'Released' : 'Readiness'} tagTone={ready ? 'good' : 'amber'} label={`${version} · release candidate`} flush>
+      <Card tag={ready ? 'Released' : 'Readiness'} tagTone={ready ? 'good' : 'amber'} label={`${version} · version being released`} flush>
         <div>
+          <p className="border-b border-line px-[22px] py-3 text-[13.5px] text-ink-soft">{ready ? <>All five checks are met and a human has signed off: <b className="text-ink">{version}</b> is released.</> : <>A version is released only when all five checks are met. <b className="text-ink">{checks.filter((c) => c.ok).length} of {checks.length}</b> are met for <b className="text-ink">{version}</b> right now.</>}</p>
           {checks.map((c, i) => {
             const shown = i < ticked;
             return (
-              <div key={c.name} className="flex items-center gap-3 border-t border-line px-[22px] py-3 text-[13.5px] first:border-t-0">
+              <div key={c.name} className="flex items-start gap-3 border-t border-line px-[22px] py-3 text-[13.5px] first:border-t-0">
                 <span className={cn('inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-transparent transition duration-300 ease-ease', shown && c.ok && '!scale-[1.08] !border-transparent !bg-good !text-white', shown && !c.ok && '!border-transparent !bg-flagged !text-white')} aria-hidden>
                   {c.ok ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />}
                 </span>
-                <span className="flex-1">{READINESS_LABEL[c.name] ?? c.name}<span className="sr-only">{shown ? (c.ok ? ': passed' : ': not met') : ': checking'}</span></span>
-                <span className="max-w-[48ch] break-words text-right font-mono text-xs text-ink-faint">{shown ? c.detail : 'checking...'}</span>
+                <span className="min-w-0 flex-1"><b className="font-semibold">{READINESS_LABEL[c.name] ?? c.name}</b><span className="sr-only">{shown ? (c.ok ? ': passed' : ': not met') : ': checking'}</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-soft" title={c.detail}>{shown ? readinessDetail(c.name, c.detail, c.ok) : 'Checking...'}</span></span>
+                <span className={cn('mt-0.5 shrink-0 font-mono text-[11px] font-semibold', shown && c.ok ? 'text-good' : 'text-ink-faint')}>{shown ? (c.ok ? 'met' : 'not met') : ''}</span>
               </div>
             );
           })}
@@ -77,14 +82,14 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
             {!signed && (
               <Field label="Signed off by" className="mb-0 w-[200px]">{(id) => <input id={id} value={by} onChange={(e) => setBy(e.target.value)} className={inputCls} />}</Field>
             )}
-            <Button variant="good" icon={<BadgeCheck size={16} />} loading={signoff.isPending} disabled={signed || !done || !allOthers || !by.trim()} onClick={() => signoff.mutate({ version, by: by.trim() })}>Human sign-off: release bot</Button>
-            <span className="max-w-[46ch] pb-2 text-[13px] text-ink-soft">{signed ? 'Signed off. The release summary is below.' : !done ? 'Waiting for the checks to finish...' : allOthers ? 'All four automated checks passed. Only a human can release.' : 'Sign-off is available once the other four checks pass. See which one is not met above.'}</span>
+            <Button variant="good" icon={<BadgeCheck size={16} />} loading={signoff.isPending} disabled={signed || !done || !allOthers || !by.trim()} onClick={() => signoff.mutate({ version, by: by.trim() })}>Sign off and release</Button>
+            <span className="max-w-[46ch] pb-2 text-[13px] text-ink-soft">{signed ? 'Signed off. The release summary is below.' : !done ? 'Waiting for the checks to finish...' : allOthers ? 'All four automated checks passed. Only a human can release.' : 'Sign-off unlocks when the other four checks are met. The ones marked "not met" above are what is missing.'}</span>
           </div>
           {err && <Banner tone="bad"><b>Sign-off failed</b> ({err.code}). <span className="font-mono text-[12.5px]">{err.message}</span></Banner>}
         </div>
       </Card>
       {signed && (
-        <Card tag="Release summary" tagTone="good" label={version}>
+        <div ref={summaryRef} className="scroll-mt-[130px]"><Card tag="Release summary" tagTone="good" label={version}>
           <StatRow className="!mb-4">
             <Stat value={version} label="version" tone="good" />
             <Stat value={agent.data?.config_hash ? agent.data.config_hash.slice(0, 10) : '-'} label="prompt hash" />
@@ -96,9 +101,9 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
           <div className="flex justify-between gap-4 border-t border-line py-2.5 text-[13.5px]"><span className="text-ink-soft">Prompt lineage</span><b className="break-words text-right font-mono text-xs font-medium">{lineage.join(' → ')}</b></div>
           <div className="mt-4"><Button variant="primary" icon={<Download size={15} />} onClick={download}>Download release report (.md)</Button></div>
           <pre tabIndex={0} aria-label="Release report preview" className="mt-3.5 max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-surface-2 px-4 py-3.5 font-mono text-xs leading-[1.55]">{md}</pre>
-        </Card>
+        </Card></div>
       )}
-      {!signed && <Chip tone="neutral" className="self-start">The release summary appears here after the human sign-off.</Chip>}
+      {!signed && <p className="rounded-card border border-dashed border-line-strong px-5 py-4 text-[13px] text-ink-soft">The release summary (version, prompt hash, rounds, failure-rate trend, calls) appears here after the sign-off.</p>}
     </>
   );
 }

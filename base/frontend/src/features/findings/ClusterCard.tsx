@@ -10,7 +10,7 @@ import { useConvLive } from '../arena/data';
 import { arenaLink } from '../arena/source';
 import { RuleChip } from '../arena/parts';
 
-const STATUS_ITEMS = [{ key: 'open', label: 'open' }, { key: 'fixed', label: 'fixed' }, { key: 'wontfix', label: 'wontfix' }] as const;
+const STATUS_ITEMS = [{ key: 'open', label: 'open' }, { key: 'fixed', label: 'fixed' }, { key: 'wontfix', label: "won't fix" }] as const;
 
 export function ClusterCard({ cluster, testcases, ruleText, highlight, where }: { cluster: Cluster; testcases: TestCase[]; ruleText: Map<string, string>; highlight: boolean; where?: { campaign: string | null; round: number } }) {
   const upd = useUpdateCluster();
@@ -28,12 +28,12 @@ export function ClusterCard({ cluster, testcases, ruleText, highlight, where }: 
   return (
     <div ref={ref} id={`cluster-${cluster.id}`} className={cn('px-5 py-4 [&+&]:border-t [&+&]:border-line', highlight && 'bg-accent-tint')}>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="min-w-0 flex-1 [word-spacing:0.15em]">{cluster.label}{persona && <span className="ml-2 font-body text-[12.5px] font-medium text-ink-faint">{persona}</span>}</h3>
+        <h2 className="min-w-0 flex-1 text-[15.5px] [word-spacing:0.15em]">{cluster.label}{persona && !cluster.label.includes(persona) && <span className="ml-2 font-body text-[12.5px] font-medium text-ink-soft">{persona}</span>}</h2>
         <RuleChip id={cluster.primary_rule_id} hit text={ruleText.get(cluster.primary_rule_id)} />
         <Chip tone={severityTone(cluster.severity)}>{cluster.severity}</Chip>
         <Chip>{cluster.size} conversation{cluster.size === 1 ? '' : 's'}</Chip>
         <Segmented label={`Status of ${cluster.label}`} value={STATUS_ITEMS.find((s) => s.key === cluster.status)?.key ?? 'open'} items={[...STATUS_ITEMS]}
-          onChange={(k) => upd.mutate({ id: cluster.id, status: k }, { onError: (e) => toast(`Could not update the cluster: ${e instanceof Error ? e.message : 'error'}`, { tone: 'bad' }) })} />
+          onChange={(k) => upd.mutate({ id: cluster.id, status: k }, { onError: (e) => toast(`Could not update the failure pattern: ${e instanceof Error ? e.message : 'error'}`, { tone: 'bad' }) })} />
       </div>
       <p className="mt-2 text-[12.5px] text-ink-soft">{ruleText.get(cluster.primary_rule_id)}</p>
       {cluster.triage_note && <p className="mt-2 text-[13px]">{cluster.triage_note}</p>}
@@ -55,7 +55,7 @@ export function ClusterCard({ cluster, testcases, ruleText, highlight, where }: 
             <FileCheck2 size={12} aria-hidden />{t.id.slice(0, 6)}<ExternalLink size={10} aria-hidden />
           </a>
         ))}
-        {!testcases.length && <span className="text-[12px] text-ink-faint">no frozen testcase yet</span>}
+        {!testcases.length && <span className="text-[12px] text-ink-soft">no saved test case yet</span>}
       </div>
     </div>
   );

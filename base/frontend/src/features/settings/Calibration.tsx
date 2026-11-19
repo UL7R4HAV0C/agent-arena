@@ -49,11 +49,11 @@ export function Calibration() {
       {q.isLoading ? <Loading /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : r ? (
         <div>
           <div className="mb-4 flex flex-wrap gap-3">
-            <Stat value={r.kappa_binary.toFixed(2)} tone={ok ? 'good' : 'bad'} label="Cohen's kappa" detail={`CI ${r.kappa_ci_low.toFixed(2)} to ${r.kappa_ci_high.toFixed(2)}`} />
+            <Stat value={r.kappa_binary.toFixed(2)} tone={ok ? 'good' : 'bad'} label="agreement with humans (kappa)" detail={`CI ${r.kappa_ci_low.toFixed(2)} to ${r.kappa_ci_high.toFixed(2)}`} />
             <Stat value={r.n} label="labelled items" />
             <Stat value={r.n_needs_review} label="need review" />
           </div>
-          <p className="mb-3 text-[13px] text-ink-soft">Latest <b>{r.split}</b> run{r.forced ? ' (forced)' : ''}. Release needs kappa of at least {KAPPA_MIN.toFixed(2)}; below that the readiness check "judge_calibrated" fails.</p>
+          <p className="mb-3 text-[13px] text-ink-soft">Latest <b>{r.split}</b> run{r.forced ? ' (forced)' : ''}. Release needs kappa of at least {KAPPA_MIN.toFixed(2)}; below that, the "judge calibrated" release check fails. Kappa runs from 0 (no better than chance) to 1 (perfect agreement).</p>
           <div className="mb-3 flex flex-wrap gap-1.5">{Object.entries(r.confusion).map(([k, v]) => <Chip key={k}>{k}: {v}</Chip>)}</div>
           {Object.keys(r.per_language).length > 0 && (
             <div className="overflow-x-auto rounded-xl border border-line">
@@ -69,7 +69,7 @@ export function Calibration() {
           {judge.data && <p className="text-[12.5px] text-ink-faint">Judge config {judge.data.judge_config_hash.slice(0, 15)} is {judge.data.frozen ? 'frozen' : 'not frozen'} and {judge.data.calibrated ? 'marked calibrated' : 'not calibrated'}.</p>}
         </div>
       )}
-      <p className="mt-3 text-[12.5px] text-ink-faint">Label conversations and run the holdout on the <Link to="/label" className="font-semibold text-accent hover:underline">Label page</Link>.</p>
+      <p className="mt-3 text-[12.5px] text-ink-faint">Label conversations and run the holdout on the <Link to="/label" className="font-semibold text-accent-ink hover:underline">Label page</Link>.</p>
       {err && <p role="alert" className="mt-3 rounded-xl bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged">{err}</p>}
       <Confirm open={ask} onClose={() => setAsk(false)} onConfirm={() => run.mutate()} loading={run.isPending} title="Run judge calibration" confirmLabel="Spend LLM calls and run">
         <p><b className="text-ink">This spends LLM calls.</b> It runs the judge over the human-labelled conversations of the chosen split ({judge.data ? `ensemble k=${judge.data.ensemble_k}` : 'ensemble'}), counted against the calibration cap in config/budget.yaml.</p>

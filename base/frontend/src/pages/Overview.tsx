@@ -6,22 +6,28 @@ import { WorkflowChart } from '../components/WorkflowChart';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from '../components/shell/status';
 import { useActiveRunId } from '../state/activeRun';
 import { useRun } from '../api/runStore';
+import { TERMINAL_RUN_STATUSES } from '../api/types';
+import { LatestRecap } from '../features/overview/LatestRecap';
 import { HowItWorks } from '../features/overview/HowItWorks';
 import { Kpis } from '../features/overview/Kpis';
 import { RecentRuns } from '../features/overview/RecentRuns';
 
 export default function OverviewPage() {
   const nav = useNavigate();
-  const { runId, select } = useActiveRunId();
+  const { selected, runs, select } = useActiveRunId();
+  // The chart shows a run only if you picked one or one is live; a fresh visit gets the idle chart plus a recap of the latest run.
+  const liveRun = runs.find((x) => !TERMINAL_RUN_STATUSES.includes(x.status));
+  const runId = selected ?? liveRun?.id ?? null;
+  const recapId = runId ?? (runs.find((x) => x.status === 'completed') ?? runs[0])?.id ?? null;
   const r = useRun(runId);
   const run = r.run && !r.notFound ? r.run : null;
-  const ticker = run ? tickerText(run, r.events) : 'Idle. Start a run to watch the loop work, or click any step above to see what it does.';
+  const ticker = run ? tickerText(run, r.events) : 'Idle. Nothing is running. Start a run to watch the loop work, or click any step above to see what it does.';
   return (
     <Page>
       <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>red-team and eval loop</>} title="Attack your AI agent before your customers do."
         actions={<>
           <Button variant="primary" icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
-          <Button icon={<Play size={16} />} disabled={!runId} onClick={() => nav('/live')}>Watch the latest run</Button>
+          <Button icon={<Play size={16} />} disabled={!recapId} onClick={() => { if (recapId) select(recapId); nav('/live'); }}>Watch the latest run</Button>
         </>}>
         Point Agent Arena at any conversational agent. Adversarial personas attack it, a judge scores every conversation, a blue team patches the prompt, and a statistical gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
       </PageHead>
@@ -36,6 +42,7 @@ export default function OverviewPage() {
             <span className="min-w-0 flex-1 text-ink-soft">{ticker}</span>
           </div>
         </Card>
+        {recapId && <LatestRecap runId={recapId} onOpen={select} />}
         <RecentRuns activeId={runId} onSelect={select} />
         <HowItWorks />
       </div>

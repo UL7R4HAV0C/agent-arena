@@ -86,15 +86,18 @@ export default function LivePage() {
 
       <div className="mb-[18px]"><RunControls run={run} refresh={r.refresh} /></div>
 
-      <div className="rise mb-[18px] grid grid-cols-[1.4fr_1fr] items-start gap-[18px] max-[980px]:grid-cols-1">
+      <div className="rise mb-[18px] flex flex-col gap-[18px]">
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">
           <WorkflowChart stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt} runStatus={run.status} />
         </Card>
-        <PhaseTimeline run={run} events={r.events} now={now} />
+        <div className="grid grid-cols-2 items-start gap-[18px] max-[980px]:grid-cols-1">
+          <PhaseTimeline run={run} events={r.events} now={now} />
+          <div className="flex flex-col gap-[18px]">
+            <BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} />
+            <ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} />
+          </div>
+        </div>
       </div>
-
-      <div className="mb-[18px]"><BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} /></div>
-      <div className="mb-[18px]"><ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} /></div>
       {r.lastError && run.status !== 'completed' && <p role="alert" className="mb-[18px] rounded-chip border border-line bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged"><b>Last error:</b> {r.lastError}</p>}
       <EventLog events={r.events} />
     </Page>

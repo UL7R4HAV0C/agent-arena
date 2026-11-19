@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Flag, Hourglass } from 'lucide-react';
 import { useRun } from '../api/runStore';
-import { Button, Card, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow } from '../components/ui';
+import { Card, LinkButton, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow } from '../components/ui';
 import { pct } from '../lib/format';
 import { useActiveRunId } from '../state/activeRun';
 import { AttemptView } from '../features/result/AttemptView';
@@ -27,9 +26,9 @@ export default function ResultPage() {
   const head = (actions?: React.ReactNode) => <PageHead kicker={<Chip tone="accent" dot>Gate</Chip>} title="Round result and release" actions={actions}>Did the patch fix the attackers without breaking anything? The gate decides, then a clear next step follows.</PageHead>;
 
   if (loading || (runId && r.loading && !run)) return <Page>{head()}<Card><Loading label="Loading the run" /></Card></Page>;
-  if (!runId) return <Page>{head()}<Card><Empty icon={<Flag size={20} />} title="No round result yet" action={<Link to="/new"><Button variant="primary">Start a new run</Button></Link>}>After the first round finishes regression and evaluation, the outcome per persona, the statistical gate and the next step appear here.</Empty></Card></Page>;
+  if (!runId) return <Page>{head()}<Card><Empty icon={<Flag size={20} />} title="No round result yet" action={<LinkButton to="/new" variant="primary">Start a new run</LinkButton>}>After the first round finishes regression and evaluation, the outcome per persona, the statistical gate and the next step appear here.</Empty></Card></Page>;
   if (r.error && !run) return <Page>{head()}<Card><ErrorState error={r.error} onRetry={r.refresh} /></Card></Page>;
-  if (!run || !round) return <Page>{head()}<Card><Empty icon={<Hourglass size={20} />} title="Round 1 is still in progress" action={<Link to="/live"><Button>Watch it live</Button></Link>}>Results appear once the first round has been judged{run?.status ? ` (the run is ${run.status})` : ''}.</Empty></Card></Page>;
+  if (!run || !round) return <Page>{head()}<Card><Empty icon={<Hourglass size={20} />} title="Round 1 is still in progress" action={<LinkButton to="/live">Watch it live</LinkButton>}>Results appear once the first round has been judged{run?.status ? ` (the run is ${run.status})` : ''}.</Empty></Card></Page>;
 
   const actions = (rounds.length > 1 || round.attempts.length > 1) && (
     <div className="flex flex-wrap items-center gap-3">
@@ -56,9 +55,9 @@ export default function ResultPage() {
         <StatRow className="!mb-0">
           <Stat value={round.conversations} label="conversations" detail={`round ${round.round}`} />
           <Stat value={round.verified_failures} label="verified failures" tone={round.verified_failures ? 'bad' : 'good'} detail={round.severe_failures ? `${round.severe_failures} severe` : undefined} />
-          <Stat value={pct(round.failure_rate)} label="failure rate" tone={round.clean ? 'good' : undefined} />
-          {basePass !== null && <Stat value={pct(basePass)} label="starting point" detail="pass on golden baseline" />}
-          <Stat value={round.clean_streak} label="clean streak" detail={round.clean ? 'this round clean' : undefined} />
+          <Stat value={pct(round.failure_rate)} label="attacks succeeded" tone={round.clean ? 'good' : undefined} />
+          {basePass !== null && <Stat value={pct(basePass)} label="golden pass rate" detail="before patch" />}
+          <Stat value={round.clean_streak} label="clean streak" title="Rounds in a row with no verified failure. Release needs several." detail={round.clean ? 'this round clean' : undefined} />
         </StatRow>
         {attempt ? <AttemptView key={`${round.round}-${attempt.attempt}`} round={round} attempt={attempt} events={r.events} /> : (
           <Card tag="No patch this round" label={`round ${round.round} · ${round.version}`}><p className="text-sm text-ink-soft">{round.clean ? 'The round was clean: the attackers found no verified failures, so no patch, regression or gate was needed.' : 'No patch attempt was recorded for this round (the patch may have been rejected or not started yet).'}</p></Card>

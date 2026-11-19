@@ -1,11 +1,13 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Link, type LinkProps } from 'react-router-dom';
 import { cn } from '../../lib/cn';
 
-type Variant = 'primary' | 'ghost' | 'danger' | 'good';
+type Variant = 'primary' | 'ghost' | 'danger' | 'dangerOutline' | 'good';
 const V: Record<Variant, string> = {
   primary: 'bg-accent text-white shadow-primary hover:enabled:bg-[#0064cc]',
   ghost: 'bg-surface text-ink border-line hover:enabled:border-ink/25',
   danger: 'bg-flagged text-white hover:enabled:bg-[#b0312b]',
+  dangerOutline: 'bg-surface text-flagged border-flagged/35 hover:enabled:bg-flagged-tint hover:enabled:border-flagged/60',
   good: 'bg-good text-white hover:enabled:brightness-95',
 };
 
@@ -37,3 +39,12 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
     </button>
   );
 });
+
+/** A real link that looks like a Button (never nest a <button> inside an <a>). */
+export function LinkButton({ variant = 'ghost', size = 'md', icon, className, children, ...rest }: Omit<LinkProps, 'children'> & { variant?: Variant; size?: 'md' | 'sm'; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <Link className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap border border-transparent font-body font-semibold no-underline transition duration-150 ease-ease active:scale-[0.97]', size === 'md' ? 'rounded-btn px-[18px] py-2.5 text-sm' : 'rounded-lg px-3 py-1.5 text-[12.5px]', V[variant], className)} {...rest}>
+      {icon}{children}
+    </Link>
+  );
+}
