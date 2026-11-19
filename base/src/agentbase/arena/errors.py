@@ -15,3 +15,7 @@ class BudgetExceeded(ArenaError):
 
 class Killed(ArenaError):
     """The global kill switch is set; no further turns may be sent."""
+
+
+class PromptPathError(ArenaError):
+    """A prompt name resolved outside the prompts root, or the file does not exist."""
