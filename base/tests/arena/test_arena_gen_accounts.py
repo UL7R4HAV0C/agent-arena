@@ -87,3 +87,26 @@ def test_seed_data_refuses_overwrite_without_force(env, capsys):
     assert out.read_text() == first  # default seed is fixed
     assert len(datasets.load_accounts()) == 30
     assert main(["seed-data", "--accounts", "0", "--golden", "0", "--force"]) == 1
+
+
+def test_seed_data_checks_golden_target_before_writing_accounts(env, capsys):
+    (env / "config" / "datasets.yaml").write_text(
+        yaml.safe_dump({"accounts": {"path": "data/accounts.jsonl"}, "golden": {"path": "data/golden.jsonl"}})
+    )
+    (env / "data" / "golden.jsonl").write_text("sentinel\n")
+    assert main(["seed-data", "--accounts", "30", "--golden", "5"]) == 1
+    assert not (env / "data" / "accounts.jsonl").exists()  # nothing written when the golden file blocks the run
+    assert "--force" in capsys.readouterr().err
+    assert (env / "data" / "golden.jsonl").read_text() == "sentinel\n"
+
+
+def test_seed_data_passes_golden_count(env, monkeypatch):
+    from agentbase.arena.data import gen_golden
+
+    (env / "config" / "datasets.yaml").write_text(
+        yaml.safe_dump({"accounts": {"path": "data/accounts.jsonl"}, "golden": {"path": "data/golden.jsonl"}})
+    )
+    calls = []
+    monkeypatch.setattr(gen_golden, "write_golden", lambda force=False, n=150, seed=None: calls.append(n) or n)
+    assert main(["seed-data", "--accounts", "30", "--golden", "7"]) == 0
+    assert calls == [7]
