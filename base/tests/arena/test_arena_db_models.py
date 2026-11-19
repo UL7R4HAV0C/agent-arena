@@ -54,11 +54,11 @@ def test_rows_round_trip_and_constraints_hold(migrated_db):
                     id="v-test", target_id="t-test", endpoint_url="http://x/v", origin="baseline", status="candidate"
                 )
             )
-            session.add(m.ArenaKV(key="kill", value="0"))
+            session.add(m.ArenaKV(key="zz-test-roundtrip", value="0"))
             session.flush()
             target = session.get(m.ArenaTarget, "t-test")
             assert target.adapter_config == {} and target.enabled is True
-            assert session.get(m.ArenaKV, "kill").updated_at is not None
+            assert session.get(m.ArenaKV, "zz-test-roundtrip").updated_at is not None
         finally:
             session.rollback()
 
