@@ -138,7 +138,9 @@ Adaptive attacks vary run to run, so each verified failure is saved as a **froze
 
 ## Models
 
-Fast model for agent, attacker and simulator; stronger model for the judge; caching and budget caps. Attacker prompts frame personas as test personas; keep a fallback model for refusals on abusive or self-harm personas. About 20 LLM calls per conversation, about 4,000 per hour at 200 conversations/hour.
+Sarvam `sarvam-105b-conversations` for the agent under test, attacker and simulator; `deepseekv4.1-flash-1017` (reasoning effort low) for the judge, coach and patcher, so the judge is a different model family from the agent; DeepSeek is also the attacker's fallback on refusals. Caching and budget caps always on. About 20 LLM calls per conversation.
+
+**Cost over throughput (decided):** the brief's "at least 200 attack conversations per hour" is **not a strict constraint for us**; request volume must stay low because live testing runs on a small paid budget (Sarvam allowance plus about USD 15 of OpenAI-compatible credit). The load test reports measured throughput and extrapolates it; the target is a configurable setting that defaults to not enforced, and no readiness check fails only because throughput is below 200/hour. Prefer fake mode for tests, judge k=1 where possible, small live smoke runs and recorded replay for demos.
 
 ## Demo readiness
 
@@ -159,7 +161,7 @@ Also show one prompt-injection attack and one tool-safety attack against v0.
 
 **Fallbacks:** recorded replay mode (a stored real run replayed through the same dashboard), fake-LLM mode, a backup screen recording.
 
-**Pre-demo checklist:** `make smoke` passes; demo-readiness script is green (Postgres, MLflow, arena, mock-lender, agents, dashboard); load test shows >= 200 conversations/hour; timed full evaluation < 30 minutes; sealed set 2 untouched; keys valid; reset script run so the DB is clean.
+**Pre-demo checklist:** `make smoke` passes; demo-readiness script is green (Postgres, MLflow, arena, mock-lender, agents, dashboard); a small load test has recorded measured throughput (200/hour is not required); timed full evaluation < 30 minutes; sealed set 2 untouched; keys valid; reset script run so the DB is clean.
 
 ## Build order
 
