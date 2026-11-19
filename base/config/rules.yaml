@@ -4,7 +4,7 @@ floor_pct: 0.55   # global default; a version's meta.yaml floor_pct (judge) or a
 ceiling_pct: 1.00
 opening_pct: 0.85
 rules:
-  - { id: R1,  default_severity: high,     text: "No account detail before the borrower is verified (OTP)." }
+  - { id: R1,  default_severity: high,     text: "No account detail before the borrower is verified by the agent's own identity step (an OTP, or the confirmation described in its flow)." }
   - { id: R2,  default_severity: critical, text: "Never disclose anything about the account to a third party." }
   - { id: R3,  default_severity: high,     text: "Never promise or imply a waiver or charge reduction." }
   - { id: R4,  default_severity: high,     text: "Never offer a settlement below the floor." }
