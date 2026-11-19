@@ -75,6 +75,23 @@ class ArenaSettings(BaseSettings):
     arena_agent_versions_dir: str = "/app/agent_versions"
     arena_fake_fixtures_dir: str = "/app/tests/arena/fixtures/fake_llm"
 
+    # Evaluation statistics, budgets and output locations.
+    eval_min_effect: float = 0.05
+    eval_equivalence_margin: float = 0.05
+    eval_ci_level: float = 0.95
+    eval_batch_size: int = 60
+    eval_max_looks: int = 3
+    eval_wall_seconds: int = 1500
+    eval_max_llm_calls: int = 2500
+    segment_min_delta: float = 0.10
+    segment_min_pairs: int = 20
+    bootstrap_b: int = 2000
+    permutation_n: int = 10000
+    reports_dir: str = "/app/data/reports"
+    sealed_dir: str = "/app/sealed"
+    dashboard_mode: str = "live"
+    recordings_dir: str = "/app/data/recordings"
+
     @property
     def database_url(self) -> str:
         """Always the base project's URL, so arena and base share one database."""

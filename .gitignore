@@ -22,3 +22,8 @@ base/**/chroma_data/
 # Arena generated data (keep the folder, ignore the files)
 base/data/*
 !base/data/.gitkeep
+
+# Arena runtime outputs
+base/sealed/
+base/data/reports/
+base/data/recordings/
