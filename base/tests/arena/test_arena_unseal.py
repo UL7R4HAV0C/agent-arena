@@ -232,6 +232,20 @@ def test_predictions_hash_mismatch_refused_and_nothing_stored(wired, kv, tmp_pat
     assert asyncio.run(u.unseal(key, predictions_file=pf)).all_ok
 
 
+def test_record_predictions_then_unseal_accepts_and_late_record_refused(wired, kv, tmp_path, capsys):
+    key, _ = wired
+    pf = tmp_path / "p.json"
+    pf.write_text('{"a": 1}')
+    ns = _args(key, predictions_file=str(pf))
+    ns.record_predictions, ns.set_name = True, "set1"
+    assert unseal_cmd.run(ns) == 0
+    assert kv.data["predictions:set1"] == hashlib.sha256(pf.read_bytes()).hexdigest()
+    assert asyncio.run(u.unseal(key, predictions_file=pf)).all_ok
+    assert unseal_cmd.run(ns) == 2  # already unsealed: the hash can no longer be recorded
+    ns.set_name = None
+    assert unseal_cmd.run(ns) == 1
+
+
 def test_cli_exit_codes(wired, kv, tmp_path, capsys):
     key, _ = wired
     assert unseal_cmd.run(_args(key)) == 0
@@ -260,7 +274,9 @@ def test_cli_exit_one_when_check_fails(wired, monkeypatch, capsys):
 def _args(key, rank_id=None, predictions_file=None):
     import argparse
 
-    return argparse.Namespace(key=str(key), rank_id=rank_id, predictions_file=predictions_file)
+    return argparse.Namespace(
+        key=str(key), rank_id=rank_id, predictions_file=predictions_file, record_predictions=False, set_name=None
+    )
 
 
 def test_route_returns_stored_report(wired, kv):

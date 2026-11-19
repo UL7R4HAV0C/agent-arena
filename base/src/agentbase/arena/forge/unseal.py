@@ -368,6 +368,18 @@ async def unseal(key_path: Path, rank_id: UUID | None = None, predictions_file: 
     return report
 
 
+async def record_predictions(set_name: str, predictions_file: Path) -> str:
+    """Store the sha256 of the predictions file under arena_kv["predictions:<set>"]; refuse once the set is unsealed."""
+    if await repo.kv_get(KV_PREFIX + set_name) is not None:
+        raise UnsealRefused(f"set {set_name!r} is already unsealed; predictions can no longer be recorded")
+    try:
+        digest = hashlib.sha256(Path(predictions_file).read_bytes()).hexdigest()
+    except OSError as exc:
+        raise UnsealRefused(f"{predictions_file}: cannot read predictions file: {exc}") from exc
+    await repo.kv_set(PREDICTIONS_PREFIX + set_name, digest)
+    return digest
+
+
 async def stored_report(set_name: str) -> UnsealReport | None:
     raw = await repo.kv_get(KV_PREFIX + set_name)
     if raw is None:
