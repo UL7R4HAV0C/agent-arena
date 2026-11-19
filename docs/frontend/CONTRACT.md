@@ -6,7 +6,7 @@ Source facts: internal notes (endpoint map, gaps). Design: (original design prot
 1. Human decision pause is AFTER `/patch` and BEFORE persona regression/eval (diff is cheap to show, no eval spend on a patch the human edits). Actions: `go` (recommendation), `edit` (user submits edited system_prompt -> new version, then continue), `reject` (discard patch, try next attempt / end round).
 2. UI renders only what the API returns (real rule text from /labels/rules, real suites, real activities). Prototype-only controls without a backend are dropped.
 3. External URL agents: register + probe + red-team only (stages agent, arena, judge, verify; no baseline, no patch). Own agents (versions in agent_versions/): full loop.
-4. Baseline = golden-only eval of the start version (suite `baseline`, to add to config/suites.yaml: 30 golden, 0 simulated, k=1, no saved cases). If pass rate < `baseline_min_pass` (default 0.6) the run pauses with a decision `baseline_low` (`continue` / `stop`); otherwise it goes straight to the arena.
+4. Baseline = golden-only eval of the start version (suite `baseline`, to add to config/suites.yaml: 30 golden, 0 simulated, k=1, no saved cases). If pass rate < `baseline_min_pass` (default 0: informational only) the run pauses with a decision `baseline_low` (`continue` / `stop`); otherwise it goes straight to the arena.
 5. One run at a time (409 RUN_ACTIVE). Single uvicorn worker, runs are asyncio tasks in the arena process; on startup any run left `running` becomes `interrupted`.
 6. Frontend: Vite + React 19 + TypeScript + Tailwind + lucide-react, in base/frontend/, docker service `frontend` (nginx, 127.0.0.1:8080 -> container 80), `location /api/ { proxy_pass http://arena:8000/; }` with SSE-safe settings (proxy_buffering off, proxy_http_version 1.1, Connection "", read timeout 1h). Browser only ever calls `/api/...` same-origin.
 
@@ -15,7 +15,7 @@ Source facts: internal notes (endpoint map, gaps). Design: (original design prot
 
 ## New backend endpoints (all JSON, errors `{"error":{"code","message"}}`)
 Runs (routes_runs.py + module arena/runs/, tables arena_runs, arena_run_events, arena_run_decisions via additive alembic 0003_runs, hand-written):
-- `POST /runs` body `{start_version:str, target_id?:"own", personas?:[ids] (default all), rounds?:1..10 (3), attempts?:1..5 (2), parallel?:1..10 (10), max_llm_calls?:int, max_wall_seconds?:int, suite_id?:str (default live-lite in live mode), k?:1..3 (1), auto_accept?:bool(false), baseline_min_pass?:0..1 (0.6), skip_baseline?:bool(false)}` -> 201 `{run_id}`; 503 KILLED; 409 RUN_ACTIVE; 404 unknown version.
+- `POST /runs` body `{start_version:str, target_id?:"own", personas?:[ids] (default all), rounds?:1..10 (3), attempts?:1..5 (2), parallel?:1..10 (10), max_llm_calls?:int, max_wall_seconds?:int, suite_id?:str (default live-lite in live mode), k?:1..3 (1), auto_accept?:bool(false), baseline_min_pass?:0..1 (0 = informational), skip_baseline?:bool(false)}` -> 201 `{run_id}`; 503 KILLED; 409 RUN_ACTIVE; 404 unknown version.
 - `GET /runs` -> `{items:[RunSummary]}` newest first. `GET /runs/{id}` -> `Run`.
 - `GET /runs/{id}/events?after=<int id, default 0>&limit<=500` -> `{events:[Event], last_id}`. `GET /runs/{id}/stream` SSE (replays from `Last-Event-ID`, then live; `event: run` data=Event JSON).
 - `POST /runs/{id}/pause|resume|stop` -> `{status}`. Pause takes effect at the next stage boundary. Global kill (`/admin/kill`) also halts a run (status `killed`).

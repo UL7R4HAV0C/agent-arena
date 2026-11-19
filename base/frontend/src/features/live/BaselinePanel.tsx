@@ -5,7 +5,7 @@ import { Bar, Card, Chip, Gauge } from '../../components/ui';
 
 /** Golden-set progress and pass rate, read from baseline progress / stage_end events. */
 export function BaselinePanel({ run, events, awaitingBaseline }: { run: Run; events: RunEvent[]; awaitingBaseline: boolean }) {
-  const threshold = typeof run.config?.baseline_min_pass === 'number' ? run.config.baseline_min_pass : 0.6;
+  const threshold = typeof run.config?.baseline_min_pass === 'number' ? run.config.baseline_min_pass : 0;
   const skipped = run.config?.skip_baseline === true || (!!run.config?.target_id && run.config.target_id !== 'own');
   let prog: { done: number; total: number; passed: number } | null = null;
   let end: { pass_rate: number; below: boolean } | null = null;

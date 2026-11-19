@@ -50,7 +50,7 @@ class RunRequest(BaseModel):
     suite_id: str | None = None
     k: int = Field(default=1, ge=1, le=3)
     auto_accept: bool = False
-    baseline_min_pass: float = Field(default=0.6, ge=0, le=1)
+    baseline_min_pass: float = Field(default=0.0, ge=0, le=1)  # 0 = baseline is informational; >0 asks a human below it
     skip_baseline: bool = False
 
 

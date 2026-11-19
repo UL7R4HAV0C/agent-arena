@@ -443,7 +443,7 @@ async def test_baseline_runs_first_and_passes_straight_into_the_arena(h):
 
 @scenario({"severe": [False], "baseline_pass": 0.4})
 async def test_baseline_low_asks_and_continue_goes_on(h):
-    rid = await h.start(skip_baseline=False)
+    rid = await h.start(skip_baseline=False, baseline_min_pass=0.6)
     run = await h.wait(rid, {"awaiting_decision", "completed", "failed"})
     d = run["pending_decision"]
     assert run["status"] == "awaiting_decision" and d["kind"] == "baseline_low" and d["round"] == 1
@@ -456,7 +456,7 @@ async def test_baseline_low_asks_and_continue_goes_on(h):
 
 @scenario({"severe": [False], "baseline_pass": 0.4})
 async def test_baseline_low_stop_ends_the_run_stopped_before_the_arena(h):
-    rid = await h.start(skip_baseline=False)
+    rid = await h.start(skip_baseline=False, baseline_min_pass=0.6)
     d = (await h.wait(rid, {"awaiting_decision"}))["pending_decision"]
     await h.decide(rid, d["id"], action="stop")
     run = await h.wait(rid, {"stopped", "completed", "failed"})
@@ -603,7 +603,7 @@ async def test_config_defaults_are_stored_with_the_run(h):
     rid = await h.start(personas=None)
     run = await h.wait(rid, {"completed", "failed"})
     cfg = run["config"]
-    assert len(cfg["personas"]) >= 10 and cfg["attempts"] == 1 and cfg["k"] == 1 and cfg["baseline_min_pass"] == 0.6
+    assert len(cfg["personas"]) >= 10 and cfg["attempts"] == 1 and cfg["k"] == 1 and cfg["baseline_min_pass"] == 0.0
     assert cfg["suite_id"] == "small" and cfg["auto_accept"] is False and cfg["max_wall_seconds"] == 1700
 
 
