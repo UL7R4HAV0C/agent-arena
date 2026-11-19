@@ -38,7 +38,7 @@ from agentbase.arena.contracts import (
     Severity,
 )
 from agentbase.arena.db import models as m
-from agentbase.arena.db import repo, repo_clusters, repo_eval
+from agentbase.arena.db import repo, repo_clusters, repo_eval, repo_rounds
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering, saved_cases
 from agentbase.arena.eval.segments import undecided_segments
@@ -196,6 +196,31 @@ async def _open_severe_clusters(
     return found
 
 
+async def _guard_regressions(target_id: str, baseline: str, candidate: str) -> list[str]:
+    """One detail per persona whose previously passing round script now fails on the candidate.
+
+    Uses the newest round campaign of the baseline version; no round regression for the candidate gives [].
+    """
+    campaign = await repo_rounds.latest_round_campaign(target_id, baseline)
+    if campaign is None:
+        return []
+    summary = await repo_rounds.regression_summary(campaign, candidate)
+    if summary.get("newly_broken", 0) <= 0:
+        return []
+    persona_of = {s["id"]: s["persona_id"] for s in await repo_rounds.list_round_scripts(campaign)}
+    broken = sorted(
+        {
+            persona_of.get(r["script_id"], str(r["script_id"]))
+            for r in await repo_rounds.list_regressions(campaign, candidate)
+            if r["kind"] == "guard_check" and r["outcome"] == "failed"
+        }
+    )
+    return [
+        f"{len(broken) or summary['newly_broken']} previously passing round script(s) now fail on {candidate}: "
+        + (", ".join(broken) if broken else "unknown personas")
+    ]
+
+
 # ---- decision -----------------------------------------------------------------------------------
 
 
@@ -268,6 +293,9 @@ async def decide_gate(version: str, baseline_version: str | None = None, eval_ru
                 code="SAVED_CASE_REGRESSED", detail=f"test case {tc} reproduces on the candidate but not the baseline"
             )
         )
+
+    for detail in await _guard_regressions(candidate.target_id, run.baseline_version, run.candidate_version):
+        reasons.append(GateReason(code="GUARD_REGRESSED", detail=detail))
 
     if run.status != "completed":
         incomplete.append(f"eval run {run.id} ended with status {run.status!r}, not 'completed'")

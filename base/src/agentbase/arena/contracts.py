@@ -347,6 +347,7 @@ class GateReason(Strict):
         "OVERALL_REGRESSION",
         "EVAL_INCOMPLETE",
         "JUDGE_UNCALIBRATED",
+        "GUARD_REGRESSED",
     ]
     detail: str
 

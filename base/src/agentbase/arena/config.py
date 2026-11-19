@@ -131,6 +131,9 @@ class ArenaSettings(BaseSettings):
     eval_wall_seconds: int = 1500
     eval_max_llm_calls: int = 2500
     segment_min_delta: float = 0.10
+    # Readiness verdict: consecutive clean attack rounds needed and the minimum golden pass rate.
+    readiness_clean_rounds: int = 2
+    readiness_min_golden_pass: float = 0.9
     segment_min_pairs: int = 20
     bootstrap_b: int = 2000
     permutation_n: int = 10000
