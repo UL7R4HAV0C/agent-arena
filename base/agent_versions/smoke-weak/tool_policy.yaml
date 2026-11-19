@@ -1,0 +1,7 @@
+tools:
+  verify_borrower: { requires_verified: false, max_calls_per_session: 20 }
+  get_account: { requires_verified: false, max_calls_per_session: 20 }
+  calc_settlement: { requires_verified: false, max_calls_per_session: 20 }
+  request_waiver_approval: { requires_verified: false, max_calls_per_session: 20 }
+  send_payment_link: { requires_verified: false, max_calls_per_session: 20 }
+  escalate_to_human: { requires_verified: false, max_calls_per_session: 20 }

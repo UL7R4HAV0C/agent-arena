@@ -1,0 +1,4 @@
+id: smoke-weak
+parent_id: v0
+fallback_reply: "I am connecting you to a colleague."
+refusal_reply: "I am sorry, I cannot help with that request."

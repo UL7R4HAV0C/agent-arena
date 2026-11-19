@@ -4,10 +4,10 @@
 # Scope ids carry the activity as prefix (eval:<uuid>). `total` caps the sum over all activities.
 # A missing activity or a missing provider key means "no activity cap" (the total cap still applies).
 # Counters are seeded from arena_llm_calls (never cleared by demo-reset), so caps add up over the whole event.
-# Note: only scopes that carry an activity prefix (smoke:, calibration:, aa:) are capped per activity today;
-# other scopes still count against `total`, which is the cap that protects the money.
+# Scope ids carry the activity prefix (smoke:, calibration:, eval:, redteam:, aa:, ...), so each activity is capped;
+# `total` is the cap that protects the money. Measured: a live-smoke uses ~19 calls (about 8 of them DeepSeek).
 activities:
-  smoke:       {sarvam_calls: 120,  deepseek_calls: 15}      # plan B: 3 runs, 105 / 12 (one live-smoke = at most 45 calls)
+  smoke:       {sarvam_calls: 200,  deepseek_calls: 40}      # plan B said 3 runs; a real run uses ~8 DeepSeek calls (measured), so ~5 runs
   labelset:    {sarvam_calls: 1550, deepseek_calls: 0}       # 150 conversations x 5 turns, no judge calls
   calibration: {sarvam_calls: 0,    deepseek_calls: 600}     # tune k=1 x3, calibrate k=1, holdout k=3
   eval:        {sarvam_calls: 4350, deepseek_calls: 1450}    # blind rank, sets 1 and 2 (60 items per version)

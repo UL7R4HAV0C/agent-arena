@@ -255,13 +255,13 @@ def test_redirect_to_unregistered_host_blocked(sandbox):
 
 
 def test_no_bare_http_clients_in_arena_code():
-    """New arena code must use the sandboxed client. Known exception: commands/reset.py (operator CLI to mock-lender)."""
+    """New arena code must use the sandboxed client. No exceptions: every command uses the sandboxed client."""
     root = Path(__file__).resolve().parents[2] / "src" / "agentbase" / "arena"
     pat = re.compile(
         r"httpx\.(AsyncClient|Client|get|post|put|patch|delete|request|stream)\(|^\s*(import|from)\s+(requests|aiohttp|urllib\.request)\b",
         re.MULTILINE,
     )
-    known = {"commands/reset.py"}
+    known: set[str] = set()
     offenders = []
     for p in root.rglob("*.py"):
         rel = p.relative_to(root).as_posix()

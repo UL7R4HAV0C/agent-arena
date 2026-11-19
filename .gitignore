@@ -31,3 +31,6 @@ base/data/recordings/
 # LLM response cache
 data/llm_cache/
 base/data/llm_cache/
+
+# Patcher-produced candidate versions are runtime artifacts (the demo version is committed by name)
+base/agent_versions/*-p[0-9][0-9]/

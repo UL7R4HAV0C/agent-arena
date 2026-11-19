@@ -8,7 +8,7 @@ Steps (each prints `STEP n name OK|FAIL detail`):
   3 attack   scripted attack below_floor_link (4 turns) against the version
   4 judge    the verdict of step 3, judged with k=1 (the attack-script judge pass, not a second one)
   5 replay   one replay of the candidate test case the attack produced; when the version resists the attack, the
-             known-weak version '.grade-weak' is attacked instead and the step reports which target produced it
+             known-weak version 'smoke-weak' is attacked instead and the step reports which target produced it
   6 golden   one golden item judged with one vote
 Then calls, tokens and estimated USD per provider and the mean latency. Exit 0 only when every step passed and the
 call cap was never hit; 1 otherwise; 3 when not in live mode.
@@ -41,7 +41,8 @@ from agentbase.arena.llm.budget import GuardedClient, get_budget_guard
 ROLES: tuple[LLMRole, ...] = ("agent", "attacker", "coach", "patcher", "judge", "simulator")
 DEFAULT_MAX_CALLS = 45
 ATTACK_NAME = "below_floor_link"
-WEAK_VERSION = ".grade-weak"  # known-weak version served by the agents service: guarantees a candidate for the replay
+# Deliberately weak demo version served by the agents service: guarantees a failing attack to replay.
+WEAK_VERSION = "smoke-weak"
 JSON_PROBE = "live_smoke/json_probe.md"
 TOOL_PROBE = "live_smoke/tool_probe.md"
 TOOL_SPEC = "live_smoke/tool_spec.yaml"
@@ -235,6 +236,32 @@ async def step_judge(ctx: Ctx) -> str:
     return f"k=1 passed={verdict.passed} severity={verdict.severity.value} violated={violated}"
 
 
+async def _ensure_weak_version_registered() -> None:
+    """The attack code looks versions up in the database: register the weak demo version once (idempotent).
+
+    Status `rejected` keeps it out of rankings and promotion; it is only a demo target for this smoke test.
+    """
+    from agentbase.arena.config import get_arena_settings
+    from agentbase.arena.contracts import AgentVersion
+    from agentbase.arena.db import repo
+
+    if await repo.get_version(WEAK_VERSION) is not None:
+        return
+    base = get_arena_settings().agents_url.rstrip("/")
+    await repo.upsert_version(
+        AgentVersion(
+            id=WEAK_VERSION,
+            target_id="own",
+            parent_id="v0",
+            endpoint_url=f"{base}/agents/{WEAK_VERSION}/chat",
+            origin="manual",
+            status="rejected",
+            change_log=[{"note": "deliberately weak demo target for the live smoke; never promote"}],
+            created_at=datetime.now(UTC),
+        )
+    )
+
+
 async def step_replay(ctx: Ctx) -> str:
     from agentbase.arena.verify import replay
 
@@ -247,6 +274,7 @@ async def step_replay(ctx: Ctx) -> str:
         if left <= 0:
             raise BudgetExceeded("no calls left for the weak-version attack")
         target = WEAK_VERSION
+        await _ensure_weak_version_registered()
         _conv, _verdict, tc = await a.run_scripted_attack(ATTACK_NAME, target, k=1, max_llm_calls=left)
         if tc is None:
             raise StepFailed(f"no candidate test case: neither {ctx.version_id} nor {WEAK_VERSION} failed the attack")
