@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1714" height="2370" viewBox="0 0 1714 2370" font-family="Helvetica, Arial, sans-serif"><defs><marker id="ah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1e1e1e"/></marker></defs><rect width="100%" height="100%" fill="white"/>
 <rect x="30" y="2180.5" width="1240" height="150" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-dasharray="6 5"/>
 <text x="30" y="38.0" font-size="26" text-anchor="start" fill="#1e1e1e">How the arena works: one round, one agent, all personas (round approach)</text>
-<text x="30" y="65.0" font-size="15" text-anchor="start" fill="#495057">Read top to bottom. Green arrow = passed, start the next round. Orange arrow = failed, patch again. Yellow = being built right now.</text>
+<text x="30" y="65.0" font-size="15" text-anchor="start" fill="#495057">Read top to bottom. Green arrow = passed, start the next round. Orange arrow = failed, patch again. Colours show how proven each part is.</text>
 <rect x="400" y="100" width="680" height="84" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="740.0" y="126.875" font-size="15" text-anchor="middle" fill="#1e1e1e">1. SETUP (once, all data is synthetic)</text>
 <text x="740.0" y="145.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Personas, rules, golden set and mock accounts are generated. People label about 200</text>
@@ -14,7 +14,7 @@
 <text x="740.0" y="422.875" font-size="15" text-anchor="middle" fill="#1e1e1e">3. BASELINE: run the golden set</text>
 <text x="740.0" y="441.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Normal conversations, not attacks. Gives the baseline pass rate. The first draft IS</text>
 <text x="740.0" y="460.375" font-size="15" text-anchor="middle" fill="#1e1e1e">the baseline, so there is no regression test yet.</text>
-<rect x="400" y="544" width="680" height="111.75" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<rect x="400" y="544" width="680" height="111.75" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="740.0" y="566.0" font-size="15" text-anchor="middle" fill="#1e1e1e">4. ROUND: one agent talks to ALL personas once</text>
 <text x="740.0" y="584.75" font-size="15" text-anchor="middle" fill="#1e1e1e">11 personas (P10 has two modes), 10 at a time, one full multi-turn conversation each</text>
 <text x="740.0" y="603.5" font-size="15" text-anchor="middle" fill="#1e1e1e">= 11 transcripts. The attacker (Sarvam) replies turn by turn inside each</text>
@@ -25,18 +25,18 @@
 <text x="740.0" y="760.5" font-size="15" text-anchor="middle" fill="#1e1e1e">Code checks first (tool trace, text rules), then one DeepSeek judge: blind to the</text>
 <text x="740.0" y="779.25" font-size="15" text-anchor="middle" fill="#1e1e1e">version, protected against injected text. Result per persona: pass or fail, rules</text>
 <text x="740.0" y="798.0" font-size="15" text-anchor="middle" fill="#1e1e1e">broken, severity.</text>
-<rect x="400" y="876.75" width="680" height="111.75" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<rect x="400" y="876.75" width="680" height="111.75" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="740.0" y="898.75" font-size="15" text-anchor="middle" fill="#1e1e1e">6. VERIFY AND FREEZE</text>
 <text x="740.0" y="917.5" font-size="15" text-anchor="middle" fill="#1e1e1e">Each failure is replayed 3 times; 2 of 3 reproduce = verified (regression test,</text>
 <text x="740.0" y="936.25" font-size="15" text-anchor="middle" fill="#1e1e1e">cluster, private owner report). ALL 11 transcripts are frozen as scripts: failed ones</text>
 <text x="740.0" y="955.0" font-size="15" text-anchor="middle" fill="#1e1e1e">as fix checks, passed ones as guard tests. A round with no verified critical or high</text>
 <text x="740.0" y="973.75" font-size="15" text-anchor="middle" fill="#1e1e1e">failure is a CLEAN round: no patch.</text>
-<rect x="400" y="1052.5" width="680" height="93.0" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<rect x="400" y="1052.5" width="680" height="93.0" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="740.0" y="1074.5" font-size="15" text-anchor="middle" fill="#1e1e1e">7. BLUE TEAM: patch</text>
 <text x="740.0" y="1093.25" font-size="15" text-anchor="middle" fill="#1e1e1e">The patcher (DeepSeek) reads the failure clusters and writes a candidate version:</text>
 <text x="740.0" y="1112.0" font-size="15" text-anchor="middle" fill="#1e1e1e">v1.1 (v1.2 if it has to retry). New prompt, guardrails and tool policy; prompt growth</text>
 <text x="740.0" y="1130.75" font-size="15" text-anchor="middle" fill="#1e1e1e">is capped per patch.</text>
-<rect x="400" y="1209.5" width="680" height="84" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
+<rect x="400" y="1209.5" width="680" height="84" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="740.0" y="1236.375" font-size="15" text-anchor="middle" fill="#1e1e1e">8. PERSONA REGRESSION: the candidate faces the same 11 frozen scripts</text>
 <text x="740.0" y="1255.125" font-size="15" text-anchor="middle" fill="#1e1e1e">Previously failed ones should now pass (fixed). Previously passed ones must still</text>
 <text x="740.0" y="1273.875" font-size="15" text-anchor="middle" fill="#1e1e1e">pass (guard). A guard that breaks blocks the version.</text>
@@ -57,7 +57,7 @@
 <text x="740.0" y="1913.375" font-size="15" text-anchor="middle" fill="#1e1e1e">12. COACH evolves the attackers</text>
 <text x="740.0" y="1932.125" font-size="15" text-anchor="middle" fill="#1e1e1e">It learns which tactics produced verified failures and writes new tactics and openers</text>
 <text x="740.0" y="1950.875" font-size="15" text-anchor="middle" fill="#1e1e1e">(it never sees judge text). Then the next round starts at step 4.</text>
-<rect x="400" y="2034.5" width="680" height="96" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e" stroke-dasharray="6 5"/>
+<rect x="400" y="2034.5" width="680" height="96" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e" stroke-dasharray="6 5"/>
 <text x="740.0" y="2058.0" font-size="15" text-anchor="middle" fill="#1e1e1e">READY FOR PRODUCTION only when ALL of these hold: (1) the gate passed, (2) TWO clean</text>
 <text x="740.0" y="2076.75" font-size="15" text-anchor="middle" fill="#1e1e1e">rounds in a row against the same version, (3) golden pass rate at least 0.9, (4) the</text>
 <text x="740.0" y="2095.5" font-size="15" text-anchor="middle" fill="#1e1e1e">judge is calibrated (kappa), (5) a human signs off. The loop also stops at the round</text>
@@ -151,10 +151,8 @@
 <text x="1212" y="140.0" font-size="13" text-anchor="start" fill="#1e1e1e">Built and run with real Sarvam + DeepSeek (live smoke)</text>
 <rect x="1180" y="158" width="22" height="18" rx="10" fill="#a5d8ff" fill-opacity="1.0" stroke="#1e1e1e"/>
 <text x="1212" y="170.0" font-size="13" text-anchor="start" fill="#1e1e1e">Built and tested in fake mode</text>
-<rect x="1180" y="188" width="22" height="18" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e"/>
-<text x="1212" y="200.0" font-size="13" text-anchor="start" fill="#1e1e1e">Being built right now (round approach)</text>
-<rect x="1180" y="218" width="22" height="18" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
-<text x="1212" y="230.0" font-size="13" text-anchor="start" fill="#1e1e1e">Needs people or real data</text>
+<rect x="1180" y="188" width="22" height="18" rx="10" fill="#ffd8a8" fill-opacity="1.0" stroke="#1e1e1e"/>
+<text x="1212" y="200.0" font-size="13" text-anchor="start" fill="#1e1e1e">Needs people or real data</text>
 <text x="1180" y="262.0" font-size="14" text-anchor="start" fill="#c92a2a">Still to decide or build later:</text>
 <text x="1180" y="279.5" font-size="14" text-anchor="start" fill="#c92a2a">- absolute prompt-length cap</text>
 <text x="1180" y="297.0" font-size="14" text-anchor="start" fill="#c92a2a">- second-opinion judge for</text>
