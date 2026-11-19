@@ -15,7 +15,14 @@ from fastapi import FastAPI
 from agentbase.agents_svc.versions import load_versions
 from agentbase.arena.api import routes_patch
 from agentbase.arena.blue import patcher
-from agentbase.arena.blue.patcher import PatchError, PatchProposal, next_patch_id, propose_patch, validate_patch
+from agentbase.arena.blue.patcher import (
+    PatchError,
+    PatchProposal,
+    next_patch_id,
+    parse_major,
+    propose_patch,
+    validate_patch,
+)
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import (
     AgentVersion,
@@ -202,11 +209,11 @@ def script(monkeypatch, *replies) -> Scripted:
 def test_valid_patch_writes_directory_and_registers_candidate(world):
     c = world.add_cluster()
     v = run(propose_patch("v0", [c.id]))
-    assert v.id == "v0-p01"
+    assert v.id == "v1.1"
     assert (v.origin, v.status, v.parent_id, v.target_id) == ("patcher", "candidate", "v0", "own")
-    assert v.endpoint_url == "http://agents:8002/agents/v0-p01/chat"
-    assert world.versions["v0-p01"] == v and world.reloads == 1
-    d = world.root / "v0-p01"
+    assert v.endpoint_url == "http://agents:8002/agents/v1.1/chat"
+    assert world.versions["v1.1"] == v and world.reloads == 1
+    d = world.root / "v1.1"
     assert sorted(p.name for p in d.iterdir()) == [
         "guardrails.yaml",
         "meta.yaml",
@@ -218,15 +225,15 @@ def test_valid_patch_writes_directory_and_registers_candidate(world):
     assert meta["fallback_reply"] == "I am connecting you to a colleague."  # copied from the parent
     assert "{{lender_name}}" in (d / "system_prompt.md").read_text()
     # the agents service loader accepts the directory and the hash recorded matches what it serves
-    assert load_versions(world.root)["v0-p01"].config_hash == v.config_hash
+    assert load_versions(world.root)["v1.1"].config_hash == v.config_hash
     # the parent directory is untouched
     assert (world.root / "v0" / "system_prompt.md").read_text() == CURRENT
 
 
 def test_second_patch_gets_next_number_and_untouched_parent(world):
     c = world.add_cluster()
-    assert run(propose_patch("v0", [c.id])).id == "v0-p01"
-    assert run(propose_patch("v0", [c.id])).id == "v0-p02"
+    assert run(propose_patch("v0", [c.id])).id == "v1.1"
+    assert run(propose_patch("v0", [c.id])).id == "v1.2"
 
 
 def test_concurrent_patches_get_distinct_ids(world):
@@ -236,16 +243,47 @@ def test_concurrent_patches_get_distinct_ids(world):
         return await asyncio.gather(*[propose_patch("v0", [c.id]) for _ in range(6)])
 
     ids = [v.id for v in run(many())]
-    assert sorted(ids) == [f"v0-p0{i}" for i in range(1, 7)]
+    assert sorted(ids) == [f"v1.{i}" for i in range(1, 7)]
     assert sorted(p.name for p in world.root.iterdir() if p.name != "v0") == sorted(ids)
 
 
 def test_next_patch_id():
-    assert next_patch_id("v0", set()) == "v0-p01"
-    assert next_patch_id("v0", {"v0", "v0-p01", "v0-p02"}) == "v0-p03"
-    assert next_patch_id("v0", {"v0-p01", "v0-p09"}) == "v0-p10"
-    assert next_patch_id("v0", {"v1-p05", "v0-pxx", "v0-p01-p01"}) == "v0-p01"  # other versions and junk ignored
-    assert next_patch_id("v0-p01", {"v0-p01", "v0-p02"}) == "v0-p01-p01"
+    assert next_patch_id("v0", set()) == "v1.1"
+    assert next_patch_id("v0", {"v0", "v1.1", "v1.2"}) == "v1.3"
+    assert next_patch_id("v0", {"v1.1", "v1.9"}) == "v1.2"  # smallest free number: gaps are reused
+    assert next_patch_id("v0", {"v2.1", "v1.x", "v1.1.1", "v1-p01"}) == "v1.1"  # other majors and junk ignored
+
+
+def test_next_patch_id_children_of_a_later_version():
+    assert next_patch_id("v1.1", {"v0", "v1.1", "v1.2"}) == "v2.1"  # a child of v1.x moves to the next major
+    assert next_patch_id("v1.2", {"v1.1", "v1.2", "v2.1"}) == "v2.2"  # siblings of the same major share it
+    assert next_patch_id("v1", set()) == "v2.1"
+    assert next_patch_id("v9.4", set()) == "v10.1"
+
+
+def test_next_patch_id_legacy_ids_count_by_leading_digits():
+    assert next_patch_id("v0-p01", {"v0-p01"}) == "v1.1"
+    assert next_patch_id("v3-p02", set()) == "v4.1"
+    assert next_patch_id("ver-ab12", set()) == "v1.1"  # no leading v<digits>: major 0
+
+
+def test_parse_major():
+    assert [parse_major(x) for x in ("v0", "v1.2", "v12.30", "v2-p01", "v7-p01-p02", "ver-x", "base")] == [
+        0,
+        1,
+        12,
+        2,
+        7,
+        0,
+        0,
+    ]
+
+
+def test_new_ids_satisfy_the_agents_service_id_rule():
+    import re
+
+    rule = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+    assert all(rule.match(next_patch_id(p, set())) for p in ("v0", "v1.2", "v0-p01", "ver-ab12"))
 
 
 # ---- validation ------------------------------------------------------------------------------------------
@@ -338,7 +376,7 @@ def test_second_reply_can_fix_the_first(world, monkeypatch):
     c = world.add_cluster()
     s = script(monkeypatch, good(change_log=[]), good())
     v = run(propose_patch("v0", [c.id]))
-    assert v.id == "v0-p01" and s.calls == 2
+    assert v.id == "v1.1" and s.calls == 2
 
 
 def test_transcripts_in_the_prompt_are_one_line_per_turn_and_wrapped(world, monkeypatch):
@@ -407,7 +445,7 @@ def test_route_creates_version_201(world):
     c = world.add_cluster()
     r = _post({"from_version": "v0", "cluster_ids": [str(c.id)]})
     assert r.status_code == 201
-    assert r.json()["id"] == "v0-p01" and r.json()["origin"] == "patcher" and r.json()["status"] == "candidate"
+    assert r.json()["id"] == "v1.1" and r.json()["origin"] == "patcher" and r.json()["status"] == "candidate"
 
 
 def test_route_rejection_is_422_with_problems(world, monkeypatch):

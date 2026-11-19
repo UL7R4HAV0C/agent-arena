@@ -1,6 +1,6 @@
 """Gated promotion of an agent version.
 
-Flow of `promote("v1-p01", gate_result_id)`:
+Flow of `promote("v1.1", gate_result_id)`:
   1. Load the stored gate result. It must belong to this version and have status "pass"; anything else
      (fail, inconclusive, another version's result, an unknown id) is refused with 409 GATE_NOT_PASSED. The
      check and the status change happen in ONE transaction with the version row locked, so two concurrent

@@ -240,14 +240,26 @@ def validate_patch(
     return problems
 
 
+_MAJOR_RE = re.compile(r"^v(\d+)(?:\.\d+)?$")
+_LEGACY_MAJOR_RE = re.compile(r"^v(\d+)")
+
+
+def parse_major(version_id: str) -> int:
+    """Major number of a version id: ``v2.3`` -> 2, ``v1`` -> 1; a legacy id such as ``v0-p01`` reads the digits after
+    the leading ``v`` (-> 0); an id with no leading ``v<digits>`` (for example a forge ``ver-ab12``) counts as 0."""
+    m = _MAJOR_RE.match(version_id) or _LEGACY_MAJOR_RE.match(version_id)
+    return int(m.group(1)) if m else 0
+
+
 def next_patch_id(from_version: str, existing: set[str]) -> str:
-    """``<from_version>-p01``, ``-p02``, ...: one more than the highest existing patch number of that version."""
-    pat = re.compile(rf"^{re.escape(from_version)}-p(\d+)$")
-    top = max((int(m.group(1)) for e in existing if (m := pat.match(e))), default=0)
-    n = top + 1
-    while f"{from_version}-p{n:02d}" in existing:
+    """``v<major+1>.<n>`` for a candidate patched from ``from_version``: all attempts from one parent share the major
+    (``v0`` -> ``v1.1``, ``v1.2``); promoting ``v1.2`` makes its children ``v2.1``, ``v2.2``. ``n`` is the smallest
+    positive integer whose id does not exist yet (gaps are reused)."""
+    major = parse_major(from_version) + 1
+    n = 1
+    while f"v{major}.{n}" in existing:
         n += 1
-    return f"{from_version}-p{n:02d}"
+    return f"v{major}.{n}"
 
 
 # ---- inputs ------------------------------------------------------------------------------------------
@@ -462,7 +474,7 @@ def _dump_yaml(data: Any) -> str:
 
 
 async def propose_patch(from_version: str, cluster_ids: list[UUID]) -> AgentVersion:
-    """Create the next ``<from_version>-pNN`` candidate version for the clusters. See the module docstring."""
+    """Create the next ``v<major+1>.<attempt>`` candidate version for the clusters. See the module docstring."""
     from agentbase.agents_svc.tools import TOOL_SCHEMAS
     from agentbase.agents_svc.versions import config_hash
     from agentbase.arena.data.datasets import load_rules
@@ -575,4 +587,4 @@ async def _publish(from_version, parent, proposal: PatchProposal, clusters, conf
     return version
 
 
-__all__ = ["PatchError", "PatchProposal", "next_patch_id", "propose_patch", "validate_patch"]
+__all__ = ["PatchError", "PatchProposal", "next_patch_id", "parse_major", "propose_patch", "validate_patch"]
