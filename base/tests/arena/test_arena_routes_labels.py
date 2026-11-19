@@ -322,6 +322,25 @@ def test_label_page_renders(monkeypatch):
     assert any(m.label.startswith("Fleiss kappa") and m.value == "0.71" for m in at2.metric)
 
 
+def test_label_page_queue_error_shows_message_not_traceback(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    state = _state(complete=False)
+    _fake_http(monkeypatch, state)
+    real_get = httpx.get
+
+    def get(url, params=None, timeout=None):
+        if url.endswith("/labels/queue"):
+            raise httpx.ConnectError("down")
+        return real_get(url, params=params, timeout=timeout)
+
+    monkeypatch.setattr(httpx, "get", get)
+    at = AppTest.from_file(str(PAGE), default_timeout=20).run()
+    at.selectbox[0].select("p1").run()
+    assert not at.exception
+    assert any("Could not load your queue" in e.value for e in at.error)
+
+
 def _pool(monkeypatch, ids):
     from agentbase.arena.db import repo_labels
 

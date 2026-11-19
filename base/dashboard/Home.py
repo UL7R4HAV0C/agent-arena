@@ -71,11 +71,11 @@ def gather_counts(api: ArenaAPI) -> tuple[dict[str, int | None], str]:
     }, "list endpoints"
 
 
-def budget_line(api: ArenaAPI, health: dict) -> tuple[int | None, int | None]:
-    """(calls in the last hour, hourly cap). The cap comes from /healthz `budget_calls_per_hour` if exposed."""
+def budget_line(api: ArenaAPI, status: dict) -> tuple[int | None, int | None]:
+    """(calls in the last hour, hourly cap). The cap comes from GET /admin/status `budget_calls_per_hour`."""
     usage = api.get("/admin/budget", scope_id=BUDGET_SCOPE)
     used = None if is_err(usage) else usage.get("calls_last_hour")
-    cap = health.get("budget_calls_per_hour") if isinstance(health, dict) else None
+    cap = status.get("budget_calls_per_hour") if isinstance(status, dict) else None
     return used if isinstance(used, int) else None, cap if isinstance(cap, int) and cap > 0 else None
 
 
@@ -106,7 +106,10 @@ def render_status(api: ArenaAPI) -> None:
         msg = health["error"].get("message") if isinstance(health, dict) else "bad response"
         st.error(f"Cannot reach the arena API at {api.base_url}: {msg}")
         health = {"error": True}
-    killed = health.get("killed") if "error" not in health else None
+    status = api.get("/admin/status")  # real kill state and hourly cap; on failure both degrade to unknown
+    if is_err(status):
+        status = {}
+    killed = status.get("killed")
 
     st.subheader("Services")
     statuses = service_statuses(health)
@@ -114,7 +117,7 @@ def render_status(api: ArenaAPI) -> None:
         col.metric(name, statuses[name].upper())
 
     st.subheader("Mode")
-    llm_mode = "unknown" if "error" in health else health.get("llm_mode")
+    llm_mode = "unknown" if "error" in health else health.get("llm_mode") or status.get("llm_mode")
     st.markdown(
         f"LLM mode: **{llm_mode}** | Dashboard mode: **{api.mode}** | "
         f"Kill switch: **{'unknown' if killed is None else 'ON' if killed else 'off'}**"
@@ -128,7 +131,7 @@ def render_status(api: ArenaAPI) -> None:
     st.caption(f"Source: {source}")
 
     st.subheader("LLM budget (last hour)")
-    used, cap = budget_line(api, health)
+    used, cap = budget_line(api, status)
     if used is None:
         st.write("LLM calls in the last hour: unknown")
     elif cap is None:

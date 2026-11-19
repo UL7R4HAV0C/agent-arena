@@ -274,6 +274,27 @@ def test_failed_conversations_are_deleted_and_topped_up(tmp_path, monkeypatch):
     assert run(labelled_total()) == before + 30  # the rejected rows are gone, nothing else leaked into the pool
 
 
+def test_delete_goes_through_repo_labels(monkeypatch):
+    from agentbase.arena.db import repo_labels
+
+    got = []
+
+    async def fake(ids):
+        got.append(ids)
+
+    monkeypatch.setattr(repo_labels, "delete_conversations", fake)
+    ids = [uuid.uuid4()]
+    run(gg._delete_conversations(ids))
+    assert got == [ids]
+
+
+def test_delete_conversations_ignores_empty_and_unknown():
+    from agentbase.arena.db import repo_labels
+
+    run(repo_labels.delete_conversations([]))  # no-op
+    run(repo_labels.delete_conversations([uuid.uuid4()]))  # unknown ids are fine
+
+
 def test_too_few_usable_conversations_raises_and_leaves_nothing(tmp_path, monkeypatch):
     before = run(labelled_total())  # rows committed before this test are not ours
 

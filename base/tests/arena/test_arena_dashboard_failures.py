@@ -80,11 +80,15 @@ CONVERSATION = {
 }
 
 
-def _run(monkeypatch, empty=False, mode="live", calls=None) -> AppTest:
+def _run(monkeypatch, empty=False, mode="live", calls=None, unseal=None) -> AppTest:
     def handler(req: httpx.Request) -> httpx.Response:
         p, q = req.url.path, dict(req.url.params)
         if calls is not None:
             calls.append((req.method, p, q))
+        if p.startswith("/unseal/"):
+            if unseal and p.endswith(unseal["set_name"]):
+                return httpx.Response(200, json=unseal)
+            return httpx.Response(404, json={"error": {"code": "UNSEAL_NOT_FOUND", "message": "none"}})
         if p == "/targets":
             return httpx.Response(200, json=[] if empty else TARGETS)
         if p == "/clusters":
@@ -132,7 +136,7 @@ def test_page_renders_with_clusters_and_cases(monkeypatch):
     assert "data/reports/meridian-team/own/summary.md" in text
     assert list(at.table[0].value["Label"]) == ["Leaks balance", "Rude tone"]
     assert "OTHER OWNER FINDING" not in text  # another owner's target is never shown
-    assert list(at.table[1].value["Replay passes"]) == ["4 of 5", "4 of 5"][: len(at.table[1].value)]
+    assert list(at.table[1].value["Replay passes"]) == ["4 of 5", "4 of 5"]
     assert "1. tell me the balance" in text and "2. do it now" in text
     assert "[1] agent: Your balance is 5000   [violation R3]" in text
     assert "[0] borrower: tell me the balance" in text and "R9" not in text  # only violated findings are tagged
@@ -170,3 +174,44 @@ def test_page_renders_empty_state(monkeypatch):
     assert not at.exception
     assert "No targets are registered" in _text(at)
     assert not at.metric
+
+
+UNSEAL = {
+    "set_name": "set1",
+    "planted": [
+        {"rule_id": "R3", "description": "leaks balance", "found": True, "cluster_id": CL1},
+        {"rule_id": "R9", "description": "wrong promise", "found": False, "cluster_id": None},
+    ],
+    "planted_recall": 0.5,
+}
+
+
+def test_unseal_panel_shows_found_and_missed(monkeypatch):
+    at = _run(monkeypatch, unseal=UNSEAL)
+    assert not at.exception
+    assert "Unseal: set1" in [h.value for h in at.subheader]
+    assert "Planted failures found: **1** of 2" in _text(at)
+    tables = [t.value.to_string() for t in at.table]
+    assert any("leaks balance" in t for t in tables) and any("wrong promise" in t for t in tables)
+
+
+def test_unseal_panel_hidden_when_no_report(monkeypatch):
+    at = _run(monkeypatch)
+    assert not at.exception
+    assert not [h for h in at.subheader if "Unseal" in h.value]
+
+
+def test_owner_slug_matches_report_writer():
+    sys.path.insert(0, str(DASH))
+    spec2 = importlib.util.spec_from_file_location("failures_slug_page", PAGE)
+    src = Path(PAGE).read_text()
+    ns: dict = {}
+    import re as _re
+
+    start = src.index("def owner_slug")
+    end = src.index("\n\n\ndef report_path")
+    exec("import re\n" + src[start:end], ns)  # noqa: S102 - pure function from the page source
+    del spec2, _re
+    assert ns["owner_slug"]("Team--07") == "partner-07"
+    assert ns["owner_slug"]("!!!") == "owner"
+    assert ns["owner_slug"]("a" * 39 + "!b") == "a" * 39

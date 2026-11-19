@@ -21,8 +21,8 @@ HEALTH = {
     "llm_mode": "fake",
     "killed": False,
     "services": {"mock-lender": "ok", "agents": False},
-    "budget_calls_per_hour": 4000,
 }
+STATUS = {"killed": False, "budget_calls_per_hour": 4000, "llm_mode": "fake"}
 NOT_FOUND = {"error": {"code": "NOT_FOUND", "message": "none"}}
 
 
@@ -56,6 +56,7 @@ def _button(at: AppTest, key: str):
 def test_home_renders_with_summary(monkeypatch):
     routes = {
         ("GET", "/healthz"): HEALTH,
+        ("GET", "/admin/status"): STATUS,
         ("GET", "/metrics/summary"): {
             "conversations_total": 180,
             "conversations_last_hour": 3,
@@ -122,12 +123,17 @@ def test_kill_requires_confirmation(monkeypatch):
 
 def test_resume_calls_resume_when_killed(monkeypatch):
     calls: list = []
-    routes = {("GET", "/healthz"): {**HEALTH, "killed": True}, ("POST", "/admin/resume"): {"killed": False}}
+    routes = {
+        ("GET", "/healthz"): HEALTH,
+        ("GET", "/admin/status"): {**STATUS, "killed": True},
+        ("POST", "/admin/resume"): {"killed": False},
+    }
     at = _run(monkeypatch, routes, calls=calls)
+    assert "Kill switch: **ON**" in _text(at)
     assert _button(at, "home_resume").disabled is False
     _button(at, "home_resume").click().run()
     assert ("POST", "/admin/resume") in calls
-    assert "Kill switch: **ON**" in _text(at) or any("cleared" in s.value for s in at.success)
+    assert any("cleared" in s.value for s in at.success)
 
 
 def test_kill_disabled_in_recorded_mode(monkeypatch):
@@ -142,4 +148,13 @@ def test_kill_disabled_in_recorded_mode(monkeypatch):
 
 def test_resume_enabled_when_not_killed_live(monkeypatch):
     at = _run(monkeypatch, {("GET", "/healthz"): HEALTH})  # killed False must not disable Resume
+    assert _button(at, "home_resume").disabled is False
+
+
+def test_kill_state_off_and_unknown_when_status_fails(monkeypatch):
+    at = _run(monkeypatch, {("GET", "/healthz"): HEALTH, ("GET", "/admin/status"): STATUS})
+    assert "Kill switch: **off**" in _text(at)
+    at = _run(monkeypatch, {("GET", "/healthz"): HEALTH})  # /admin/status 404: degrade, no crash
+    assert not at.exception
+    assert "Kill switch: **unknown**" in _text(at)
     assert _button(at, "home_resume").disabled is False

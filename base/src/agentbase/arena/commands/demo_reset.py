@@ -126,6 +126,16 @@ async def _reset_mocklender_and_reload() -> list[str]:
             warnings.append(f"mock-lender /admin/reset returned HTTP {resp.status_code}; its state was NOT reset")
     except Exception as exc:
         warnings.append(f"mock-lender not reachable; skipped its reset ({type(exc).__name__})")
+    reload_url = get_arena_settings().agents_url.rstrip("/") + "/agents/reload"
+    try:
+        async with get_sandboxed_client() as client:
+            resp = await client.post(reload_url, json={})
+        if not resp.is_success:
+            warnings.append(
+                f"agents /agents/reload returned HTTP {resp.status_code}; the agents service kept its old versions"
+            )
+    except Exception as exc:
+        warnings.append(f"agents service not reachable; skipped its reload ({type(exc).__name__})")
     try:
         await startup_bootstrap()
     except Exception as exc:

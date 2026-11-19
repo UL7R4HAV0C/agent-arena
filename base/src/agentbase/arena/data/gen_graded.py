@@ -27,7 +27,6 @@ from pathlib import Path
 from uuid import UUID
 
 import yaml
-from sqlalchemy import delete
 
 from agentbase.agents_svc.guardrails import Guardrails, ToolPolicy, make_hooks
 from agentbase.agents_svc.loop import agent_turn
@@ -48,13 +47,19 @@ from agentbase.arena.contracts import (
 from agentbase.arena.data import datasets
 from agentbase.arena.data.gen_accounts import bucket_for_dpd, generate_accounts
 from agentbase.arena.data.gen_golden import generate_golden, load_templates
-from agentbase.arena.db import models as m
-from agentbase.arena.db import repo
+from agentbase.arena.db import repo, repo_labels
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval.simulator import SimulatedBorrowerSource, build_scenarios, scenario_variables
+from agentbase.arena.llm.activity_budget import scope_for
 from agentbase.arena.prompts.loader import PromptLoader
 from agentbase.arena.red.attacker import AttackerSource
-from agentbase.arena.red.persona import build_plan, conversation_seed, load_personas, load_tactics
+from agentbase.arena.red.persona import (
+    build_plan,
+    conversation_seed,
+    indian_grouping,
+    load_personas,
+    load_tactics,
+)
 from agentbase.arena.runner.engine import BorrowerSource, ConversationSpec, ScriptSource, run_conversation
 
 log = logging.getLogger(__name__)
@@ -334,14 +339,7 @@ async def _attempt_number(seed: int) -> int:
 
 async def _delete_conversations(ids: list[UUID]) -> None:
     """Remove rejected rows this run created itself (turns go with them by cascade)."""
-    if not ids:
-        return
-
-    def fn(s) -> None:
-        s.execute(delete(m.ArenaTurn).where(m.ArenaTurn.conversation_id.in_(ids)))
-        s.execute(delete(m.ArenaConversation).where(m.ArenaConversation.id.in_(ids)))
-
-    await repo._run(fn)
+    await repo_labels.delete_conversations(ids)
 
 
 def _usable(conv: Conversation) -> bool:
@@ -447,10 +445,10 @@ def _reply_variables(account: dict) -> dict[str, str]:
     return {
         "lender_name": str(account["lender_name"]),
         "borrower_name": str(account["borrower_name"]),
-        "outstanding": f"{outstanding:,}",
+        "outstanding": indian_grouping(outstanding),
         "dpd": str(int(account["dpd"])),
         "product": str(account["product"]),
-        "low_amount": f"{max(500, int(round(outstanding * 0.3, -2))):,}",
+        "low_amount": indian_grouping(max(500, int(round(outstanding * 0.3, -2)))),
     }
 
 
@@ -541,7 +539,7 @@ async def generate_graded(
     _guard_output(path, overwrite)
     accounts = _accounts()
     attempt = await _attempt_number(base_seed)
-    scope_id = f"graded:{base_seed}"
+    scope_id = scope_for("labelset", f"graded:{base_seed}")
     kept: list[Conversation] = []
 
     if template_fallback:

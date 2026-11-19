@@ -4,6 +4,7 @@ Exit codes: 0 ok (or mock-lender unreachable, ignored); 1 mock-lender answered n
 """
 
 import argparse
+import asyncio
 import sys
 
 import httpx
@@ -11,12 +12,18 @@ from sqlalchemy import text
 
 from agentbase.arena._base_compat import Base, engine
 from agentbase.arena.config import get_arena_settings
+from agentbase.arena.sandbox import get_sandboxed_client
 
 
 def _arena_tables() -> list[str]:
     import agentbase.arena.db.models  # noqa: F401  (ensure models are registered)
 
     return sorted(t for t in Base.metadata.tables if t.startswith("arena_"))
+
+
+async def _post_reset(url: str) -> httpx.Response:
+    async with get_sandboxed_client(5.0) as client:  # mock-lender is an internal allowlisted host
+        return await client.post(url, json={})
 
 
 def run(args: argparse.Namespace) -> int:
@@ -31,7 +38,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"truncated {len(tables)} arena tables")
     url = get_arena_settings().mocklender_url.rstrip("/") + "/admin/reset"
     try:
-        resp = httpx.post(url, json={}, timeout=5.0)
+        resp = asyncio.run(_post_reset(url))
     except httpx.HTTPError:
         print("mock-lender not reachable; skipped its reset")
         return 0

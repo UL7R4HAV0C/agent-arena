@@ -47,12 +47,26 @@ AGREEMENT = {
 }
 
 
-def _run(monkeypatch, report, agreement=AGREEMENT) -> AppTest:
+CONFIG = {
+    "judge_config_hash": "abc123def456",
+    "frozen": True,
+    "calibrated": True,
+    "provider": "fake",
+    "model": "fake-judge",
+    "ensemble_k": 3,
+}
+
+
+def _run(monkeypatch, report, agreement=AGREEMENT, config=CONFIG) -> AppTest:
     def handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/calibration":
             if report is None:
                 return httpx.Response(404, json={"error": {"code": "NOT_FOUND", "message": "none"}})
             return httpx.Response(200, json=report)
+        if req.url.path == "/judge/config":
+            if config is None:
+                return httpx.Response(404, json={"error": {"code": "NOT_FOUND", "message": "none"}})
+            return httpx.Response(200, json=config)
         if req.url.path == "/labels/agreement":
             return httpx.Response(200, json=agreement)
         return httpx.Response(500, json={"error": {"code": "X", "message": "unexpected"}})
@@ -77,7 +91,8 @@ def test_page_renders_with_report(monkeypatch):
     at = _run(monkeypatch, REPORT)
     assert not at.exception
     text = _text(at)
-    assert "abc123def456" in text and "Config frozen:** yes" in text
+    assert "abc123def456" in text and "Frozen:** yes" in text and "Calibrated:** yes" in text
+    assert "STALE" not in text
     assert [m.value for m in at.metric] == ["0.810", "0.720 to 0.900", "0.640"]
     assert "[PASS: interval above 0.7]" in text
     assert "0.7" in text and "FORCED" not in text
@@ -89,6 +104,21 @@ def test_page_renders_with_report(monkeypatch):
     assert "Needs review: 3" in text
     assert "Fleiss kappa (pass/fail): 0.650  [PASS" in text
     assert not at.code  # no calibrate command when calibrated
+
+
+def test_stale_when_current_config_differs(monkeypatch):
+    new = {**CONFIG, "judge_config_hash": "new999", "frozen": False, "calibrated": False}
+    at = _run(monkeypatch, REPORT, config=new)
+    assert not at.exception
+    assert any("STALE" in w.value for w in at.warning)
+    assert "Frozen:** no" in _text(at)
+
+
+def test_config_unknown_when_route_fails(monkeypatch):
+    at = _run(monkeypatch, REPORT, config=None)
+    assert not at.exception
+    assert "Current judge config: unknown" in "\n".join(m.value for m in at.markdown)
+    assert not at.warning
 
 
 def test_page_renders_uncalibrated_state(monkeypatch):

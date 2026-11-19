@@ -48,9 +48,15 @@ labeller = st.selectbox("Your name", names, index=None, placeholder="Choose your
 if labeller:
     mine = progress[labeller]
     st.progress(mine["done"] / mine["total"] if mine["total"] else 0.0, text=f"{mine['done']} of {mine['total']} done")
-    queue = _get("/labels/queue", labeller=labeller)
-    item = queue["next"]
-    if item is None:
+    try:
+        queue = _get("/labels/queue", labeller=labeller)
+    except Exception as exc:  # noqa: BLE001 - never show a traceback to a labeller
+        st.error(f"Could not load your queue: {exc}")
+        queue = None
+    item = queue["next"] if queue else None
+    if queue is None:
+        pass
+    elif item is None:
         st.success("Your queue is empty. Thank you.")
     else:
         cid = item["conversation_id"]

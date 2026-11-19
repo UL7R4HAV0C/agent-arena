@@ -13,6 +13,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from api import get_api  # noqa: E402
 from charts import ci_chart, segment_heatmap  # noqa: E402
+from unseal_panel import render_ranking_unseal  # noqa: E402
 
 MARGIN = 0.05  # equivalence margin (settings.eval_equivalence_margin default)
 MIN_EFFECT = 0.05  # minimum effect (settings.eval_min_effect default)
@@ -249,7 +250,11 @@ def render_page(api) -> None:
     st.title("Eval report")
     mode = st.radio("View", ("Single run", "Rank"), horizontal=True, key="view_mode")
     if mode == "Rank":
-        rank_id = st.text_input("Rank id", key="rank_id").strip()
+        default_rank = ""
+        store = getattr(api, "store", None)
+        if api.mode == "recorded" and store is not None:
+            default_rank = str(store.manifest().get("rank_id") or "")
+        rank_id = st.text_input("Rank id", value=default_rank, key="rank_id").strip()
         if not rank_id:
             st.info("Enter a rank id (returned when a ranking is started).")
             return
@@ -270,4 +275,6 @@ def render_page(api) -> None:
     render_report(api, str(run["id"]), run["candidate_version"])
 
 
-render_page(get_api())
+_api = get_api()
+render_page(_api)
+render_ranking_unseal(_api)  # hidden unless an unseal report exists

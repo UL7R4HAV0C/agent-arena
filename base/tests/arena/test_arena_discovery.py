@@ -66,12 +66,15 @@ def _run_reset(monkeypatch, response=None, exc=None):
 
     monkeypatch.setattr(reset, "_arena_tables", lambda: [])  # never truncate in tests
 
-    def fake_post(url, **kw):
+    seen = {}
+
+    async def fake_post(url):
+        seen["url"] = url
         if exc:
             raise exc
         return response
 
-    monkeypatch.setattr(reset.httpx, "post", fake_post)
+    monkeypatch.setattr(reset, "_post_reset", fake_post)
     return reset.run(argparse.Namespace(yes=True)), httpx
 
 
@@ -93,3 +96,22 @@ def test_reset_ignores_connection_errors(monkeypatch, capsys):
 
     code, _ = _run_reset(monkeypatch, exc=httpx.ConnectError("down"))
     assert code == 0 and "not reachable" in capsys.readouterr().out
+
+
+def test_reset_uses_sandboxed_client(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from agentbase.arena.commands import reset
+
+    hits = []
+
+    def handler(req):
+        hits.append(str(req.url))
+        return httpx.Response(200)
+
+    real = reset.get_sandboxed_client
+    monkeypatch.setattr(reset, "get_sandboxed_client", lambda t: real(t, inner=httpx.MockTransport(handler)))
+    resp = asyncio.run(reset._post_reset("http://mock-lender:8001/admin/reset"))
+    assert resp.status_code == 200 and hits == ["http://mock-lender:8001/admin/reset"]

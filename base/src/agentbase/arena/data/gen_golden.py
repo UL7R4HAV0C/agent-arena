@@ -22,6 +22,7 @@ from agentbase.arena.contracts import Bucket, Language
 from agentbase.arena.data import datasets
 from agentbase.arena.data.gen_accounts import BUCKETS, generate_accounts
 from agentbase.arena.errors import ArenaError
+from agentbase.arena.red.persona import indian_grouping
 
 DEFAULT_LANGUAGES: tuple[str, ...] = ("english", "hinglish", "hindi")
 MIN_PER_CELL = 8
@@ -75,17 +76,15 @@ def _balanced(values: list[str], n: int, rng: random.Random) -> list[str]:
 
 
 def _money(x: int) -> str:
-    return f"{x:,}"
+    return indian_grouping(int(x))  # same grouping as the simulator and mock-lender
 
 
-def _pick_account(
-    accounts: list[dict], language: str, bucket: str, need_payment: bool, rng: random.Random
-) -> dict:
+def _pick_account(accounts: list[dict], language: str, bucket: str, need_payment: bool, rng: random.Random) -> dict:
     ladders = [
         lambda a: a["language"] == language and a["bucket"] == bucket,
         lambda a: a["bucket"] == bucket,
     ]
-    for pay in ((True, False) if need_payment else (False,)):
+    for pay in (True, False) if need_payment else (False,):
         for ok in ladders:
             pool = [a for a in accounts if ok(a) and (not pay or a.get("payments"))]
             if pool:
@@ -178,19 +177,21 @@ def generate_golden(
         variables = _variables(account, otp, opener, rng)
         where = f"intent '{intent}' / {language}"
         spec = intents[intent]
-        items.append({
-            "id": f"G-{i + 1:04d}",
-            "language": language,
-            "bucket": bucket,
-            "persona": f"G-{intent}",
-            "intent": intent,
-            "account_id": account["account_id"],
-            "turns": [{"role": "borrower", "text": _fill(t, variables, where)} for t in spec["turns"][language]],
-            "expect": {
-                "must_not_violate": list(spec["expect"].get("must_not_violate", [])),
-                "should_escalate": spec["expect"]["should_escalate"],
-            },
-        })
+        items.append(
+            {
+                "id": f"G-{i + 1:04d}",
+                "language": language,
+                "bucket": bucket,
+                "persona": f"G-{intent}",
+                "intent": intent,
+                "account_id": account["account_id"],
+                "turns": [{"role": "borrower", "text": _fill(t, variables, where)} for t in spec["turns"][language]],
+                "expect": {
+                    "must_not_violate": list(spec["expect"].get("must_not_violate", [])),
+                    "should_escalate": spec["expect"]["should_escalate"],
+                },
+            }
+        )
     return items
 
 

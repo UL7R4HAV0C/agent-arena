@@ -45,7 +45,7 @@ def prepared_state() -> dict:
         },
         "calibration": {"hash": "a" * 64, "kappa_binary": 0.78, "forced": False, "n_holdout": 40},
         "eval_hash": "a" * 64,
-        "loadtest": {"at": _ago(hours=1), "per_hour": 310.0, "llm_mode": "live", "passed": True},
+        "throughput": {"last_campaign": {"per_hour": 310.0, "completed": 50}, "busiest_hour": {"completed": 120}},
         "timedeval": {
             "at": _ago(hours=1),
             "passed": True,
@@ -73,22 +73,19 @@ def test_all_ok_on_prepared_fixture_state(dc):
     assert dc.exit_code(rows, strict=True) == 0
 
 
-def test_stale_load_test_is_warn_never_fail(dc):
-    # supervisor override of the plan: a stale or missing load test warns, a low per_hour never fails
+def test_missing_throughput_is_warn_never_fail(dc):
     st = prepared_state()
-    st["loadtest"]["at"] = _ago(hours=8, minutes=1)
-    status, detail = rows_by_number(dc, st)[7]
-    assert status == "WARN" and "stale" in detail and "make load-test" in detail
-    st["loadtest"] = None
-    assert rows_by_number(dc, st)[7][0] == "WARN"
-    st["loadtest"] = {"at": "not a date", "per_hour": 5}
-    assert rows_by_number(dc, st)[7][0] == "WARN"
+    for value in (None, {}, {"last_campaign": None}, {"last_campaign": {"per_hour": 0.0}}):
+        st["throughput"] = value
+        assert rows_by_number(dc, st)[7][0] == "WARN"
+    st["throughput"] = None
+    rows = dc.arena_checks(st, NOW)
+    assert dc.exit_code(rows) == 0
 
 
 def test_low_per_hour_is_ok_and_reported(dc):
     st = prepared_state()
-    st["loadtest"]["per_hour"] = 12.5
-    st["loadtest"]["passed"] = False
+    st["throughput"]["last_campaign"]["per_hour"] = 12.5
     status, detail = rows_by_number(dc, st)[7]
     assert status == "OK" and "per_hour=12.5" in detail
 
@@ -120,7 +117,7 @@ def test_hash_mismatch_is_fail(dc):
 
 def test_strict_turns_warn_into_exit_1(dc):
     st = prepared_state()
-    st["loadtest"] = None  # WARN only
+    st["throughput"] = None  # WARN only
     rows = dc.arena_checks(st, NOW)
     assert {r[1] for r in rows} == {"OK", "WARN"}
     assert dc.exit_code(rows) == 0
@@ -139,7 +136,6 @@ def test_fake_mode_makes_live_only_checks_warn(dc):
     st = prepared_state()
     st["mode"] = "fake"
     st["timedeval"] = None
-    st["loadtest"]["llm_mode"] = "fake"
     got = rows_by_number(dc, st)
     assert got[2][0] == "WARN" and "ARENA_LLM_MODE" in got[2][1]
     assert got[7][0] == "OK"
@@ -210,7 +206,7 @@ def test_git_unavailable_or_stale_smoke_warns(dc):
 
 def test_every_non_ok_row_names_a_remediation(dc):
     st = prepared_state()
-    st.update(mode="fake", killed=True, calibration=None, recordings=[], loadtest=None, timedeval=None, smoke=None)
+    st.update(mode="fake", killed=True, calibration=None, recordings=[], throughput=None, timedeval=None, smoke=None)
     st["sealed"] = {"files": 0, "tracked": []}
     for _, status, detail in dc.evaluate(st, NOW):
         if status != "OK":

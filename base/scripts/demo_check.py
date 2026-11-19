@@ -103,7 +103,6 @@ Row = tuple[str, str, str]
 MIN_KAPPA = 0.7
 MIN_GOLDEN = 150
 MIN_FORGED = 4
-LOADTEST_MAX_AGE = timedelta(hours=8)
 SMOKE_MAX_AGE = timedelta(hours=2)
 TIMED_EVAL_CEILING_S = 1800
 AA_MAX_RATE = 0.05
@@ -240,24 +239,20 @@ def _check_calibration(st: dict) -> Row:
     return name, OK, f"kappa_binary {cal['kappa_binary']:.2f}, n_holdout {cal.get('n_holdout', '?')}, not forced"
 
 
-def _check_loadtest(st: dict, now: datetime) -> Row:
-    name = "7 load test"
-    fix = "Fix: make load-test (small run, cheap)"
-    err = _probe_error(st, "loadtest")
+def _check_throughput(st: dict, now: datetime) -> Row:
+    """WARN-only: a measured throughput figure exists (from /metrics/summary throughput). Never FAIL."""
+    name = "7 measured throughput"
+    fix = "Fix: run a campaign (make demo-live), the figure is measured from stored conversations"
+    err = _probe_error(st, "throughput")
     if err:
         return name, WARN, err
-    lt = st.get("loadtest")
-    if not lt:
-        return name, WARN, f"no loadtest:last stored. {fix}"
-    age = _age(lt.get("at"), now)
-    if age is None or age >= LOADTEST_MAX_AGE:
-        shown = "unknown age" if age is None else _hours(age) + " old"
-        return name, WARN, f"stored load test is stale ({shown}, limit 8h). {fix}"
-    mode = lt.get("llm_mode", lt.get("mode"))
-    detail = f"per_hour={lt.get('per_hour')} (target 200 is informational), mode={mode}, {_hours(age)} old"
-    if st.get("mode") == "live" and mode != "live":
-        return name, WARN, detail + f"; measured in fake mode, not live. {fix}"
-    return name, OK, detail
+    last = (st.get("throughput") or {}).get("last_campaign")
+    per_hour = last.get("per_hour") if isinstance(last, dict) else None
+    if not isinstance(per_hour, (int, float)) or per_hour <= 0:
+        return name, WARN, f"no measured throughput yet. {fix}"
+    busiest = (st.get("throughput") or {}).get("busiest_hour")
+    extra = f", busiest hour {busiest['completed']}" if isinstance(busiest, dict) and "completed" in busiest else ""
+    return name, OK, f"last campaign per_hour={per_hour} (target 200 is informational){extra}"
 
 
 def _check_timed_eval(st: dict) -> Row:
@@ -387,7 +382,7 @@ def evaluate(state: dict, now: datetime | None = None) -> list[Row]:
         _check_versions(state),
         _check_data(state),
         _check_calibration(state),
-        _check_loadtest(state, now),
+        _check_throughput(state, now),
         _check_timed_eval(state),
         _check_aa(state),
         _check_recording(state),
@@ -489,7 +484,7 @@ async def _gather_db(state: dict) -> None:
 
     from agentbase.arena.data import datasets, gen_golden
     from agentbase.arena.db import models as m
-    from agentbase.arena.db import repo
+    from agentbase.arena.db import repo, repo_metrics
     from agentbase.arena.judge import calibration
 
     errors = state["errors"]
@@ -552,7 +547,8 @@ async def _gather_db(state: dict) -> None:
     await probe("calibration", calib)
     await probe("eval_hash", eval_hash)
     await probe("aa", aa)
-    for key, name in (("loadtest:last", "loadtest"), ("timedeval:last", "timedeval"), ("smoke:last", "smoke")):
+    await probe("throughput", repo_metrics.throughput)
+    for key, name in (("timedeval:last", "timedeval"), ("smoke:last", "smoke")):
         await probe(name, lambda key=key: kv(key))
     if "calibration" in errors:
         errors["hashes"] = errors["calibration"]

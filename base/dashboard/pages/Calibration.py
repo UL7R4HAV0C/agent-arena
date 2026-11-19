@@ -32,10 +32,24 @@ def fmt(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
+def render_config_state(rep: dict | None, cfg: dict) -> None:
+    """Frozen / stale from GET /judge/config. Stale = the current judge config differs from the reported one."""
+    if "error" in cfg:
+        st.write("Current judge config: unknown (could not load)")
+        return
+    frozen = "yes" if cfg.get("frozen") else "no"
+    calibrated = "yes" if cfg.get("calibrated") else "no"
+    st.markdown(
+        f"**Current judge config:** `{cfg.get('judge_config_hash')}`  |  **Frozen:** {frozen}  |  "
+        f"**Calibrated:** {calibrated}"
+    )
+    if rep is not None and rep.get("judge_config_hash") != cfg.get("judge_config_hash"):
+        st.warning("STALE: the report was made for a different judge config than the current one.")
+
+
 def render_report(rep: dict) -> None:
-    frozen = bool(rep.get("judge_config_hash"))
     st.markdown(f"**Judge config hash:** `{rep.get('judge_config_hash')}`")
-    st.markdown(f"**Config frozen:** {'yes' if frozen else 'no'}  |  **Holdout size:** {rep.get('n')}")
+    st.markdown(f"**Holdout size:** {rep.get('n')}")
     if rep.get("forced"):
         st.warning("FORCED RUN: this holdout run was forced, so the number is not a clean first-look result.")
 
@@ -96,6 +110,7 @@ def render_agreement(agr: dict) -> None:
 def render_page(api) -> None:
     st.title("Judge calibration")
     rep = api.get("/calibration")
+    render_config_state(None if "error" in rep else rep, api.get("/judge/config"))
     if "error" in rep:
         err = rep["error"]
         if err.get("status") == 404:

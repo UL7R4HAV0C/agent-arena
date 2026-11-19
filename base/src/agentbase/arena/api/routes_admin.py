@@ -9,6 +9,7 @@ import logging
 from fastapi import APIRouter
 
 from agentbase.arena.api.deps import ArenaRoute, startup_bootstrap
+from agentbase.arena.config import get_arena_settings
 from agentbase.arena.db import repo
 from agentbase.arena.llm.budget import get_budget_guard
 from agentbase.arena.tracing import init_tracing
@@ -53,6 +54,16 @@ async def admin_resume() -> dict:
     else:
         await repo.kv_set(KILL_KEY, "0")
     return {"killed": False}
+
+
+@router.get("/admin/status")
+async def admin_status() -> dict:
+    s = get_arena_settings()
+    return {
+        "killed": await is_killed(),
+        "budget_calls_per_hour": s.arena_budget_calls_per_hour,
+        "llm_mode": s.arena_llm_mode,
+    }
 
 
 @router.get("/admin/budget")

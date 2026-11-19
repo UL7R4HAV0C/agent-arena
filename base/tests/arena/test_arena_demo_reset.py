@@ -348,6 +348,7 @@ def test_mocklender_and_reload_failures_are_warnings_not_crashes(monkeypatch):
     monkeypatch.setattr(deps, "startup_bootstrap", boom)
     warnings = asyncio.run(demo_reset._reset_mocklender_and_reload())
     assert any("HTTP 500" in w for w in warnings) and any("agent reload failed" in w for w in warnings)
+    assert any("/agents/reload returned HTTP 500" in w for w in warnings)  # agents service reload is attempted too
 
 
 def test_unlabelled_labelled_conversation_and_llm_calls_survive(conn, tmp_path):

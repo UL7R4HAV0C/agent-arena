@@ -284,3 +284,38 @@ def test_rank_view_marks_ties_and_shows_version_ids(monkeypatch):
     assert "ver-c3 (rank 3)" in text and "regressed: whole interval below zero" in text
     assert "display order only" in text
     assert "tied with ver-b2" in text
+
+
+def _unseal_handler(inner, rep):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/unseal/set1" and rep is not None:
+            return httpx.Response(200, json=rep)
+        if req.url.path.startswith("/unseal/"):
+            return httpx.Response(404, json={"error": {"code": "UNSEAL_NOT_FOUND", "message": "none"}})
+        return inner(req)
+
+    return handler
+
+
+UNSEAL_REP = {
+    "set_name": "set1",
+    "planted": [],
+    "checks": [{"name": "rank", "ok": True, "detail": "matches key"}],
+    "versions": {"ver-a": {"role": "regressed", "verdict": "regressed", "rank": 2, "flagged_segments": ["hindi"]}},
+}
+
+
+def test_unseal_ranking_panel_shown_only_with_report(monkeypatch):
+    run = {
+        "id": "run-1",
+        "candidate_version": "ver-a",
+        "baseline_version": "ver-b",
+        "suite_id": "s",
+        "status": "completed",
+    }
+    inner = _single_handler(_report(run))
+    at = _launch(monkeypatch, _unseal_handler(inner, UNSEAL_REP))
+    assert "Unseal: set1" in [h.value for h in at.subheader]
+    assert any("hindi" in t.value.to_string() for t in at.table)
+    at2 = _launch(monkeypatch, _unseal_handler(inner, None))
+    assert not [h for h in at2.subheader if "Unseal" in h.value]

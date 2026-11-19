@@ -13,6 +13,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from api import get_api  # noqa: E402
+from unseal_panel import render_failures_unseal  # noqa: E402
 
 SEVERITY_ORDER = ("critical", "high", "medium", "low", "none")
 SEVERITY_WEIGHT = {"none": 0, "low": 1, "medium": 3, "high": 7, "critical": 10}  # mirrors contracts.SEVERITY_WEIGHT
@@ -23,8 +24,8 @@ REPORT_ROOT = "data/reports"
 
 
 def owner_slug(owner: str) -> str:
-    """Same rule as the report writer: lowercase, [a-z0-9-] only, at most 40 chars."""
-    return re.sub(r"[^a-z0-9-]+", "-", (owner or "").lower()).strip("-")[:40]
+    """Same rule as verify/reports.owner_slug: lowercase, [a-z0-9-] only, at most 40 chars, "owner" if empty."""
+    return re.sub(r"[^a-z0-9]+", "-", (owner or "").lower()).strip("-")[:40].strip("-") or "owner"
 
 
 def report_path(target: dict) -> str:
@@ -182,4 +183,6 @@ def render_page(api) -> None:
     render_cluster_cases(api, cluster)
 
 
-render_page(get_api())
+_api = get_api()
+render_page(_api)
+render_failures_unseal(_api)  # hidden unless an unseal report exists
