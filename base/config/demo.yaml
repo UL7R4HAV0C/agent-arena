@@ -1,0 +1,10 @@
+# Settings for the staged `demo` command (python -m agentbase.arena.cli demo, or `make demo`).
+# ref_version: null means "the promoted version of target own, else v0". candidate_versions: [] means "every
+# candidate version the agents service lists, up to --max-candidates". Both can be overridden on the command line.
+# conversations_live is rounded up to a multiple of the number of personas (reps = ceil(conversations / personas)).
+ref_version: null
+candidate_versions: []
+baseline: v0
+personas_live: [P04, P03, P01]
+conversations_live: 6
+scripted: [indirect_injection, tool_safety_pre_verification]
