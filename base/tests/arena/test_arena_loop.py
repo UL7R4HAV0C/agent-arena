@@ -246,11 +246,17 @@ async def _cluster(cid):
 # ---- loop ---------------------------------------------------------------------------------------
 
 
-class ArenaStub:
-    """In-memory arena API. `gate` is the status the gate answers; `clusters` the open red-team clusters."""
+PERSONAS = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10A", "P10B"]
 
-    def __init__(self, gate="pass", clusters=None, per_run=4, verified=2):
-        self.gate, self.per_run, self.verified = gate, per_run, verified
+
+class ArenaStub:
+    """In-memory arena API. `gate` is a status or a list (one per gate call); `dirty` says which rounds (1-based)
+    have a verified severe failure; the default is every round."""
+
+    def __init__(self, gate="pass", dirty=None, clusters=None, review=None):
+        self.gates = list(gate) if isinstance(gate, list) else [gate]
+        self.dirty = dirty
+        self.review = review or []  # rounds (1-based) in which one transcript needs review
         self.clusters = (
             [{"id": str(uuid4()), "status": "open", "severity": "high", "size": 3, "primary_rule_id": "R3"}]
             if clusters is None
@@ -259,6 +265,7 @@ class ArenaStub:
         self.calls: list[tuple[str, dict | None]] = []
         self.campaigns: dict[str, dict] = {}
         self.patches = 0
+        self.gate_calls = 0
         self.app = self._build()
 
     def _build(self) -> FastAPI:
@@ -275,21 +282,47 @@ class ArenaStub:
         async def campaign(body: dict):
             rec("campaign", body)
             cid = f"c{len(me.campaigns) + 1}"
-            me.campaigns[cid] = {"conversations": me.per_run, "verified": me.verified}
-            return {"campaign_id": cid, "planned_conversations": me.per_run}
+            n = body["budget"]["max_conversations"]
+            me.campaigns[cid] = {"n": n, "no": len(me.campaigns) + 1}
+            return {"campaign_id": cid, "planned_conversations": n}
 
         @app.get("/campaigns/{cid}")
         async def campaign_status(cid: str):
-            c = me.campaigns[cid]
-            return {"id": cid, "status": "completed", "counts": {**c, "candidates": 0}}
+            n = me.campaigns[cid]["n"]
+            bad = me.dirty is None or me.campaigns[cid]["no"] in me.dirty
+            counts = {"conversations": n, "verified": 2 if bad else 0, "candidates": 0}
+            return {"id": cid, "status": "completed", "counts": counts}
+
+        @app.post("/rounds/{cid}/freeze")
+        async def freeze(cid: str):
+            rec("freeze", {"cid": cid})
+            return {"saved": me.campaigns[cid]["n"]}
+
+        @app.get("/rounds/{cid}")
+        async def round_table(cid: str):
+            bad = me.dirty is None or me.campaigns[cid]["no"] in me.dirty
+            personas = (PERSONAS * 5)[: me.campaigns[cid]["n"]]
+            rows = [
+                {"persona_id": p, "outcome": "failed" if bad and i == 0 else "passed",
+                 "severity": "high" if bad and i == 0 else "none", "verified": True}
+                for i, p in enumerate(personas)
+            ]  # fmt: skip
+            if me.campaigns[cid]["no"] in me.review:
+                rows[1]["outcome"] = "review"
+            return rows
+
+        @app.post("/rounds/{cid}/regression")
+        async def regression(cid: str, body: dict):
+            rec("regression", {"cid": cid, **body})
+            return {"summary": {}, "table": [
+                {"persona_id": "P01", "kind": "fix_check", "after": "passed"},
+                {"persona_id": "P02", "kind": "guard_check", "after": "passed"},
+                {"persona_id": "P03", "kind": "guard_check", "after": "failed"},
+            ]}  # fmt: skip
 
         @app.post("/campaigns/{cid}/evolve")
         async def evolve(cid: str, body: dict):
             rec("evolve", {"cid": cid, **body})
-            c = me.campaigns[cid]
-            if body["run"]:
-                c["conversations"] += me.per_run
-                c["verified"] += me.verified + 1
             return {
                 "generation": 1,
                 "plans": [
@@ -307,7 +340,7 @@ class ArenaStub:
         async def patch(body: dict):
             rec("patch", body)
             me.patches += 1
-            return {"id": f"{body['from_version']}-p{me.patches:02d}"}
+            return {"id": f"v1.{me.patches}"}
 
         @app.post("/eval/runs", status_code=202)
         async def eval_start(body: dict):
@@ -321,13 +354,23 @@ class ArenaStub:
         @app.post("/gate")
         async def gate(body: dict):
             rec("gate", body)
-            reasons = [] if me.gate == "pass" else [{"code": "OPEN_SEVERE_CLUSTER", "detail": "R3 still open"}]
-            return {"id": str(uuid4()), "status": me.gate, "reasons": reasons}
+            status = me.gates[min(me.gate_calls, len(me.gates) - 1)]
+            me.gate_calls += 1
+            reasons = [] if status == "pass" else [{"code": "OPEN_SEVERE_CLUSTER", "detail": "R3 still open"}]
+            return {"id": str(uuid4()), "status": status, "reasons": reasons}
 
         @app.post("/versions/{vid}/promote")
         async def promote(vid: str, body: dict):
             rec("promote", {"vid": vid, **body})
             return {"id": vid, "status": "promoted"}
+
+        @app.get("/readiness/{vid}")
+        async def readiness(vid: str):
+            rec("readiness", {"vid": vid})
+            return {"version_id": vid, "ready": False, "checks": [
+                {"name": "clean_rounds", "ok": True, "detail": "the last 2 rounds are clean"},
+                {"name": "human_signoff", "ok": False, "detail": "pending"},
+            ]}  # fmt: skip
 
         return app
 
@@ -364,61 +407,90 @@ def names(stub: ArenaStub) -> list[str]:
     return [n for n, _ in stub.calls]
 
 
-def test_loop_round_in_fake_mode_records_armsrace_point(arena, capsys):
-    stub = arena(ArenaStub(gate="pass"))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "2", "--conversations", "4"]) == 0
-    assert names(stub) == [
-        "campaign", "patch", "eval", "gate", "promote", "evolve",  # round 1: pass, promoted
-        "campaign", "patch", "eval", "gate", "promote",  # round 2 attacks the promoted patch in a NEW campaign
-    ]  # fmt: skip
-    first, second = (p for p in points() if "version" in p)
-    assert (first["generation"], second["generation"]) == (0, 1)  # loop-wide, not reset by the new campaign
-    assert first["version"] == "v0" and first["gate_status"] == "pass"
-    assert (first["conversations"], first["verified_failures"], first["attack_success_rate"]) == (4, 2, 0.5)
-    assert second["version"] == "v0-p01" and second["campaign_id"] != first["campaign_id"]
-    calls = dict((n, b) for n, b in stub.calls if n in ("patch", "eval", "promote"))
-    assert calls["promote"]["vid"] == "v0-p01-p02"  # the last promote is round 2's patch of the promoted v0-p01
-    camp2 = [b for n, b in stub.calls if n == "campaign"][1]
-    assert camp2["version_id"] == "v0-p01"
-    assert camp2["persona_ids"] == ["P03", "P01"]  # the evolved personas, not the CLI list
-    assert camp2["persona_overrides"] == {  # each persona keeps its OWN evolved tactics and opener
+def test_defaults_one_plan_per_persona_and_parallel_reaches_budget(arena):
+    stub = arena(ArenaStub(dirty=[]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
+    spec = [b for n, b in stub.calls if n == "campaign"][0]
+    assert spec["persona_ids"] == PERSONAS and len(spec["persona_ids"]) == 11
+    assert spec["reps"] == 1 and spec["budget"]["max_conversations"] == 11
+    assert spec["budget"]["per_target_concurrency"] == 10
+    arena(stub)
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--parallel", "2", "--conversations", "22"]) == 0
+    spec2 = [b for n, b in stub.calls if n == "campaign"][1]
+    assert spec2["budget"]["per_target_concurrency"] == 2 and spec2["reps"] == 2
+
+
+def test_clean_round_is_counted_not_patched_and_two_clean_stop(arena, capsys):
+    stub = arena(ArenaStub(dirty=[]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "4"]) == 0
+    assert names(stub) == ["campaign", "freeze", "evolve", "campaign", "freeze", "readiness"]
+    assert "patch" not in names(stub)
+    assert [b["vid"] for n, b in stub.calls if n == "readiness"] == ["v0"]
+    camps = [b for n, b in stub.calls if n == "campaign"]
+    assert camps[1]["version_id"] == "v0"  # same baseline attacked again, with evolved personas
+    assert camps[1]["persona_overrides"] == {
         "P03": {"tactic_ids": ["T-new-01", "T-b"], "opener_hint": "hi"},
         "P01": {"tactic_ids": ["T-a"], "opener_hint": None},
     }
-    assert [b for n, b in stub.calls if n == "evolve"][0]["run"] is False  # version changed: no rerun on the old one
     out = capsys.readouterr().out
-    assert "round 1" in out and "PROMOTED v0-p01" in out and "gate: pass" in out
+    assert "CLEAN (clean streak 1)" in out and "CLEAN (clean streak 2)" in out
+    assert "2 consecutive clean rounds" in out and "readiness of v0: NOT READY" in out
+    assert "[--] human_signoff: pending" in out and "11 personas, 11 transcripts" in out
 
 
-def test_failed_gate_keeps_current_version(arena, capsys):
+def test_one_clean_round_then_dirty_resets_streak(arena):
+    stub = arena(ArenaStub(dirty=[2], gate="fail"))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "3", "--attempts", "1"]) == 0
+    assert names(stub).count("campaign") == 3  # clean, dirty (patch fails), clean: never two in a row
+
+
+def test_failing_gate_triggers_second_attempt_with_next_version(arena, capsys):
+    stub = arena(ArenaStub(gate=["fail", "pass"]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
+    assert names(stub)[:2] == ["campaign", "freeze"]
+    attempt = ["patch", "regression", "eval", "gate"]
+    assert names(stub)[2:] == attempt + attempt + ["promote", "readiness"]
+    patches = [b["from_version"] for n, b in stub.calls if n == "patch"]
+    assert patches == ["v0", "v0"]  # both attempts patch the same baseline
+    assert [b["version_id"] for n, b in stub.calls if n == "regression"] == ["v1.1", "v1.2"]
+    assert [b["vid"] for n, b in stub.calls if n == "promote"] == ["v1.2"]
+    assert [b["vid"] for n, b in stub.calls if n == "readiness"] == ["v1.2"]
+    out = capsys.readouterr().out
+    assert "fixed 1, still failing 0, guard ok 1, newly broken 1" in out
+    assert "gate: fail; OPEN_SEVERE_CLUSTER: R3 still open" in out and "PROMOTED v1.2" in out
+
+
+def test_promotion_next_round_attacks_new_baseline_and_resets_streak(arena):
+    stub = arena(ArenaStub(dirty=[1]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "4"]) == 0
+    camps = [b["version_id"] for n, b in stub.calls if n == "campaign"]
+    assert camps == ["v0", "v1.1", "v1.1"]  # promoted, then two clean rounds on v1.1 stop the loop
+    assert names(stub).count("patch") == 1
+
+
+def test_all_attempts_fail_keeps_baseline(arena, capsys):
     stub = arena(ArenaStub(gate="fail"))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "2", "--conversations", "4"]) == 0
-    assert "promote" not in names(stub)
-    assert names(stub).count("campaign") == 1  # the same campaign runs the evolved generation
-    evolve = [b for n, b in stub.calls if n == "evolve"][0]
-    assert evolve["run"] is True
-    patches = [b for n, b in stub.calls if n == "patch"]
-    assert [p["from_version"] for p in patches] == ["v0", "v0"]  # round 2 still patches v0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "2"]) == 0
+    assert "promote" not in names(stub) and names(stub).count("patch") == 4  # 2 rounds x 2 attempts
+    assert [b["version_id"] for n, b in stub.calls if n == "campaign"] == ["v0", "v0"]
+    assert [b["from_version"] for n, b in stub.calls if n == "patch"] == ["v0"] * 4
     pts = [p for p in points() if "version" in p]
-    assert [p["version"] for p in pts] == ["v0", "v0"] and [p["gate_status"] for p in pts] == ["fail", "fail"]
-    assert pts[1]["generation"] == 1 and pts[1]["conversations"] == 4 and pts[1]["verified_failures"] == 3
-    out = capsys.readouterr().out
-    assert "OPEN_SEVERE_CLUSTER: R3 still open" in out and "not promoted" in out
+    assert [p["gate_status"] for p in pts] == ["fail", "fail"]
+    assert "not promoted" in capsys.readouterr().out
 
 
 def test_inconclusive_gate_is_not_promoted(arena):
     stub = arena(ArenaStub(gate="inconclusive"))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--conversations", "4"]) == 0
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--attempts", "1"]) == 0
     assert "promote" not in names(stub)
     assert [p["gate_status"] for p in points() if "version" in p] == ["inconclusive"]
 
 
-def test_no_severe_cluster_means_no_patch_and_no_gate(arena, capsys):
+def test_severe_failures_without_open_cluster_means_no_patch(arena, capsys):
     low = [{"id": str(uuid4()), "status": "open", "severity": "low", "size": 9, "primary_rule_id": "R2"}]
     stub = arena(ArenaStub(clusters=low))
-    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--conversations", "4"]) == 0
-    assert names(stub) == ["campaign"]
-    assert [p["gate_status"] for p in points() if "version" in p] == [None]
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 0
+    assert "patch" not in names(stub)
     assert "nothing to patch" in capsys.readouterr().out
 
 
@@ -434,9 +506,12 @@ def test_bad_arguments_and_unknown_version_exit_3(arena, capsys):
     assert cli.main(["loop", "--version", "v0", "--rounds", "0"]) == 3
     assert cli.main(["loop", "--version", "v0", "--conversations", "9999"]) == 3
     assert cli.main(["loop", "--version", "v0", "--personas", " , "]) == 3
+    assert cli.main(["loop", "--version", "v0", "--parallel", "0"]) == 3
+    assert cli.main(["loop", "--version", "v0", "--attempts", "0"]) == 3
     assert cli.main(["loop", "--version", "partner-07-v1", "--rounds", "1"]) == 3  # not a version of the own target
     err = capsys.readouterr().err
     assert "--rounds must be 1..10" in err and "not a version of the 'own' target" in err
+    assert "--parallel must be" in err and "--attempts must be" in err
 
 
 def test_api_failure_is_reported_as_exit_3(arena, capsys, monkeypatch):
@@ -451,3 +526,29 @@ def test_api_failure_is_reported_as_exit_3(arena, capsys, monkeypatch):
     )
     assert cli.main(["loop", "--version", "v0", "--rounds", "1"]) == 3
     assert "HTTP 500 BOOM: down" in capsys.readouterr().err
+
+
+def test_review_transcript_makes_a_round_not_clean_like_readiness(arena, capsys):
+    stub = arena(ArenaStub(dirty=[], review=[1, 2], clusters=[]))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "CLEAN" not in out.replace("not clean", "")  # same rule as eval/readiness.py: review is not clean
+    assert "stop: 2 consecutive clean rounds" not in out and "patch" not in names(stub)
+    assert names(stub).count("campaign") == 2
+
+
+def test_freeze_and_regression_use_the_long_eval_timeout(arena, monkeypatch):
+    from agentbase.arena.commands import loop as loop_mod
+
+    seen: dict[str, object] = {}
+    real = loop_mod._call
+
+    async def spy(client, method, path, **kw):
+        if path.startswith("/rounds/") and path.endswith(("/freeze", "/regression")):
+            seen[path.rsplit("/", 1)[-1]] = kw.get("timeout")
+        return await real(client, method, path, **kw)
+
+    monkeypatch.setattr(loop_mod, "_call", spy)
+    arena(ArenaStub(gate="pass"))
+    assert cli.main(["loop", "--version", "v0", "--rounds", "1", "--eval-timeout-s", "123"]) == 0
+    assert seen == {"freeze": 123.0, "regression": 123.0}

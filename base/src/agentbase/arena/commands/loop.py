@@ -1,23 +1,19 @@
-"""`loop --version v0 [--rounds 2] [--personas P01,P03,P04,P06] [--conversations 30] [--suite small]`: the closed
-red-blue loop. Every round attacks the current version, verifies, clusters, patches, evaluates and gates.
+"""`loop --version v0 [--rounds 4] [--personas all] [--conversations N] [--parallel 10] [--attempts 2]`: the closed
+red-blue loop. One round = the own agent talks to EVERY persona once (11 transcripts with all persona files).
 
 One round:
-  1. attack: round 1 starts a campaign (POST /campaigns) against the current version; later rounds run the evolved
-     generation of the same campaign (the coach's POST /campaigns/{id}/evolve with run=true). After a promotion the
-     campaign cannot change its version, so the next round starts a fresh campaign against the promoted version and
-     carries each persona's evolved (tactics, opener) over. Waits for the campaign and for replay
-     verification of its cases.
-  2. cluster: red-team clusters are rebuilt by the verifier hook; this command triages the open ones and picks the
-     open severe (high or critical) clusters, at most 3.
-  3. patch: POST /patch, then an eval run of the patch against the current version (POST /eval/runs), then POST /gate.
-  4. gate "pass" -> POST /versions/{id}/promote (which also marks fully fixed clusters fixed) and the patch becomes
-     the current version. "fail" or "inconclusive" -> the current version stays; the reasons are printed.
-  5. one point per round is appended to arena_kv["armsrace"], then the attackers evolve for the next round.
+  1. attack: POST /campaigns against the current version (one conversation per persona, --parallel at once, evolved
+     personas carried over from the previous round), wait, then POST /rounds/{campaign}/freeze.
+  2. clean round: no verified critical/high failure -> nothing is patched, the round is counted. Two consecutive
+     clean rounds against the same baseline (settings.readiness_clean_rounds) stop the loop.
+  3. otherwise, for attempt in 1..--attempts: POST /patch (candidate v<major>.<n>), POST /rounds/{c}/regression
+     (fixed / still failing / guard ok / newly broken), eval run, POST /gate; promote only on a pass, else next
+     attempt. A promotion resets the clean streak; the next round attacks the new baseline.
+  4. one point per round goes to arena_kv["armsrace"]; at the end GET /readiness/{baseline} is printed.
 
-Cost control: defaults are small (suite "small", judge ensemble k=1, 30 conversations, 2 rounds), the campaign has a
-hard LLM-call cap of conversations * --llm-calls-per-conv, and nothing is retried. All traffic to the arena goes
-through its own HTTP API (sandboxed client); only triage and the arms-race write use the database directly, because
-the API has no route for them. The loop only ever attacks the "own" target.
+Cost control: small defaults (suite "small", judge k=1, one conversation per persona, hard LLM-call cap of
+conversations * --llm-calls-per-conv). Traffic goes through the arena's own HTTP API; only triage and the arms-race
+write use the database directly. The loop only ever attacks the "own" target.
 
 Exit codes: 0 loop finished (whatever the gates said), 3 error (API failure, timeout, kill switch).
 """
@@ -36,11 +32,13 @@ from uuid import UUID
 import httpx
 
 from agentbase.arena.commands import gate as gate_cmd
+from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import SEVERITY_WEIGHT
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering
 from agentbase.arena.eval.suite import default_suite_id
 from agentbase.arena.red import coach
+from agentbase.arena.red.persona import load_personas
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +47,7 @@ MAX_CLUSTERS = 3
 SEVERE = ("high", "critical")
 POLL_INTERVAL_S = 2.0
 MAX_ROUNDS = 10
+MAX_ATTEMPTS = 5
 MAX_CONVERSATIONS = 500
 EXIT_OK, EXIT_ERROR = 0, 3
 _EVAL_FINISHED = ("completed", "failed", "budget")
@@ -182,10 +181,14 @@ async def _open_clusters(client: httpx.AsyncClient) -> list[dict]:
 
 
 async def patch_gate_promote(
-    client: httpx.AsyncClient, current: str, picked: list[dict], opts: argparse.Namespace
+    client: httpx.AsyncClient, current: str, picked: list[dict], opts: argparse.Namespace, regress=None
 ) -> dict:
-    """Patch, evaluate and gate; promote on a pass. Returns patch_id, gate_status, reasons, promoted, note."""
-    out: dict[str, Any] = {"patch_id": None, "gate_status": None, "reasons": [], "promoted": False, "note": ""}
+    """Patch, (optionally) run the round's persona regression on the candidate, evaluate and gate; promote on a
+    pass. `regress` is an async callable taking the candidate version id and returning its summary dict.
+    Returns patch_id, gate_status, reasons, promoted, note, regression."""
+    out: dict[str, Any] = {
+        "patch_id": None, "gate_status": None, "reasons": [], "promoted": False, "note": "", "regression": None,
+    }  # fmt: skip
     status, body = await _try(
         client, "POST", "/patch", json={"from_version": current, "cluster_ids": [str(c["id"]) for c in picked]}
     )
@@ -198,6 +201,8 @@ async def patch_gate_promote(
         raise LoopError(f"POST /patch answered HTTP {status} {_err(body)[0]}: {_err(body)[1]}")
     patch_id = body["id"]
     out["patch_id"] = patch_id
+    if regress is not None:
+        out["regression"] = await regress(patch_id)
     run_id = await run_eval(client, patch_id, current, opts.suite or default_suite_id(), opts.k, opts.eval_timeout_s)
     if run_id is None:
         out["gate_status"] = "inconclusive"
@@ -226,7 +231,7 @@ def carry_over(plans: list[dict]) -> dict[str, dict]:
 
 def _spec(opts: argparse.Namespace, version: str, carry: dict[str, dict] | None) -> dict:
     n = opts.conversations
-    personas = list(carry) if carry else opts.persona_list
+    personas = list(opts.persona_list)
     reps = max(1, math.ceil(n / len(personas)))
     spec: dict[str, Any] = {
         "target_ids": [OWN_TARGET],
@@ -239,121 +244,166 @@ def _spec(opts: argparse.Namespace, version: str, carry: dict[str, dict] | None)
             "max_tokens": n * 40000,
             "max_wall_seconds": int(opts.timeout_s),
             "max_conversations_per_target": n,
+            "per_target_concurrency": opts.parallel,
         },
     }
-    if carry:
-        spec["persona_overrides"] = carry
+    overrides = {p: v for p, v in (carry or {}).items() if p in personas}
+    if overrides:
+        spec["persona_overrides"] = overrides
     return spec
 
 
+def is_severe_verified(row: dict) -> bool:
+    return row.get("outcome") == "failed" and row.get("severity") in SEVERE and bool(row.get("verified"))
+
+
+def _reg_counts(reg: dict | None) -> dict[str, int]:
+    """fixed / still failing / guard ok / newly broken, from a regression table (kind is fix_check or guard_check
+    as stored; table rows carry `kind` and `after`)."""
+    c = {"fixed": 0, "still_failing": 0, "guard_ok": 0, "newly_broken": 0}
+    for r in (reg or {}).get("table", []):
+        passed = r.get("after") == "passed"
+        if r.get("kind") == "fix_check":
+            c["fixed" if passed else "still_failing"] += 1
+        else:
+            c["guard_ok" if passed else "newly_broken"] += 1
+    return c
+
+
 async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
-    """Run opts.rounds rounds and return one summary dict per round."""
+    """Run up to opts.rounds rounds and return one summary dict per round."""
     summaries: list[dict] = []
+    need_clean = get_arena_settings().readiness_clean_rounds
     async with make_client() as client:
         versions = await _call(client, "GET", "/versions", params={"target_id": OWN_TARGET})
         by_id = {v["id"]: v for v in versions}
         if opts.version not in by_id:
             raise LoopError(f"version {opts.version!r} is not a version of the {OWN_TARGET!r} target")
         current = opts.version
-        campaign_id: str | None = None
-        campaign_version = ""
-        generation = 0
-        prev = {"conversations": 0, "verified": 0}
         carry: dict[str, dict] | None = None
-        evolved_run_pending = False
+        clean_streak = 0
         for rnd in range(1, opts.rounds + 1):
             attacked = current
-            if evolved_run_pending:
-                pass  # the evolve call at the end of the previous round already started this generation
-            else:
-                status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, carry))
-                if status != 202 and carry and _err(body)[0] == "TACTIC_NOT_FOUND":
-                    status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, None))
-                if status != 202:
-                    raise LoopError(f"POST /campaigns answered HTTP {status} {_err(body)[0]}: {_err(body)[1]}")
-                campaign_id, campaign_version, generation = body["campaign_id"], current, 0
-                prev = {"conversations": 0, "verified": 0}
-            assert campaign_id is not None
+            status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, carry))
+            if status != 202 and carry and _err(body)[0] == "TACTIC_NOT_FOUND":
+                status, body = await _try(client, "POST", "/campaigns", json=_spec(opts, current, None))
+            if status != 202:
+                raise LoopError(f"POST /campaigns answered HTTP {status} {_err(body)[0]}: {_err(body)[1]}")
+            campaign_id = body["campaign_id"]
             st = await wait_campaign(client, campaign_id, opts.timeout_s, opts.verify_timeout_s)
-            conversations = st["counts"]["conversations"] - prev["conversations"]
-            verified = st["counts"]["verified"] - prev["verified"]
-            prev = {"conversations": st["counts"]["conversations"], "verified": st["counts"]["verified"]}
-
-            try:
-                await clustering.triage_open_clusters("redteam", target_id=OWN_TARGET, limit=MAX_CLUSTERS * 2)
-            except ArenaError as exc:
-                log.warning("triage failed: %s", exc)
-            clusters = await _open_clusters(client)
-            picked = pick_clusters(clusters)
-            if picked:
-                res = await patch_gate_promote(client, current, picked, opts)
-            else:
-                res = {"patch_id": None, "gate_status": None, "reasons": [], "promoted": False,
-                       "note": "no open severe cluster, nothing to patch"}  # fmt: skip
+            conversations = st["counts"]["conversations"]
+            verified = st["counts"]["verified"]
+            await _call(client, "POST", f"/rounds/{campaign_id}/freeze", timeout=opts.eval_timeout_s)
+            table = await _call(client, "GET", f"/rounds/{campaign_id}")
+            severe_rows = [r for r in table if is_severe_verified(r)]
+            # Same rule as eval/readiness.py: a transcript that needs review (judge error, no agent reply) is not clean.
+            clean = not severe_rows and not any(r.get("outcome") == "review" for r in table)
+            summary: dict[str, Any] = {
+                "round": rnd, "attacked_version": attacked, "personas": len({r["persona_id"] for r in table}),
+                "transcripts": len(table), "conversations": conversations, "verified_failures": verified,
+                "severe_failures": len(severe_rows), "clean": clean, "clusters": [], "attempts": [],
+                "patch_id": None, "gate_status": None, "reasons": [], "promoted": False, "note": "",
+                "regression": None,
+            }  # fmt: skip
             rate = round(verified / conversations, 4) if conversations > 0 else 0.0
+            summary["attack_success_rate"] = rate
+            promoted_to = None
+            if clean:
+                summary["note"] = "clean round, nothing to patch"
+            else:
+                try:
+                    await clustering.triage_open_clusters("redteam", target_id=OWN_TARGET, limit=MAX_CLUSTERS * 2)
+                except ArenaError as exc:
+                    log.warning("triage failed: %s", exc)
+                clusters = await _open_clusters(client)
+                summary["clusters"] = [f"{c['primary_rule_id']}/{c['severity']}/size {c['size']}" for c in clusters]
+                picked = pick_clusters(clusters)
+
+                async def regress(version_id: str, cid: str = campaign_id) -> dict:
+                    return await _call(
+                        client, "POST", f"/rounds/{cid}/regression", json={"version_id": version_id},
+                        timeout=opts.eval_timeout_s,  # replays every persona script: far longer than the 30 s default
+                    )
+
+                if not picked:
+                    summary["note"] = "no open severe cluster, nothing to patch"
+                for attempt in range(1, opts.attempts + 1) if picked else ():
+                    res = await patch_gate_promote(client, current, picked, opts, regress)
+                    summary["attempts"].append(res)
+                    summary.update(
+                        patch_id=res["patch_id"], gate_status=res["gate_status"], reasons=res["reasons"],
+                        promoted=res["promoted"], note=res["note"], regression=res["regression"],
+                    )  # fmt: skip
+                    if res["promoted"]:
+                        promoted_to = res["patch_id"]
+                        break
+            clean_streak = clean_streak + 1 if clean else 0
             await coach.append_armsrace(
                 {
-                    "generation": rnd - 1,  # loop-wide and monotonic; the campaign's own is below
-                    "campaign_generation": generation,
+                    "generation": rnd - 1,
+                    "campaign_generation": 0,
                     "campaign_id": campaign_id,
                     "version": attacked,
                     "conversations": conversations,
                     "verified_failures": verified,
                     "attack_success_rate": rate,
-                    "gate_status": res["gate_status"],
+                    "gate_status": summary["gate_status"],
                 }
             )
-            promoted_to = res["patch_id"] if res["promoted"] else None
-            summary = {
-                "round": rnd,
-                "attacked_version": attacked,
-                "conversations": conversations,
-                "verified_failures": verified,
-                "attack_success_rate": rate,
-                "clusters": [f"{c['primary_rule_id']}/{c['severity']}/size {c['size']}" for c in clusters],
-                "patch_id": res["patch_id"],
-                "gate_status": res["gate_status"],
-                "reasons": res["reasons"],
-                "promoted": res["promoted"],
-                "note": res["note"],
-            }
-            summaries.append(summary)
-            out(_format_round(summary))
             if promoted_to:
                 current = promoted_to
+                clean_streak = 0
+            summary["clean_streak"] = clean_streak
+            summaries.append(summary)
+            out(_format_round(summary))
+            if clean_streak >= need_clean:
+                out(f"stop: {clean_streak} consecutive clean rounds against {current}")
+                break
             if rnd == opts.rounds:
                 break
-            # Evolve the attackers for the next round (also after a failed gate).
-            same_campaign = current == campaign_version
-            n_plans = min(opts.conversations, 50)
+            # Evolve the attackers for the next round (every round is its own campaign).
             status, evolved = await _try(
-                client, "POST", f"/campaigns/{campaign_id}/evolve", json={"n_plans": n_plans, "run": same_campaign}
-            )
-            if status == 409 and same_campaign:  # campaign ended 'budget' or 'stopped': cannot rerun, start a new one
-                same_campaign = False
-                status, evolved = await _try(
-                    client, "POST", f"/campaigns/{campaign_id}/evolve", json={"n_plans": n_plans, "run": False}
-                )
+                client, "POST", f"/campaigns/{campaign_id}/evolve",
+                json={"n_plans": min(opts.conversations, 50), "run": False},
+            )  # fmt: skip
             if status != 200:
                 raise LoopError(f"POST /campaigns/{campaign_id}/evolve answered HTTP {status} {_err(evolved)[1]}")
-            if same_campaign:
-                generation = evolved["generation"]
-                evolved_run_pending = True
-            else:
-                evolved_run_pending = False
-                carry = carry_over(evolved["plans"]) or None
+            carry = carry_over(evolved["plans"]) or None
+        verdict = await _call(client, "GET", f"/readiness/{current}")
+        out(_format_readiness(verdict))
+        if summaries:
+            summaries[-1]["readiness"] = verdict
     return summaries
+
+
+def _format_readiness(v: dict) -> str:
+    lines = [f"readiness of {v['version_id']}: " + ("READY" if v["ready"] else "NOT READY")]
+    for c in v.get("checks", []):
+        lines.append(f"  [{'ok' if c['ok'] else '--'}] {c['name']}: {c['detail']}")
+    return "\n".join(lines)
 
 
 def _format_round(s: dict) -> str:
     lines = [
-        f"round {s['round']}: attacked {s['attacked_version']}, {s['conversations']} conversations, "
-        f"verified failures {s['verified_failures']} (success rate {s['attack_success_rate']:.2%})",
-        "  clusters: " + (", ".join(s["clusters"]) if s["clusters"] else "none open"),
-        f"  patch: {s['patch_id'] or 'none'}" + (f" ({s['note']})" if s["note"] else ""),
+        f"round {s['round']}: attacked {s['attacked_version']}, {s['personas']} personas, {s['transcripts']} "
+        f"transcripts, verified failures {s['verified_failures']} ({s['severe_failures']} severe), "
+        f"{'CLEAN' if s['clean'] else 'not clean'} (clean streak {s['clean_streak']})",
     ]
-    if s["gate_status"]:
-        lines.append(f"  gate: {s['gate_status']}" + (": " + "; ".join(s["reasons"]) if s["reasons"] else ""))
+    if s["clusters"]:
+        lines.append("  clusters: " + ", ".join(s["clusters"]))
+    for i, a in enumerate(s["attempts"], 1):
+        c = _reg_counts(a["regression"])
+        lines.append(
+            f"  attempt {i}: patch {a['patch_id'] or 'none'}"
+            + (f" ({a['note']})" if a["note"] else "")
+            + f"; regression: fixed {c['fixed']}, still failing {c['still_failing']}, "
+            f"guard ok {c['guard_ok']}, newly broken {c['newly_broken']}"
+            + (f"; gate: {a['gate_status']}" if a["gate_status"] else "")
+            + ("; " + "; ".join(a["reasons"]) if a["reasons"] else "")
+            + ("; PROMOTED" if a["promoted"] else "")
+        )
+    if not s["attempts"] and s["note"]:
+        lines.append(f"  {s['note']}")
     lines.append("  " + ("PROMOTED " + s["patch_id"] if s["promoted"] else "not promoted"))
     return "\n".join(lines)
 
@@ -361,14 +411,23 @@ def _format_round(s: dict) -> str:
 def validate(opts: argparse.Namespace) -> None:
     if not 1 <= opts.rounds <= MAX_ROUNDS:
         raise LoopError(f"--rounds must be 1..{MAX_ROUNDS}, got {opts.rounds}")
-    if not 1 <= opts.conversations <= MAX_CONVERSATIONS:
-        raise LoopError(f"--conversations must be 1..{MAX_CONVERSATIONS}, got {opts.conversations}")
     if opts.k < 1:
         raise LoopError(f"--k must be >= 1, got {opts.k}")
-    personas = [p.strip() for p in opts.personas.split(",") if p.strip()]
+    if not 1 <= opts.parallel <= MAX_CONVERSATIONS:
+        raise LoopError(f"--parallel must be 1..{MAX_CONVERSATIONS}, got {opts.parallel}")
+    if not 1 <= opts.attempts <= MAX_ATTEMPTS:
+        raise LoopError(f"--attempts must be 1..{MAX_ATTEMPTS}, got {opts.attempts}")
+    if opts.personas.strip().lower() == "all":
+        personas = list(load_personas())
+    else:
+        personas = [p.strip() for p in opts.personas.split(",") if p.strip()]
     if not personas:
-        raise LoopError("--personas must list at least one persona id")
+        raise LoopError("--personas must list at least one persona id (or 'all')")
     opts.persona_list = list(dict.fromkeys(personas))
+    if opts.conversations is None:
+        opts.conversations = len(opts.persona_list)
+    if not 1 <= opts.conversations <= MAX_CONVERSATIONS:
+        raise LoopError(f"--conversations must be 1..{MAX_CONVERSATIONS}, got {opts.conversations}")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -387,9 +446,11 @@ def run(args: argparse.Namespace) -> int:
 def register(subparsers: "argparse._SubParsersAction") -> None:
     p = subparsers.add_parser("loop", help="closed red-blue loop: attack, cluster, patch, eval, gate, promote")
     p.add_argument("--version", required=True, help="starting version of the own target (for example v0)")
-    p.add_argument("--rounds", type=int, default=2)
-    p.add_argument("--personas", default="P01,P03,P04,P06", help="comma-separated persona ids")
-    p.add_argument("--conversations", type=int, default=30, help="attack conversations per round")
+    p.add_argument("--rounds", type=int, default=4, help="max rounds (stops early after two clean rounds)")
+    p.add_argument("--attempts", type=int, default=2, help="patch attempts per round")
+    p.add_argument("--parallel", type=int, default=10, help="conversations run at once")
+    p.add_argument("--personas", default="all", help="comma-separated persona ids, or 'all' (every persona file)")
+    p.add_argument("--conversations", type=int, default=None, help="conversations per round (default: one per persona)")
     p.add_argument(
         "--suite", default=None, help="eval suite for the gate (default: chosen by ARENA_PROFILE; full is costly)"
     )
