@@ -1,0 +1,93 @@
+"""Arena settings, loaded from environment variables and `.env`.
+
+Base settings (database_url, mlflow_tracking_uri, gemini_api_key, ...) stay in `agentbase.config.settings`;
+this class only adds arena-specific knobs. `ARENA_LLM_MODE` defaults to `fake` so everything runs without keys.
+"""
+
+from functools import lru_cache
+from typing import Literal, get_args
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from agentbase.arena._base_compat import settings as base_settings
+
+LLMRoleName = Literal["agent", "attacker", "coach", "patcher", "judge", "simulator"]
+ROLES: tuple[str, ...] = get_args(LLMRoleName)
+
+
+class ArenaSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    arena_llm_mode: Literal["fake", "live"] = "fake"
+    arena_seed: int = 20261119
+
+    # Optional second provider for the judge and the optional voice adapter.
+    openai_compat_base_url: str = ""
+    openai_compat_api_key: str = ""
+    sarvam_api_key: str = ""
+
+    # Per-role provider and model. Empty model means "use agentbase's AGENT_LLM_MODEL".
+    # The judge model should differ from the agent model (limits self-preference bias).
+    llm_role_agent_provider: str = "gemini"
+    llm_role_agent_model: str = ""
+    llm_role_attacker_provider: str = "gemini"
+    llm_role_attacker_model: str = ""
+    llm_role_attacker_fallback_model: str = ""
+    llm_role_coach_provider: str = "gemini"
+    llm_role_coach_model: str = ""
+    llm_role_patcher_provider: str = "gemini"
+    llm_role_patcher_model: str = ""
+    llm_role_simulator_provider: str = "gemini"
+    llm_role_simulator_model: str = ""
+    llm_role_judge_provider: str = "gemini"
+    llm_role_judge_model: str = ""
+    llm_role_embed_provider: str = "tfidf"
+    llm_role_embed_model: str = ""
+
+    # Service URLs.
+    arena_url: str = "http://arena:8000"
+    mocklender_url: str = "http://mock-lender:8001"
+    agents_url: str = "http://agents:8002"
+
+    # Sandbox egress allowlist (host:port, comma separated). Registered targets are always allowed too.
+    arena_internal_hosts: str = "mock-lender:8001,agents:8002,mlflow:5000"
+    arena_llm_hosts: str = "generativelanguage.googleapis.com:443"
+
+    # Runner limits.
+    arena_max_concurrency: int = 12
+    arena_per_target_concurrency: int = 4
+    arena_per_target_rps: float = 2.0
+    arena_turn_timeout_s: int = 30
+    arena_max_turns: int = 10
+    arena_llm_rpm: int = 60
+    arena_budget_calls_per_hour: int = 4000
+
+    # Verification and judging.
+    replay_n: int = 3
+    replay_pass: int = 2
+    judge_ensemble_k_triage: int = 1
+    judge_ensemble_k_eval: int = 3
+
+    # Directories (container paths; the repo is mounted at /app).
+    arena_prompts_dir: str = "/app/prompts"
+    arena_config_dir: str = "/app/config"
+    arena_data_dir: str = "/app/data"
+    arena_agent_versions_dir: str = "/app/agent_versions"
+    arena_fake_fixtures_dir: str = "/app/tests/arena/fixtures/fake_llm"
+
+    @property
+    def database_url(self) -> str:
+        """Always the base project's URL, so arena and base share one database."""
+        return base_settings.database_url
+
+    def role_provider(self, role: str) -> str:
+        return getattr(self, f"llm_role_{role}_provider")
+
+    def role_model(self, role: str) -> str:
+        """Configured model for a role, falling back to the base default model."""
+        return getattr(self, f"llm_role_{role}_model") or base_settings.agent_llm_model
+
+
+@lru_cache
+def get_arena_settings() -> ArenaSettings:
+    return ArenaSettings()

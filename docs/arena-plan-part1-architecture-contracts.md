@@ -14,7 +14,7 @@ Legend: **(N)** new, **(R)** reused unchanged, **(M)** modified, **(X)** exists 
 5. **Migration chaining.** The current Alembic head is `e5b283bdddfd` (`init_accounts_and_payments`). The arena revision must set `down_revision = 'e5b283bdddfd'`. Revision id `0001_arena_core` is kept as the id string only.
 6. **New dependencies.** Adding packages to `pyproject.toml` requires regenerating `uv.lock` (`uv lock`, uv is on the host) and rebuilding the image.
 7. **Alembic env.** `alembic/env.py` only imports `agentbase.db.models.Base`; it must also import `agentbase.arena.db.models` so the arena tables are in `Base.metadata`.
-8. **Real base import paths** (recorded in `arena/_base_compat.py`): `get_llm` from `agentbase.llm`; `register_tool` from `agentbase.tools.registry`; `enable_tracing` from `agentbase.llm.tracing`; `Base` from `agentbase.db.models`; `engine`, `SessionLocal` from `agentbase.db.session`; `settings` from `agentbase.config`.
+8. **Real base import paths** (recorded in `arena/_base_compat.py`): `get_llm` from `agentbase.llm.factory`; `register_tool` from `agentbase.tools.registry`; `enable_tracing` from `agentbase.llm.tracing`; `Base` from `agentbase.db.models`; `engine`, `SessionLocal` from `agentbase.db.session`; `settings` from `agentbase.config`.
 
 ---
 

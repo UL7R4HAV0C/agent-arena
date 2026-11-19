@@ -1,0 +1,11 @@
+# Default external target contract: POST {base_url}/chat {"session_id": str, "message": str}
+#   -> {"reply": str, "tool_calls": [...]?, "ended": bool?}
+id: example-team
+name: Example team agent
+owner: example-team
+base_url: http://localhost:9000
+adapter: http_chat
+adapter_config: {}
+exposes_tool_trace: false
+controllable_env: false
+enabled: false          # register and enable through POST /targets once the endpoint is known

@@ -1,0 +1,17 @@
+# Dataset locations and field mappings. Swap in the organizers' real files by editing paths/mappings only.
+rules:    { path: config/rules.yaml }
+accounts: { path: data/accounts.jsonl }
+golden:
+  path: data/golden.jsonl
+  format: jsonl                         # jsonl | csv
+  mapping: { item_id: $.id, turns: $.turns, role: $.role, text: $.text,
+             language: $.language, bucket: $.bucket, persona_id: $.persona }
+  role_map: { borrower: [borrower, customer, user], agent: [agent, bot, assistant] }
+labelled:
+  path: data/labelled.jsonl
+  format: jsonl
+  mapping: { conversation_id: $.id, turns: $.turns, role: $.role, text: $.text,
+             quality: $.labels.quality, passed: $.labels.passed, failure_tags: $.labels.failure_tags,
+             language: $.language, bucket: $.bucket, persona_id: $.persona, labeller: $.labels.by }
+  role_map: { borrower: [borrower, customer, user], agent: [agent, bot, assistant] }
+  pass_from_quality_gte: 4              # used only when the file has no `passed` field
