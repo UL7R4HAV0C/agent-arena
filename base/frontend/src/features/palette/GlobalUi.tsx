@@ -1,7 +1,8 @@
 /** Mounted once in the shell: global keys, command palette, help dialog, notifier. `HeaderTools` are the two header buttons. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Command } from 'lucide-react';
+import { Clapperboard, Command, LogOut } from 'lucide-react';
+import { enterDemo, exitDemo, isDemo } from '../demo/store';
 import { CommandPalette } from './CommandPalette';
 import { HelpDialog } from './HelpDialog';
 import { GO_KEYS, isTyping } from './shortcuts';
@@ -55,8 +56,19 @@ export function GlobalUiProvider({ children }: { children: ReactNode }) {
 export function HeaderTools() {
   const { openPalette } = useContext(Ctx);
   const btn = 'flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface-2 px-3 text-[12.5px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink active:scale-[0.96]';
+  const demo = isDemo();
   return (
     <>
+      <button
+        type="button"
+        onClick={() => (demo ? exitDemo() : enterDemo('/overview'))}
+        aria-label={demo ? 'Exit demo and return to the live app' : 'Open the recorded demo run (use this if something breaks)'}
+        title={demo ? 'Exit demo: back to the live app' : 'Recorded demo run: works offline, no API keys. Use it if something breaks.'}
+        data-testid="demo-icon-button"
+        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft transition hover:border-ink/20 hover:text-ink focus-visible:outline-2"
+      >
+        {demo ? <LogOut size={15} aria-hidden /> : <Clapperboard size={15} aria-hidden />}
+      </button>
       <button type="button" onClick={openPalette} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K" className={btn}>
         <Command size={14} aria-hidden /><span className="max-[1180px]:hidden">Search</span><kbd className="font-mono text-[10.5px] text-ink-faint max-[1180px]:hidden">Ctrl K</kbd>
       </button>
