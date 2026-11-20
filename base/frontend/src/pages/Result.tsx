@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FileText, Flag, Hourglass } from 'lucide-react';
 import { useRun } from '../api/runStore';
+import { useRuns } from '../api/hooks';
+import { CompareWith } from '../features/notes/CompareWith';
+import { RunNote, StarButton } from '../features/notes/RunNotes';
 import { Card, LinkButton, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow } from '../components/ui';
 import { pct } from '../lib/format';
 import { useActiveRunId } from '../state/activeRun';
@@ -12,6 +15,7 @@ export default function ResultPage() {
   const { runId, loading } = useActiveRunId();
   const r = useRun(runId);
   const run = r.run;
+  const meta = useRuns().data?.find((x) => x.id === runId);
   const rounds = useMemo(() => run?.rounds ?? [], [run?.rounds]);
   const [pickRound, setPickRound] = useState<number | null>(null);
   const [pickAttempt, setPickAttempt] = useState<number | null>(null);
@@ -24,7 +28,7 @@ export default function ResultPage() {
   const maxRounds = run?.config.rounds ?? 0;
   const version = run ? run.promoted_version ?? last?.version ?? run.current_version : null;
 
-  const head = (actions?: React.ReactNode) => <PageHead kicker={<Chip tone="accent" dot>Gate</Chip>} title="Round result and release" actions={<>{actions}{runId && <LinkButton to={`/report?run=${runId}`} size="sm" icon={<FileText size={14} />}>Report</LinkButton>}</>}>Did the patch fix the attackers without breaking anything? The gate decides, then a clear next step follows.</PageHead>;
+  const head = (actions?: React.ReactNode) => <PageHead kicker={<Chip tone="accent" dot>Gate</Chip>} title="Round result and release" actions={<>{actions}{runId && <CompareWith runId={runId} />}{runId && <LinkButton to={`/report?run=${runId}`} size="sm" icon={<FileText size={14} />}>Report</LinkButton>}</>}>Did the patch fix the attackers without breaking anything? The gate decides, then a clear next step follows.</PageHead>;
 
   if (loading || (runId && r.loading && !run)) return <Page>{head()}<Card><Loading label="Loading the run" /></Card></Page>;
   if (!runId) return <Page>{head()}<Card><Empty icon={<Flag size={20} />} title="No round result yet" action={<LinkButton to="/new" variant="primary">Start a new run</LinkButton>}>After the first round finishes regression and evaluation, the outcome per persona, the statistical gate and the next step appear here.</Empty></Card></Page>;
@@ -54,6 +58,7 @@ export default function ResultPage() {
     <Page>
       {head(actions || undefined)}
       <div className="rise space-y-[18px]">
+        <div className="flex items-start gap-2 rounded-card border border-line bg-surface px-3 py-2.5"><StarButton runId={run.id} starred={!!meta?.starred} /><div className="min-w-0 flex-1 pt-1"><RunNote runId={run.id} note={meta?.note} /></div></div>
         <StatRow className="!mb-0">
           <Stat value={round.conversations} label="conversations" detail={`round ${round.round}`} />
           <Stat value={round.verified_failures} label="verified failures" tone={round.verified_failures ? 'bad' : 'good'} detail={round.severe_failures ? `${round.severe_failures} severe` : undefined} />

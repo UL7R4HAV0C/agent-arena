@@ -83,6 +83,7 @@ export interface Run {
   pending_decision: Decision | null; rounds: RoundSummary[]; campaign_ids: Record<string, string>;
   calls_used: number; calls_cap: number;
   calls_cap_scope?: string; calls_by_activity?: Record<string, number>; tokens_total?: number; target_id?: string;
+  note?: string | null; starred?: boolean;
 }
 export type RunSummary = Pick<Run, 'id' | 'status' | 'start_version' | 'current_version' | 'promoted_version' | 'current_round' | 'stage' | 'started_at' | 'ended_at'> & Partial<Run>;
 
@@ -186,3 +187,15 @@ export interface VersionCreate { id: string; target_id: string; parent_id?: stri
 export interface PromptRegistryEntry { name: string; version: number; sha256: string; kind: string; source_path: string }
 export interface JudgeConfig { judge_config_hash: string; frozen: boolean; calibrated: boolean; provider: string; model: string; ensemble_k: number }
 export interface CalibrationReport { [k: string]: unknown }
+
+// ---------- compare / lineage / version diff (BE-H) ----------
+export type CompareDelta = 'fixed' | 'regressed' | 'same' | 'n/a';
+export interface ComparePersona { persona_id: string; a_outcome: string | null; b_outcome: string | null; a_severity: string | null; b_severity: string | null; delta: CompareDelta }
+export interface CompareMetrics { baseline_pass_rate: number | null; arena_fail_rate: number | null; calls_used: number; duration_s: number | null }
+export interface RunCompare {
+  a: Run; b: Run; per_persona: ComparePersona[];
+  findings: { a_total: number; b_total: number; by_severity: Record<string, { a: number; b: number }> };
+  versions: { a: string; b: string }; metrics: { a: CompareMetrics; b: CompareMetrics };
+}
+export interface LineageNode { id: string; parent_id: string | null; origin: string; status: string; created_at: string | null; pass_rate: number | null; findings_open: number | null; run_ids: string[] }
+export interface VersionDiff { from: string; to: string; unified_diff: string; added_lines: number; removed_lines: number; words_from: number; words_to: number; guardrails_changed?: boolean; tool_policy_changed?: boolean }

@@ -152,3 +152,27 @@ export function useCreateVersion() {
 }
 export const usePrompts = () => useQuery({ queryKey: ['prompts'], queryFn: () => get<T.PromptRegistryEntry[]>('/prompts'), select: (d) => visible(d, (p) => p.name.replace(/^arena\.agent\./, '')) });
 export const useJudgeConfig = () => useQuery({ queryKey: ['judge', 'config'], queryFn: () => get<T.JudgeConfig>('/judge/config') });
+
+// ---------- run notes / compare / lineage / version diff ----------
+/** PATCH /runs/{id} {note?, starred?}: the run list and the run snapshot are updated at once, then refetched. */
+export function usePatchRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: { runId: string; note?: string | null; starred?: boolean }) => { const { runId, ...body } = a; return patch<T.Run>(`/runs/${needUuid(runId)}`, body); },
+    onMutate: async (a) => {
+      await qc.cancelQueries({ queryKey: qk.runs });
+      const prev = qc.getQueryData<T.RunSummary[]>(qk.runs);
+      const { runId, ...fields } = a;
+      qc.setQueryData<T.RunSummary[]>(qk.runs, (d) => d?.map((r) => (r.id === runId ? { ...r, ...fields } : r)));
+      return { prev };
+    },
+    onError: (_e, _a, ctx) => { if (ctx?.prev) qc.setQueryData(qk.runs, ctx.prev); },
+    onSettled: (_d, _e, a) => { void qc.invalidateQueries({ queryKey: qk.runs }); void qc.invalidateQueries({ queryKey: qk.run(a.runId) }); },
+  });
+}
+export const useCompare = (a?: string | null, b?: string | null) =>
+  useQuery({ queryKey: ['runs', 'compare', a ?? '', b ?? ''], queryFn: () => get<T.RunCompare>('/runs/compare', { a: needUuid(a!), b: needUuid(b!) }), enabled: !!a && !!b && isUuid(a) && isUuid(b), staleTime: 15_000 });
+export const useLineage = (agentId?: string | null) =>
+  useQuery({ queryKey: ['agents', 'lineage', agentId ?? ''], queryFn: async () => (await get<{ nodes: T.LineageNode[] }>(`/agents/${encodeURIComponent(agentId!)}/lineage`)).nodes, enabled: !!agentId, staleTime: 10_000 });
+export const useVersionDiff = (agentId?: string | null, from?: string | null, to?: string | null) =>
+  useQuery({ queryKey: ['agents', 'diff', agentId ?? '', from ?? '', to ?? ''], queryFn: () => get<T.VersionDiff>(`/agents/${encodeURIComponent(agentId!)}/versions/diff`, { from, to }), enabled: !!agentId && !!from && !!to && from !== to, staleTime: 60_000 });
