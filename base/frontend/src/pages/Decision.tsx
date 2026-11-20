@@ -2,6 +2,7 @@ import { GitCompare } from 'lucide-react';
 import { useRun } from '../api/runStore';
 import { Card, LinkButton, Chip, Empty, ErrorState, Loading, Page, PageHead } from '../components/ui';
 import { useActiveRunId } from '../state/activeRun';
+import { RunStepper } from '../features/result/RunStepper';
 import { BaselineDecision } from '../features/decision/BaselineDecision';
 import { decisionHistory } from '../features/decision/helpers';
 import { DecisionHistory } from '../features/decision/History';
@@ -30,6 +31,7 @@ export default function DecisionPage() {
   return (
     <Page>
       <PageHead kicker={kicker} title="Patch and decision">{d ? 'The blue team proposed a prompt change. Check what changed and why, then approve it, edit it or reject it. Nothing is tested until you decide.' : 'When the blue team proposes a prompt change, the run stops here for you. This page also lists what was decided in the selected run.'}</PageHead>
+      <RunStepper />
       <div className="rise space-y-[18px]">
         {body}
         {history.length > 0 && <DecisionHistory rows={history} />}

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useRegression, usePersonas } from '../../api/hooks';
-import type { AttemptSummary, RegressionRow, RoundSummary, RunEvent } from '../../api/types';
+import type { AttemptSummary, RegressionRow, RoundSummary, Run, RunEvent } from '../../api/types';
 import { Card, Chip, Empty, Loading } from '../../components/ui';
 import { BootstrapTable, GoldenGauge, PassRateStory, SegmentTests } from './EvalPanels';
+import { CiStepCard, GateChecks } from './GateChecks';
 import { GATE_TEXT, groupGateReasons, normalizeReasons, OUTCOME_META, outcomeOf, regressionCounts, regressionFromEvents, type Outcome } from './helpers';
 
 const DECISION_TEXT: Record<string, string> = { patch_rejected: 'The patch proposal was rejected by the safety validator, so it was never tested.', reject: 'You rejected this patch, so it was never tested.', stop: 'The run was stopped at this decision.' };
@@ -71,7 +72,7 @@ function GateCard({ round, attempt }: { round: RoundSummary; attempt: AttemptSum
   );
 }
 
-export function AttemptView({ round, attempt, events }: { round: RoundSummary; attempt: AttemptSummary; events: RunEvent[] }) {
+export function AttemptView({ round, attempt, events, run }: { round: RoundSummary; attempt: AttemptSummary; events: RunEvent[]; run?: Run }) {
   const evalRunId = attempt.gate?.eval_run_id ?? null;
   return (
     <>
@@ -79,6 +80,12 @@ export function AttemptView({ round, attempt, events }: { round: RoundSummary; a
         <GateCard round={round} attempt={attempt} />
         <PersonaOutcomes round={round} attempt={attempt} events={events} />
       </div>
+      {attempt.gate && attempt.gate.status !== 'inconclusive' && (
+        <div className="grid items-start gap-[18px] min-[1300px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <GateChecks attempt={attempt} />
+          {run && <CiStepCard run={run} round={round} attempt={attempt} />}
+        </div>
+      )}
       {evalRunId ? (
         <>
           <PassRateStory evalRunId={evalRunId} events={events} round={round.round} />

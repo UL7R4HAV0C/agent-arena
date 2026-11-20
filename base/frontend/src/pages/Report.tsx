@@ -8,6 +8,7 @@ import { useActiveRunId } from '../state/activeRun';
 import { useReportData } from '../features/report/data';
 import { downloadMarkdown, reportMarkdown } from '../features/report/markdown';
 import { buildReport } from '../features/report/model';
+import { runVerdict } from '../features/result/verdict';
 import { ReportView, REPORT_TOC } from '../features/report/ReportView';
 import { timeAgo } from '../lib/format';
 import { uuidOrNull } from '../lib/ids';
@@ -73,7 +74,7 @@ export default function ReportPage() {
             {REPORT_TOC.map(([id, label]) => <li key={id}><a href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }} className="block py-1 pl-3 text-[12.5px] text-ink-soft no-underline hover:text-accent-ink">{label}</a></li>)}
           </ul>
         </nav>
-        <div className="min-w-0"><ReportView m={model} /></div>
+        <div className="min-w-0"><ReportView m={model} verdict={runVerdict(d.run)} /></div>
       </div>
     </Page>
   );

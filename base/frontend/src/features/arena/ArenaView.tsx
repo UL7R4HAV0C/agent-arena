@@ -8,6 +8,7 @@ import { useRoundSource } from './source';
 import { convByPersona, deriveStatus, useCampaignConversations, useRoundRows } from './data';
 import { PersonaCard } from './PersonaCard';
 import { TranscriptDrawer } from './TranscriptDrawer';
+import { RunStepper } from '../result/RunStepper';
 import { STATUS, useRuleText } from './parts';
 import type { CardStatus } from './data';
 
@@ -112,6 +113,7 @@ export default function ArenaView() {
   return (
     <Page>
       {head(roundSeg)}
+      <RunStepper />
       {src.override && <Banner tone="info" flush className="mb-5">Dev view: showing campaign <span className="font-mono">{campaignId}</span> instead of the active run.</Banner>}
       <div className="rise">
         <StatRow>

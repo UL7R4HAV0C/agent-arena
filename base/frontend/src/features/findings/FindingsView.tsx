@@ -10,6 +10,7 @@ import { roundStats, useAllRounds, useDetails, type RoundStat } from './data';
 import { FailureChart } from './FailureChart';
 import { Heatmap } from './Heatmap';
 import { ClusterCard } from './ClusterCard';
+import { RunStepper } from '../result/RunStepper';
 import { buildOwnerReport, downloadText } from './report';
 
 const linkBtn = 'inline-flex items-center justify-center gap-2 rounded-btn bg-accent px-[18px] py-2.5 text-sm font-semibold text-white shadow-primary';
@@ -131,6 +132,7 @@ export default function FindingsView() {
   return (
     <Page>
       {head(actions)}
+      <RunStepper />
       <div className="rise">
         <StatRow>
           <Stat value={verified.length} label="verified failures" tone={verified.length ? 'bad' : undefined} />

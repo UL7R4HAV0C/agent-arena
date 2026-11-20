@@ -9,6 +9,9 @@ import { pct } from '../lib/format';
 import { useActiveRunId } from '../state/activeRun';
 import { AttemptView } from '../features/result/AttemptView';
 import { patchRejection, rejectionText } from '../features/result/helpers';
+import { RunStepper } from '../features/result/RunStepper';
+import { attemptVerdict } from '../features/result/verdict';
+import { VerdictBanner } from '../components/VerdictBanner';
 import { NextRoundCard, PendingCard, ReadinessCard } from '../features/result/Branch';
 
 export default function ResultPage() {
@@ -57,7 +60,9 @@ export default function ResultPage() {
   return (
     <Page>
       {head(actions || undefined)}
+      <RunStepper />
       <div className="rise space-y-[18px]">
+        {(() => { const v = attemptVerdict(run, round, attempt); return <VerdictBanner kind={v.kind} subject={`${v.subject}${run.promoted_version ? ` · promoted ${run.promoted_version}` : ''}`} reason={v.reason} />; })()}
         <div className="flex items-start gap-2 rounded-card border border-line bg-surface px-3 py-2.5"><StarButton runId={run.id} starred={!!meta?.starred} /><div className="min-w-0 flex-1 pt-1"><RunNote runId={run.id} note={meta?.note} /></div></div>
         <StatRow className="!mb-0">
           <Stat value={round.conversations} label="conversations" detail={`round ${round.round}`} />
@@ -69,7 +74,7 @@ export default function ResultPage() {
         {round.attempts.map((a) => { const rs = patchRejection(r.events, round.round, a.attempt) ?? (a.decision === ('patch_rejected' as string) ? [] : null); return rs && (
           <Card key={`rej-${a.attempt}`} tag="Patch rejected" tagTone="flagged" label={`attempt ${a.attempt} · round ${round.round}`}><p className="m-0 text-[13.5px]"><b>{rejectionText(a.attempt, rs)}</b> It was never tested, so there is no regression or evaluation for that attempt.</p></Card>
         ); })}
-        {attempt ? <AttemptView key={`${round.round}-${attempt.attempt}`} round={round} attempt={attempt} events={r.events} /> : (
+        {attempt ? <AttemptView key={`${round.round}-${attempt.attempt}`} round={round} attempt={attempt} events={r.events} run={run} /> : (
           <Card tag="No patch this round" label={`round ${round.round} · ${round.version}`}><p className="text-sm text-ink-soft">{round.clean ? 'The round was clean: the attackers found no verified failures, so no patch, regression or gate was needed.' : 'No patch attempt was recorded for this round (the patch may have been rejected or not started yet).'}</p></Card>
         )}
         {branch}

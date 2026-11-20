@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { Chip, severityTone, type Tone } from '../../components/ui';
 import { DIFF_LIMIT, plural, type PatchSection, type ReportModel } from './model';
 import { metricCells } from '../result/helpers';
+import type { RunVerdict } from '../result/verdict';
+import { VerdictBanner } from '../../components/VerdictBanner';
 
 const th = 'border-b border-line-strong bg-surface-2 px-3 py-2 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.05em] text-ink-faint';
 const td = 'border-t border-line px-3 py-2 align-top';
@@ -60,7 +62,7 @@ function PatchBlock({ p }: { p: PatchSection }) {
   );
 }
 
-export function ReportView({ m }: { m: ReportModel }) {
+export function ReportView({ m, verdict }: { m: ReportModel; verdict?: RunVerdict | null }) {
   return (
     <article className="report-doc rounded-card border border-line bg-surface px-10 py-9 shadow-card max-[900px]:px-5 max-[900px]:py-6" aria-label="Run report">
       <header>
@@ -71,6 +73,7 @@ export function ReportView({ m }: { m: ReportModel }) {
           {m.header.map(([k, v]) => <div key={k} className="contents max-[700px]:block max-[700px]:py-1"><dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-faint">{k}</dt><dd className="m-0 break-words">{k === 'Run id' ? <span className="font-mono text-[12.5px]">{v}</span> : v}</dd></div>)}
         </dl>
       </header>
+      {verdict && <div className="report-keep mt-6"><VerdictBanner kind={verdict.kind} subject={verdict.subject} reason={verdict.reason} /></div>}
 
       <Sec n="1" title="Executive summary"><ul className="m-0 list-disc space-y-2 pl-5 text-[14.5px]">{m.summary.map((s, i) => <li key={i}>{s}</li>)}</ul></Sec>
 

@@ -11,6 +11,7 @@ import { useActiveRunId } from '../state/activeRun';
 import { duration, num } from '../lib/format';
 import { ARENA_CAP_TIP, callSplit } from '../lib/calls';
 import { NO_PRICE_TEXT, NO_PRICE_TIP } from '../lib/cost';
+import { RunStepper } from '../features/result/RunStepper';
 import { ArenaStrip } from '../features/live/ArenaStrip';
 import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
@@ -73,6 +74,8 @@ export default function LivePage() {
           title={r.replaying ? 'Back to the stored result of this run' : 'Play this finished run back from its recorded events'}>{r.replaying ? 'Replaying' : 'Replay'}</Button> : undefined}>
         {r.replaying ? `Replaying the recording of run ${run.id.slice(0, 8)}: nothing here is live. ${tickerText(run, r.events)}` : tickerText(run, r.events)}
       </PageHead>
+
+      <RunStepper />
 
       {r.error && <p role="alert" className="mb-4 rounded-chip border border-line bg-flagged-tint px-3.5 py-2 text-[13px] text-flagged">Lost contact with the server ({r.error.message}). Showing the last data; retrying every few seconds.</p>}
 
