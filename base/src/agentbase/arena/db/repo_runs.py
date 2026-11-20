@@ -142,7 +142,9 @@ async def list_runs(limit: int = 50) -> list[dict[str, Any]]:
 
 _ACTIVITY_NAME = {"loop": "patch", "external": "redteam", "aa": "eval"}
 # scopes that carry no run-unique id (patch / cluster triage): attributed by the run's time window (one run at a time)
-_WINDOW_PREFIXES = ("loop:", "triage:")
+# `agent:<version>` (the agent under test: no conversation id on the row) and `replay:<test case>` are window-attributed
+# too; the attacker writes its rows under the bare campaign id.
+_WINDOW_PREFIXES = ("loop:", "triage:", "agent:", "replay:")
 
 
 def run_scope_filter(run: dict[str, Any]) -> Any:
@@ -154,7 +156,7 @@ def run_scope_filter(run: dict[str, Any]) -> Any:
     c = m.ArenaLlmCall
     cids = [v for v in (run.get("campaign_ids") or {}).values() if v]
     eids = [v for v in (run.get("summary") or {}).get("eval_run_ids", []) if v]
-    exact = [f"{a}:{x}" for x in cids for a in ("redteam", "external")]
+    exact = [f"{a}:{x}" for x in cids for a in ("redteam", "external")] + [str(x) for x in cids]
     exact += [f"{a}:{x}" for x in eids for a in ("eval", "triage")]
     conds = [c.scope_id.in_(exact)] if exact else []
     conds += [c.scope_id.like(f"regression:{x}:%") for x in cids]
@@ -171,6 +173,7 @@ async def run_llm_usage(run: dict[str, Any]) -> dict[str, Any]:
     cond = run_scope_filter(run)
     if cond is None:
         return {"calls": 0, "tokens": 0, "by_activity": {}}
+    cids_s = {str(v) for v in (run.get("campaign_ids") or {}).values() if v}
 
     def fn(s: Session) -> dict[str, Any]:
         c = m.ArenaLlmCall
@@ -183,6 +186,8 @@ async def run_llm_usage(run: dict[str, Any]) -> dict[str, Any]:
         calls = tokens = 0
         for scope, n, tok in s.execute(q):
             prefix = scope.split(":", 1)[0]
+            if scope in cids_s:  # attacker rows: scope is the bare campaign id
+                prefix = "redteam"
             name = _ACTIVITY_NAME.get(prefix, prefix)
             by[name] = by.get(name, 0) + int(n)
             calls += int(n)

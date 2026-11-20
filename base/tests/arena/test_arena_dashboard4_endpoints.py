@@ -6,7 +6,7 @@ Rows are real (Postgres in a rolled-back transaction)."""
 import asyncio
 import threading
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from agentbase.arena.api import routes_insights
 from agentbase.arena.db import models as m
-from agentbase.arena.db import repo, repo_rounds
+from agentbase.arena.db import repo, repo_rounds, repo_runs
 from agentbase.db.session import engine
 
 
@@ -187,6 +187,35 @@ async def _seed():
                 )
             )
 
+        t = now - timedelta(seconds=10)
+        for scope, role in ((str(camp1), "attacker"), (f"agent:{judge_hash}", "agent"), (f"replay:{tc_id}", "judge")):
+            s.add(
+                m.ArenaLlmCall(
+                    scope_id=scope,
+                    role=role,
+                    provider="fake",
+                    model="fake-m",
+                    input_tokens=1,
+                    output_tokens=1,
+                    latency_ms=1,
+                    status="ok",
+                    created_at=t,
+                )
+            )
+        s.add(
+            m.ArenaLlmCall(
+                scope_id=f"agent:{judge_hash}",
+                role="agent",
+                provider="fake",
+                model="fake-m",
+                input_tokens=1,
+                output_tokens=1,
+                latency_ms=1,
+                status="ok",
+                created_at=now - timedelta(days=1),
+            )
+        )  # outside the window
+
     await repo._run(make)
     await repo_rounds.save_round_scripts(
         [
@@ -258,7 +287,8 @@ def test_budget_per_role_and_binding(client, monkeypatch):
     monkeypatch.setattr(routes_insights, "cost_configured", lambda: False)
     b = client.get(f"/runs/{ids['run']}/budget").json()
     roles = {r["role"]: r for r in b["by_role"]}
-    assert roles["agent"]["calls"] == 2 and roles["agent"]["tokens_in"] == 110 and roles["judge"]["calls"] == 1
+    assert roles["agent"]["calls"] == 3 and roles["agent"]["tokens_in"] == 111 and roles["judge"]["calls"] == 2
+    assert roles["attacker"]["calls"] == 1  # bare campaign-id scope; the day-old agent row is outside the run window
     assert b["cost_configured"] is False and roles["agent"]["usd"] is None and b["totals"]["usd"] is None
     lim = {x["id"]: x for x in b["limits"]}
     assert lim["run_calls"]["fraction"] == 0.4 and lim["run_wall"]["fraction"] == 0.5
@@ -268,7 +298,7 @@ def test_budget_per_role_and_binding(client, monkeypatch):
     monkeypatch.setattr(routes_insights, "_pricing", lambda: {"fake-m": (1000.0, 2000.0)})
     b = client.get(f"/runs/{ids['run']}/budget").json()
     roles = {r["role"]: r for r in b["by_role"]}
-    assert b["cost_configured"] is True and roles["judge"]["usd"] == round((200 * 1000 + 20 * 2000) / 1e6, 6)
+    assert b["cost_configured"] is True and roles["judge"]["usd"] == round((201 * 1000 + 21 * 2000) / 1e6, 6)
     led = client.get("/admin/ledger/summary").json()
     assert "by_role" in led and led["binding"]["id"] == "global_deepseek_calls"
 
@@ -282,3 +312,12 @@ def test_judge_detail(client):
     assert [v["passed"] for v in j["votes"]] == [False, True, None] and j["votes"][0]["rule_ids"] == ["R2"]
     assert j["code_check_rules"] == ["R9"]
     assert client.get(f"/conversations/{uuid4()}/judge").json()["judged"] is False
+
+
+def test_run_object_counts_all_scopes(client):
+    from agentbase.arena.runs.controller import build_run
+
+    ids = _go(_seed())
+    run = _go(build_run(_go(repo_runs.get_run(UUID(ids["run"])))))
+    assert run["calls_used"] == 6 and run["tokens_total"] > 0  # 3 seeded calls + attacker, agent, replay rows
+    assert run["calls_by_activity"]["agent"] == 1 and run["calls_by_activity"]["replay"] == 1
