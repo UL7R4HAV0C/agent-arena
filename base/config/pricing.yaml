@@ -1,5 +1,12 @@
-# USD per 1M tokens per model name (as it appears in arena_llm_calls.model). FILLED BY A HUMAN:
-# 0.0 means "price unknown", so the estimated USD stays 0 for that model until you set it.
+# USD per 1M tokens per model name (as it appears in arena_llm_calls.model). 0.0 means "price unknown".
+#
+# Source: https://docs.sarvam.ai/api-reference-docs/pricing (checked 2026-11-20). Both models are served by
+# Sarvam and billed in INR per 1M tokens, excluding GST, "introductory pricing through the end of 2026":
+#   sarvam-105b-conversations : input Rs 10, cached input Rs 0.25, output Rs 25
+#   deepseekv4.1-flash-1017   : input Rs 14, cached input Rs 0.25, output Rs 55
+# Converted to USD at an ASSUMED rate of Rs 88 per USD (not a live rate: change the numbers below if the rate
+# differs). Cached-input pricing is not applied because the ledger does not record cached tokens, so the
+# estimate is slightly high. GST is excluded.
 models:
-  sarvam-105b-conversations: {usd_per_1m_input: 0.0, usd_per_1m_output: 0.0}
-  deepseekv4.1-flash-1017:   {usd_per_1m_input: 0.0, usd_per_1m_output: 0.0}
+  sarvam-105b-conversations: {usd_per_1m_input: 0.1136, usd_per_1m_output: 0.2841}
+  deepseekv4.1-flash-1017:   {usd_per_1m_input: 0.1591, usd_per_1m_output: 0.6250}
