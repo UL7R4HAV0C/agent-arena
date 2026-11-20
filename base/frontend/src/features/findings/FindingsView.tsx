@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CirclePlus, FileText, SearchCheck, ShieldCheck } from 'lucide-react';
-import { Bar, Button, Card, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow, useToast } from '../../components/ui';
+import { Bar, Button, RoundBadge, RuleChip, Card, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow, useToast } from '../../components/ui';
 import { useArmsRace, useClusters, usePersonas, useRules, useTestCases } from '../../api/hooks';
 import { wilson } from '../../lib/format';
 import { useRoundSource, arenaLink } from '../arena/source';
-import { RuleChip, SEVERITY_RANK, SeverityChip, maxSeverity, useRuleText } from '../arena/parts';
+import { SEVERITY_RANK, SeverityChip, maxSeverity, useRuleText } from '../arena/parts';
 import { roundStats, useAllRounds, useDetails, type RoundStat } from './data';
 import { FailureChart } from './FailureChart';
 import { Heatmap } from './Heatmap';
@@ -40,7 +40,7 @@ export default function FindingsView() {
   const entries = useMemo(() => (sel === 'all' ? all.entries : all.entries.filter((e) => e.round === sel)), [all.entries, sel]);
   const details = useDetails(entries);
   const stats: RoundStat[] = useMemo(() => roundStats(rounds, all.entries, run?.rounds), [rounds, all.entries, run]);
-  const armStats: RoundStat[] = useMemo(() => (arms.data ?? []).map((a) => ({ label: `G${a.generation}`, round: a.generation, k: a.verified_failures, n: a.conversations })).filter((s) => s.n > 0), [arms.data]);
+  const armStats: RoundStat[] = useMemo(() => (arms.data ?? []).map((a) => ({ label: `Generation ${a.generation}`, round: a.generation, k: a.verified_failures, n: a.conversations })).filter((s) => s.n > 0), [arms.data]);
   const chartStats = stats.length ? stats : armStats;
 
   const convIds = useMemo(() => new Set(entries.map((e) => e.row.conversation_id)), [entries]);
@@ -155,8 +155,8 @@ export default function FindingsView() {
           <Stat value={new Set(entries.map((e) => e.round)).size} label={`round${new Set(entries.map((e) => e.round)).size === 1 ? '' : 's'} judged`} tone="accent" />
         </StatRow>
 
-        <div className="mb-[18px] grid grid-cols-[1.4fr_1fr] items-start gap-[18px] max-[1100px]:grid-cols-1">
-          <Card tag="Failure rate by round" label="share of attacks that broke a rule · bars show the 95% range">
+        <div className="mb-[18px] space-y-[18px]">
+          <Card tag="Failure rate by round" label="share of attacks that broke a rule, per round (Round 1, Round 2, ...) · bars show the 95% range">
             {chartStats.length ? (
               <>
                 <FailureChart stats={chartStats} />
@@ -167,20 +167,19 @@ export default function FindingsView() {
               </>
             ) : <p className="text-ink-soft">Available after the first round is judged.</p>}
           </Card>
-          <Card tag="Rule heatmap" label="which persona broke which rule">
+          <Card tag="Rule heatmap" label="which persona broke which rule (Rules, not rounds)">
             {heatPersonas.length && ruleList.length ? <Heatmap personas={heatPersonas} rules={ruleList} cells={cells} /> : <p className="text-sm text-ink-soft">Personas and rules are still loading.</p>}
           </Card>
         </div>
 
-        <div className="grid items-start gap-[18px] min-[1440px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-[18px]">
+        <div className="space-y-[18px]">
         <div>
-          <Card tag="Per rule" label={`${ruleRows.length} rule${ruleRows.length === 1 ? '' : 's'} broken · number of attackers that broke each`}>
+          <Card tag="Per rule" label={`${ruleRows.length} rule${ruleRows.length === 1 ? '' : 's'} broken · how many attackers broke each Rule`}>
             {ruleRows.length === 0 ? <p className="text-sm text-ink-soft">No rule violation in this selection.</p> : (
               <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3.5 p-0 min-[1900px]:grid-cols-2">
                 {ruleRows.map(([id, v]) => (
                   <li key={id} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1">
-                    <RuleChip id={id} hit text={ruleText.get(id)} />
+                    <RuleChip id={id} severity={v.sev} text={ruleText.get(id)} />
                     <span className="min-w-0 truncate text-[12.5px] text-ink-soft" title={ruleText.get(id)}>{ruleText.get(id) ?? id}</span>
                     <span className="flex items-center gap-2 font-mono text-[12px] font-semibold">{v.n}<SeverityChip severity={v.sev} /></span>
                     <Bar className="col-span-3" value={entries.length ? v.n / entries.length : 0} tone={v.sev === 'critical' || v.sev === 'high' ? 'flagged' : 'amber'} label={`${id}: ${v.n} of ${entries.length} conversations`} />
@@ -195,16 +194,16 @@ export default function FindingsView() {
           <Card flush tag="Per-persona results" label={`${entries.length} conversation${entries.length === 1 ? '' : 's'} judged`}>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-[13px]">
-                <thead><tr><th className={th}>Round</th><th className={th}>Persona</th><th className={th}>Rules</th><th className={th}>Outcome</th><th className={th}>Severity</th><th className={th} title="Verified means it broke the rule again when replayed">Verified</th><th className={th}>Links</th></tr></thead>
+                <thead><tr><th className={th}>Round</th><th className={th}>Persona</th><th className={th}>Rules broken</th><th className={th}>Outcome</th><th className={th}>Severity</th><th className={th} title="Verified means it broke the rule again when replayed">Verified</th><th className={th}>Links</th></tr></thead>
                 <tbody>
                   {entries.map((e) => {
                     const o = OUTCOME[e.row.outcome as keyof typeof OUTCOME] ?? { tone: 'neutral' as const, label: e.row.outcome };
                     const tc = tcByConv.get(e.row.conversation_id);
                     return (
                       <tr key={e.row.conversation_id} className="hover:bg-surface-2">
-                        <td className={`${td} font-mono`}>R{e.round}</td>
+                        <td className={td}><RoundBadge round={e.round} /></td>
                         <td className={td}><b className="font-mono">{e.row.persona_id}</b> {personaName(e.row.persona_id)}</td>
-                        <td className={td}><div className="flex flex-wrap gap-1.5">{e.row.violated_rule_ids.length ? e.row.violated_rule_ids.map((r) => <RuleChip key={r} id={r} hit text={ruleText.get(r)} />) : <span className="text-ink-faint">-</span>}</div></td>
+                        <td className={td}><div className="flex flex-wrap gap-1.5">{e.row.violated_rule_ids.length ? e.row.violated_rule_ids.map((r) => <RuleChip key={r} id={r} text={ruleText.get(r)} />) : <span className="text-ink-faint">-</span>}</div></td>
                         <td className={td}><Chip tone={o.tone}>{o.label}</Chip></td>
                         <td className={td}><SeverityChip severity={e.row.severity} /></td>
                         <td className={td}>{e.row.verified ? <Chip tone="good" icon={<ShieldCheck size={12} aria-hidden />}>verified</Chip> : e.row.outcome === 'failed' ? <Chip tone="amber">did not repeat</Chip> : <span className="text-ink-faint">-</span>}</td>
@@ -222,8 +221,7 @@ export default function FindingsView() {
             </div>
           </Card>
         </div>
-        </div>
-        <div className="min-w-0 min-[1440px]:sticky min-[1440px]:top-36 min-[1440px]:max-h-[calc(100vh-10rem)] min-[1440px]:overflow-y-auto min-[1440px]:rounded-card">
+        <div>
         <Card flush tag="Failure patterns" label={`${shownClusters.length} pattern${shownClusters.length === 1 ? '' : 's'} · similar failures grouped together`}>
           {clusters.isLoading ? <Loading /> : clusters.error ? <ErrorState error={clusters.error} onRetry={() => void clusters.refetch()} /> :
             shownClusters.length === 0 ? <p className="px-5 py-4 text-sm text-ink-soft">No failure patterns yet: similar failures are grouped after the judge and verify stages.</p> :

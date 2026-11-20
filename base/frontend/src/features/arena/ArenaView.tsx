@@ -106,7 +106,7 @@ export default function ArenaView() {
 
   const roundSeg = rounds.length > 1 && (
     <Segmented label="Round" value={String(round.round)} onChange={(k) => setPick(Number(k))}
-      items={rounds.map((r) => ({ key: String(r.round), label: src.live && r.round === src.currentRound ? `Live (R${r.round})` : `Round ${r.round}` }))} />
+      items={rounds.map((r) => ({ key: String(r.round), label: src.live && r.round === src.currentRound ? `Live (Round ${r.round})` : `Round ${r.round}` }))} />
   );
   const err = campaign.error ?? convs.error;
 

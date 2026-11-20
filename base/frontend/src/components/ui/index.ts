@@ -11,3 +11,6 @@ export * from './Tooltip';
 export * from './Page';
 export * from './ScrollBox';
 export * from './Term';
+export * from './PortalTip';
+export * from './RoundBadge';
+export * from './RuleChip';

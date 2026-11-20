@@ -1,4 +1,4 @@
-import { Chip, Loading } from '../../components/ui';
+import { Chip, Loading, RoundBadge } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { pct } from '../../lib/format';
 import { NUM, TABLE, TD, TH } from '../../lib/tbl';
@@ -17,7 +17,7 @@ export function ArmsTable({ runId }: { runId: string }) {
         <tbody>
           {rounds.map((r) => (
             <tr key={r.round}>
-              <td className={cn(TD, 'font-mono')}>R{r.round}</td>
+              <td className={TD}><RoundBadge round={r.round} /></td>
               <td className={cn(TD, NUM)}>{r.verified_failures} of {r.conversations} <span className="text-ink-faint">({pct(r.failure_rate)})</span></td>
               <td className={cn(TD, 'text-[12.5px]')} title={r.new_tactics.join(', ')}>{r.new_tactics.length ? <span className="font-mono">{r.new_tactics.length} new<span className="text-ink-faint"> · {r.new_tactics.slice(0, 2).map((t) => t.replace(/^T-/, '')).join(', ')}{r.new_tactics.length > 2 ? ', ...' : ''}</span></span> : <span className="text-ink-soft">none new ({r.tactics_used.length} in play)</span>}</td>
               <td className={cn(TD, NUM)}>{r.golden_pass_rate != null ? `${(r.golden_pass_rate * 100).toFixed(1)}%` : <span className="text-ink-faint">-</span>}</td>

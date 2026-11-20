@@ -53,8 +53,8 @@ export function roundStats(rounds: RoundRef[], entries: Entry[], summaries: Roun
   for (const r of rounds) {
     const rows = entries.filter((e) => e.round === r.round);
     const s = summaries.find((x) => x.round === r.round);
-    if (rows.length) out.push({ label: `R${r.round}`, round: r.round, k: rows.filter((e) => e.row.verified).length, n: rows.length });
-    else if (s && s.conversations) out.push({ label: `R${r.round}`, round: r.round, k: s.verified_failures, n: s.conversations });
+    if (rows.length) out.push({ label: `Round ${r.round}`, round: r.round, k: rows.filter((e) => e.row.verified).length, n: rows.length });
+    else if (s && s.conversations) out.push({ label: `Round ${r.round}`, round: r.round, k: s.verified_failures, n: s.conversations });
   }
   return out;
 }

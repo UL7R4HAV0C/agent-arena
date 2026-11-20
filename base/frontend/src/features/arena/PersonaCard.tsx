@@ -2,7 +2,8 @@ import { Maximize2 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import type { ConversationSummary, Persona, RoundRow } from '../../api/types';
 import { useConvLive, deriveStatus, maxMessages, planOf } from './data';
-import { Bubble, RuleChip, SeverityChip, StatusChip, Typing, useAutoScroll } from './parts';
+import { RuleChip } from '../../components/ui';
+import { Bubble, SeverityChip, StatusChip, Typing, useAutoScroll } from './parts';
 
 const BORDER = { won: 'border-flagged/35', resisted: 'border-good/35', review: 'border-amber/40' } as Record<string, string>;
 const FILL = { won: 'var(--flagged)', resisted: 'var(--good)' } as Record<string, string>;
@@ -53,7 +54,7 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
           <span className="font-mono text-[12px]" title="messages so far / message cap (max_turns exchanges)">{n}/{cap}</span>
         </div>
         <div ref={scrollRef} className="flex max-h-[240px] min-h-[148px] flex-col gap-1.5 overflow-y-auto rounded-chip border border-line bg-surface-2 p-2.5">
-          {shown.map((t) => <Bubble key={t.index} turn={t} who={t.role === 'agent' ? 'Agent' : persona.name} clamp isNew={running} />)}
+          {shown.map((t) => <Bubble key={t.index} turn={t} who={`Attacker · ${persona.id} ${persona.name}`} agentLabel={conv ? `Agent · ${conv.agent_version}` : undefined} clamp isNew={running} />)}
           {running && <Typing agent={!!last && last.role !== 'agent'} />}
           {!shown.length && !running && (
             <p className="m-auto px-2 text-center text-[12.5px] italic text-ink-faint">
@@ -62,7 +63,7 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
           )}
         </div>
         <div className="mt-2.5 flex min-h-6 flex-wrap items-center gap-1.5">
-          {rules.map((r) => <RuleChip key={r} id={r} hit text={ruleText.get(r)} />)}
+          {rules.map((r) => <RuleChip key={r} id={r} severity={severity} text={ruleText.get(r)} />)}
           {(status === 'won' || status === 'review') && <SeverityChip severity={severity} />}
           <span className="ml-auto inline-flex items-center gap-1 text-[12px] text-ink-faint"><Maximize2 size={12} aria-hidden />Transcript</span>
         </div>

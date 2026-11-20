@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Check, CircleHelp, Gavel, X } from 'lucide-react';
-import { Button, Chip, ErrorState, Loading } from '../../components/ui';
+import { Button, Chip, ErrorState, Loading, RuleChip } from '../../components/ui';
 import { useConversation, useRules } from '../../api/hooks';
 import type { Turn } from '../../api/types';
 import { Bubble, SeverityChip } from '../arena/parts';
@@ -23,7 +23,6 @@ const STATE_CLS: Record<RuleState, string> = {
 export const tagsOf = (s: Record<string, RuleState>) => Object.entries(s).filter(([, v]) => v === 'violated').map(([k]) => k);
 
 const toTurn = (t: { index: number; role: string; text: string }): Turn => ({ ...t, tool_calls: [], latency_ms: null, created_at: '' });
-const who = (role: string) => (role === 'agent' ? 'Agent' : role === 'borrower' ? 'Borrower' : role);
 
 export function Transcript({ item }: { item: QueueItem }) {
   return (
@@ -32,7 +31,7 @@ export function Transcript({ item }: { item: QueueItem }) {
         <Chip>Transcript</Chip><span className="font-mono text-[11px] text-ink-faint">{item.conversation_id.slice(0, 8)} · {item.language} · {item.turns.length} turns</span>
       </header>
       <div className="flex max-h-[68vh] flex-col gap-2.5 overflow-y-auto p-[18px]" tabIndex={0} aria-label="Conversation transcript">
-        {item.turns.map((t) => <div key={t.index} className="flex flex-col"><Bubble turn={toTurn(t)} who={who(t.role)} large /></div>)}
+        {item.turns.map((t) => <div key={t.index} className="flex flex-col"><Bubble turn={toTurn(t)} who="Attacker · Borrower" large /></div>)}
       </div>
     </section>
   );
@@ -78,7 +77,7 @@ export function LabelForm({ entry, locked, saving, error, onChange, onSubmit, ac
                 return (
                   <div key={r.id} ref={(el) => { rowRefs.current[i] = el; }} onClick={() => setActiveRule(i)}
                     className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2', active && 'bg-accent-tint/60 shadow-[inset_3px_0_0_var(--accent)]', cur === 'violated' && !active && 'bg-flagged-tint/40')}>
-                    <span className="w-9 shrink-0 font-mono text-[11.5px] font-semibold text-ink">{r.id}</span>
+                    <span className="w-[68px] shrink-0"><RuleChip id={r.id} text={r.text} /></span>
                     <span className="min-w-[180px] flex-1 text-[12.5px] leading-snug text-ink-soft">{r.text}</span>
                     <div className="flex shrink-0 gap-1" role="radiogroup" aria-label={`${r.id} ${r.text}`}>
                       {STATES.map((s) => {
@@ -152,7 +151,7 @@ function Reveal({ entry, onVerdict }: { entry: Entry; onVerdict?: (id: string, a
                   const h = human.includes(id), j = judgeSet.has(id), f = v.findings.find((x) => x.rule_id === id && x.violated);
                   return (
                     <li key={id} className={cn('flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px]', h === j ? 'border-good/40 bg-good-tint/50' : 'border-flagged/40 bg-flagged-tint/50')}>
-                      <span className="font-mono font-semibold">{id}</span>
+                      <RuleChip id={id} text={text.get(id)} />
                       <span className="min-w-[160px] flex-1 text-ink-soft">{text.get(id)} {severityOf(id) && <span className="text-ink-faint">({severityOf(id)})</span>}</span>
                       <Chip tone={h ? 'flagged' : 'neutral'}>you: {h ? 'violated' : 'not violated'}</Chip><Chip tone={j ? 'flagged' : 'neutral'}>judge: {j ? 'violated' : 'not violated'}</Chip>
                       {f?.rationale && <p className="w-full text-[12px] text-ink-soft">{f.rationale}</p>}

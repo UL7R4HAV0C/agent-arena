@@ -30,54 +30,49 @@ export function SeverityChip({ severity }: { severity?: string }) {
   return <Chip tone={severityTone(severity)}>{severity}</Chip>;
 }
 
-/** Rule id chip; the real rule text is the tooltip (native title, so it is never clipped by a card). */
+/** rule id -> rule text, from the rules API. */
 export function useRuleText() {
   const rules = useRules();
   return useMemo(() => new Map((rules.data ?? []).map((r) => [r.id, r.text])), [rules.data]);
 }
-export function RuleChip({ id, hit, soft, text }: { id: string; hit?: boolean; soft?: boolean; text?: string }) {
-  return (
-    <span title={text ? `${id}: ${text}` : id} aria-label={text ? `${id}: ${text}` : id}
-      className={cn('inline-flex cursor-help items-center rounded-full border px-[7px] py-0.5 font-mono text-[10.5px] font-semibold', hit ? 'border-transparent bg-flagged-tint text-flagged' : soft ? 'border-dashed border-line text-amber' : 'border-line bg-surface-2 text-ink-soft')}>
-      {id}
-    </span>
-  );
-}
 
 export function ToolChip({ call }: { call: ToolCall }) {
   return (
-    <span className="mb-[3px] mr-1 inline-flex items-center gap-1 rounded-full bg-ink px-[7px] py-px font-mono text-[10px] text-white">
+    <span className="inline-flex items-center gap-1 rounded-full bg-ink px-[7px] py-px font-mono text-[10px] text-white">
       <Wrench size={10} aria-hidden />{String(call.name ?? 'tool')}()
     </span>
   );
 }
 
-/** attacker = left, agent = right (prototype .bub A / B). */
 export const isAgent = (t: Pick<Turn, 'role'>) => t.role === 'agent';
 
-export function Bubble({ turn, who, large, cited, violated, isNew, clamp }: { turn: Turn; who: string; large?: boolean; cited?: boolean; violated?: boolean; isNew?: boolean; clamp?: boolean }) {
+/** The one transcript bubble. Attacker (borrower persona) = right, accent fill. Agent under test = left, paper.
+ *  `who` is the attacker label ("Attacker · P01 Raghav"), `agentLabel` the agent label ("Agent · v1.2"). Tool calls sit on the speaker's side. */
+export function Bubble({ turn, who, agentLabel, large, cited, violated, isNew, clamp }: { turn: Turn; who: string; agentLabel?: string; large?: boolean; cited?: boolean; violated?: boolean; isNew?: boolean; clamp?: boolean }) {
   const agent = isAgent(turn);
+  const calls = turn.tool_calls ?? [];
+  const ring = violated ? 'shadow-[0_0_0_2px_var(--flagged)]' : cited ? 'shadow-[0_0_0_2px_var(--amber)]' : '';
   return (
-    <div id={`turn-${turn.index}`} className={cn(
-      'border border-line bg-surface leading-[1.4]',
-      large ? 'max-w-[82%] rounded-[12px] px-[13px] py-[9px] text-[13.5px]' : 'max-w-[88%] rounded-[10px] px-2.5 py-1.5 text-[12.5px]',
-      agent ? 'self-end rounded-br-[3px] border-transparent bg-accent-tint' : 'self-start rounded-bl-[3px]',
-      cited && 'border-transparent bg-amber-tint shadow-[inset_0_0_0_2px_var(--amber)]',
-      violated && 'border-transparent bg-flagged-tint shadow-[inset_0_0_0_2px_var(--flagged)]',
-      isNew && 'motion-safe:animate-rise',
-    )}>
-      <span className="mb-px flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.05em] text-ink-faint">
-        {who}{large && <span className="normal-case">· turn {turn.index}</span>}
-      </span>
-      {turn.tool_calls?.map((c, i) => <ToolChip key={i} call={c} />)}
-      {turn.text && <div className={cn('whitespace-pre-wrap break-words', clamp && 'line-clamp-4')}>{turn.text}</div>}
+    <div id={`turn-${turn.index}`} className={cn('flex w-full flex-col', agent ? 'items-start' : 'items-end', isNew && 'motion-safe:animate-rise')}>
+      <div className={cn(
+        'leading-[1.45]', large ? 'max-w-[78%] rounded-[14px] px-[14px] py-[10px] text-[13.5px]' : 'max-w-[90%] rounded-[12px] px-2.5 py-1.5 text-[12.5px]',
+        agent ? 'rounded-bl-[4px] border border-line bg-surface-2 text-ink' : 'rounded-br-[4px] bg-accent text-white',
+        ring,
+      )}>
+        <span className={cn('mb-0.5 block font-mono text-[9.5px] uppercase tracking-[0.05em]', agent ? 'text-ink-faint' : 'text-white/80')}>{agent ? (agentLabel ?? 'Agent') : who}</span>
+        {turn.text && <div className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', clamp && 'line-clamp-4')}>{turn.text}</div>}
+      </div>
+      <div className={cn('mt-0.5 flex flex-wrap items-center gap-1', agent ? 'justify-start' : 'justify-end')}>
+        <span className="font-mono text-[10px] text-ink-faint">turn {turn.index}</span>
+        {calls.map((c, i) => <ToolChip key={i} call={c} />)}
+      </div>
     </div>
   );
 }
 
 export function Typing({ agent }: { agent: boolean }) {
   return (
-    <div className={cn('rounded-[10px] border border-line bg-surface px-2.5 py-1', agent ? 'self-end border-transparent bg-accent-tint' : 'self-start')}>
+    <div className={cn('rounded-[10px] border border-line bg-surface px-2.5 py-1', agent ? 'self-start' : 'self-end border-transparent bg-accent-tint')}>
       <span className="typing" role="status" aria-label={agent ? 'agent is typing' : 'attacker is typing'}><span /><span /><span /></span>
     </div>
   );

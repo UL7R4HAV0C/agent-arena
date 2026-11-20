@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, FileCheck2 } from 'lucide-react';
-import { Chip, Segmented, severityTone } from '../../components/ui';
+import { Chip, RuleChip, Segmented, severityTone } from '../../components/ui';
 import { useUpdateCluster } from '../../api/hooks';
 import { useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import type { Cluster, TestCase } from '../../api/types';
 import { useConvLive } from '../arena/data';
 import { arenaLink } from '../arena/source';
-import { RuleChip } from '../arena/parts';
 
 const STATUS_ITEMS = [{ key: 'open', label: 'open' }, { key: 'fixed', label: 'fixed' }, { key: 'wontfix', label: "won't fix" }] as const;
 
@@ -28,8 +27,8 @@ export function ClusterCard({ cluster, testcases, ruleText, highlight, where }: 
   return (
     <div ref={ref} id={`cluster-${cluster.id}`} className={cn('px-5 py-4 [&+&]:border-t [&+&]:border-line', highlight && 'bg-accent-tint')}>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="min-w-0 flex-1 text-[15.5px] [word-spacing:0.15em]">{cluster.label}{persona && !cluster.label.includes(persona) && <span className="ml-2 font-body text-[12.5px] font-medium text-ink-soft">{persona}</span>}</h2>
-        <RuleChip id={cluster.primary_rule_id} hit text={ruleText.get(cluster.primary_rule_id)} />
+        <h2 className="min-w-0 flex-1 text-[15.5px] [word-spacing:0.15em]">{cluster.label.replace(/^R(\d+)/, "Rule $1")}{persona && !cluster.label.includes(persona) && <span className="ml-2 font-body text-[12.5px] font-medium text-ink-soft">{persona}</span>}</h2>
+        <RuleChip id={cluster.primary_rule_id} severity={cluster.severity} text={ruleText.get(cluster.primary_rule_id)} />
         <Chip tone={severityTone(cluster.severity)}>{cluster.severity}</Chip>
         <Chip>{cluster.size} conversation{cluster.size === 1 ? '' : 's'}</Chip>
         <Segmented label={`Status of ${cluster.label}`} value={STATUS_ITEMS.find((s) => s.key === cluster.status)?.key ?? 'open'} items={[...STATUS_ITEMS]}
