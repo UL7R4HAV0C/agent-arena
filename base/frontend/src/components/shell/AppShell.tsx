@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { GitCompare, OctagonX, Pause, Play, Square, TriangleAlert, WifiOff } from 'lucide-react';
+import { GitCompare, Menu, OctagonX, Pause, Play, Square, TriangleAlert, WifiOff } from 'lucide-react';
 import { useActiveRunId } from '../../state/activeRun';
 import { useRun } from '../../api/runStore';
 import { useAdminStatus, usePauseRun, useResumeRun, useStopRun, useUnkill } from '../../api/hooks';
@@ -82,9 +82,10 @@ export function AppShell() {
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><div className="ambient-blob absolute -right-[18vw] -top-[20vw] h-[46vw] w-[46vw] rounded-full blur-[70px]" style={{ background: 'radial-gradient(circle, rgba(0,113,227,0.08), transparent 70%)' }} /></div>
 
       <div className="flex min-h-screen items-start">
-      <Sidebar collapsed={sb.collapsed} narrow={sb.narrow} onToggle={sb.toggle} dotFor={decision ? '/decision' : undefined} />
+      <Sidebar collapsed={sb.collapsed} narrow={sb.narrow} drawer={sb.drawer} onToggle={sb.toggle} onClose={sb.closeDrawer} dotFor={decision ? '/decision' : undefined} />
       <div className="min-w-0 flex-1">
       <header className="sticky top-0 z-[12] flex h-16 items-center gap-4 border-b border-line bg-surface px-7 min-[1280px]:px-12 max-[900px]:gap-3 max-[900px]:px-3.5">
+        {sb.narrow && <button type="button" onClick={sb.toggle} aria-label="Open navigation" aria-expanded={sb.drawer} aria-keyshortcuts="Control+B Meta+B" className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft transition hover:text-ink active:scale-[0.96]"><Menu size={17} aria-hidden /></button>}
         <div className="min-w-0 flex-1 truncate font-display text-[17px] font-bold tracking-tight" aria-hidden>{pageTitle}</div>
         <KillIndicator />
         <HeaderTools />

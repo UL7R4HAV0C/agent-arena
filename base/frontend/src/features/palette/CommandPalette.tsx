@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellOff, BookMarked, CirclePlus, Keyboard, OctagonX, Search, Swords } from 'lucide-react';
+import { Bell, BellOff, BookMarked, CirclePlus, Keyboard, OctagonX, PanelLeft, Search, Swords } from 'lucide-react';
 import { NAV } from '../../routes';
 import { useAdminStatus, useAgents, useRuns } from '../../api/hooks';
 import { setActiveRunId } from '../../state/activeRun';
+import { TOGGLE_SIDEBAR_EVENT } from '../../components/shell/Sidebar';
 import { STATUS_LABEL } from '../../components/shell/status';
 import { useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
@@ -50,6 +51,7 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
     const out: Cmd[] = [
       { id: 'a-new', group: 'Actions', label: 'New run', hint: 'start a red + blue team run', icon: <CirclePlus size={16} />, run: go('/new') },
       { id: 'a-kill', group: 'Actions', label: admin.data ? `Kill switch: ${admin.data.killed ? 'ENGAGED' : 'off, LLM calls enabled'}` : 'Kill switch status', hint: 'open settings', keywords: 'kill switch halt', icon: <OctagonX size={16} />, run: go('/settings') },
+      { id: 'a-sidebar', group: 'Actions', label: 'Toggle sidebar', hint: 'Ctrl B', keywords: 'navigation menu collapse expand', icon: <PanelLeft size={16} />, run: () => { window.dispatchEvent(new Event(TOGGLE_SIDEBAR_EVENT)); } },
       { id: 'a-help', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: <Keyboard size={16} />, run: onHelp },
     ];
     if (desktop === 'off') out.push({ id: 'a-notif', group: 'Actions', label: 'Enable desktop notifications', hint: 'asks the browser for permission', icon: <Bell size={16} />, run: () => { void enableDesktop().then((s) => toast(s === 'on' ? 'Desktop notifications on' : s === 'denied' ? 'The browser blocked notifications' : 'Notifications not enabled', { tone: s === 'on' ? 'info' : 'bad' })); } });
