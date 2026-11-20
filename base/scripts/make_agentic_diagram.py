@@ -368,7 +368,7 @@ mt = [
 ]
 te = [
     ("WHY AGENTIC: simulated borrowers adapt to each version",
-     "SIMULATOR plays the same seeded scenario against baseline and candidate (30 golden baseline run).", "live"),
+     "SIMULATOR plays the same seeded scenario against baseline and candidate (30 golden baseline, 29 judged).", "live"),
     ("Judge every conversation",
      "JUDGE (DeepSeek, k votes, blind to version) scores every baseline, arena and eval conversation.", "live"),
     ("INVESTIGATE failures: cluster, common cause, triage note",
@@ -382,7 +382,7 @@ te = [
     ("Hidden segment regression",
      "Per language, bucket and persona tests with Holm correction; saved attack cases replayed on both versions.", "tested"),
     ("CI gate",
-     "Tri-state gate (pass, fail, inconclusive); run 56eb03b3 got FAIL; promote refuses without a pass.", "live"),
+     "Tri-state gate (pass, fail, inconclusive); run 56eb03b3 got FAIL on bb-v1.12 (3 checks failed, 1 undecided, 3 passed); promote refuses without a pass.", "live"),
 ]
 rows_h = 84
 panel_h = 54 + 24 + max(len(mt), len(te)) * (rows_h + 10) + 8
@@ -404,27 +404,27 @@ y5_end = y5 + panel_h
 # ------------------------------------------------------------------ 6. lifecycle strip
 y6 = y5_end + 30
 life = [
-    ("l1", "BASELINE", "30 golden conversations on bb-v0: 0 of 30 pass (weak on purpose)", GREY_BG, GREY, "solid"),
-    ("l2", "ARENA", "10 attacker personas, 1 attack each: 10 attacks", RED_BG, RED, "solid"),
+    ("l1", "BASELINE", "30 golden conversations on bb-v0, 29 judged: 0 of 29 pass (weak on purpose)", GREY_BG, GREY, "solid"),
+    ("l2", "ARENA", "10 attacker personas, 1 attack each: 10 attacks, 9 failed", RED_BG, RED, "solid"),
     ("l3", "JUDGE", "every attack scored; failures need a cited turn", GREY_BG, GREY, "solid"),
-    ("l4", "VERIFY", "replay 3 times, 2 must reproduce: 9 verified failures", GREY_BG, GREY, "solid"),
-    ("l5", "PATCH", "bb-v0 > bb-v1.12 (2 attempts)", BLUE_BG, BLUE, "solid"),
-    ("l6", "HUMAN DECISION", "Go, Edit or Reject on the prompt diff", AMBER_BG, AMBER, "solid"),
-    ("l7", "REGRESSION", "same seeded items on both versions, plus saved attacks", GREY_BG, GREY, "solid"),
-    ("l8", "GATE: FAIL", "judge not calibrated; severe clusters open; 1 guard broke", GREY_BG, GREY, "solid"),
-    ("l9", "RELEASE or NEXT CYCLE", "release locked; human chooses another cycle", AMBER_BG, AMBER, "dashed"),
+    ("l4", "VERIFY", "replay 3 times, 2 must reproduce: 9 verified failures, 9 clusters (6 critical, 2 high, 1 medium)", GREY_BG, GREY, "solid"),
+    ("l5", "PATCH", "bb-v0 > bb-v1.11 > bb-v1.12 (2 attempts)", BLUE_BG, BLUE, "solid"),
+    ("l6", "HUMAN DECISION", "Go, Edit or Reject on the prompt diff (this run: auto-accept, both Go)", AMBER_BG, AMBER, "solid"),
+    ("l7", "REGRESSION", "golden pass rate 3.8% > 20.8% (CI +0.06 to +0.28); 0 of 24 segments flagged", GREY_BG, GREY, "solid"),
+    ("l8", "GATE: FAIL", "judge not calibrated; severe clusters open; 1 guard broke (P03). Passed: pass rate, segments, saved cases", GREY_BG, GREY, "solid"),
+    ("l9", "RELEASE or NEXT CYCLE", "release locked (not promoted); human chooses another cycle. Cost $2.38 across 4,048 calls", AMBER_BG, AMBER, "dashed"),
 ]
 LWd = (W - 2 * M - 8 * 26) / 9
-life_h = 336
-d.group("6  THE RUN LIFECYCLE, with the real numbers of run 56eb03b3 (10 personas, 2 patch attempts, 1168 LLM calls)", M - 20, y6, W - 2 * M + 40, life_h,
+life_h = 380
+d.group("6  THE RUN LIFECYCLE, with the real numbers of run 56eb03b3 (10 personas, 2 patch attempts, 4,048 LLM calls, $2.38)", M - 20, y6, W - 2 * M + 40, life_h,
         bg="#f8f9fa")
 for i, (k, t, s, bg, col, st) in enumerate(life):
-    d.box(k, M + i * (LWd + 26), y6 + 64, LWd, f"{t}\n{s}", bg=bg, stroke=col, style=st, h=150, fs=15, sw=3 if k == "l8" else 2)
+    d.box(k, M + i * (LWd + 26), y6 + 64, LWd, f"{t}\n{s}", bg=bg, stroke=col, style=st, h=200, fs=14, sw=3 if k == "l8" else 2)
 for a, b in zip(life, life[1:]):
     d.arrow(a[0], b[0])
 d.arrow("l9", "l2", label="next cycle: attackers evolve, patcher tries again", color=AMBER, style="dashed", sa="b", sb="b",
-        via=[(d.boxes["l9"]["x"] + LWd / 2, y6 + 64 + 150 + 56), (d.boxes["l2"]["x"] + LWd / 2, y6 + 64 + 150 + 56)], lab_seg=1)
-d.text(M, y6 + 64 + 150 + 80,
+        via=[(d.boxes["l9"]["x"] + LWd / 2, y6 + 64 + 200 + 56), (d.boxes["l2"]["x"] + LWd / 2, y6 + 64 + 200 + 56)], lab_seg=1)
+d.text(M, y6 + 64 + 200 + 80,
        "Agents at work: attacker, simulator, target and judge in stages 1-4 and 7; coach feeds stage 2 of the next cycle; patcher in stage 5. "
        "Human: stages 6 and 9, plus calibration labels (outside the run).", fs=14, color="#495057")
 y6_end = y6 + life_h
