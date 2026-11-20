@@ -176,3 +176,5 @@ export const useLineage = (agentId?: string | null) =>
   useQuery({ queryKey: ['agents', 'lineage', agentId ?? ''], queryFn: async () => (await get<{ nodes: T.LineageNode[] }>(`/agents/${encodeURIComponent(agentId!)}/lineage`)).nodes, enabled: !!agentId, staleTime: 10_000 });
 export const useVersionDiff = (agentId?: string | null, from?: string | null, to?: string | null) =>
   useQuery({ queryKey: ['agents', 'diff', agentId ?? '', from ?? '', to ?? ''], queryFn: () => get<T.VersionDiff>(`/agents/${encodeURIComponent(agentId!)}/versions/diff`, { from, to }), enabled: !!agentId && !!from && !!to && from !== to, staleTime: 60_000 });
+export const useAnalytics = (limit = 50) =>
+  useQuery({ queryKey: ['analytics', limit], queryFn: () => get<T.AnalyticsOverview>('/analytics/overview', { limit }), staleTime: 15_000, refetchInterval: 30_000 });

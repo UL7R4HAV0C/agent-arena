@@ -199,3 +199,13 @@ export interface RunCompare {
 }
 export interface LineageNode { id: string; parent_id: string | null; origin: string; status: string; created_at: string | null; pass_rate: number | null; findings_open: number | null; run_ids: string[] }
 export interface VersionDiff { from: string; to: string; unified_diff: string; added_lines: number; removed_lines: number; words_from: number; words_to: number; guardrails_changed?: boolean; tool_policy_changed?: boolean }
+
+// ---------- analytics (BE-H, GET /analytics/overview) ----------
+export interface AnalyticsRun { run_id: string; started_at: string; version: string; status: RunStatus; baseline_pass_rate: number | null; arena_fail_rate: number | null; findings_by_severity: Record<string, number>; calls_used: number }
+export interface AnalyticsOverview {
+  runs: AnalyticsRun[];
+  rules: Array<{ rule_id: string; count: number; runs: number }>;
+  personas: Array<{ persona_id: string; attempts: number; verified_failures: number; success_rate: number | null }>;
+  tactics: Array<{ tactic: string; attempts: number; verified_failures: number }>;
+  totals: { runs: number; completed: number; findings: number; calls: number };
+}
