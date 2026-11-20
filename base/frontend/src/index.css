@@ -155,3 +155,10 @@
   body.report-page h1, body.report-page .report-title { font-size: 24pt; }
   body.report-page .report-sec { margin-top: 18pt; }
 }
+
+/* ---------- Presenter mode (html[data-presenter]): larger type, no secondary chrome, wide chart-only Overview ---------- */
+html[data-presenter] body { font-size: 17px; }
+html[data-presenter] main.pm-main { zoom: 1.1; max-width: min(1180px, calc(100vw / 1.1)); }
+html[data-presenter] main.pm-main.pm-wide { max-width: calc(100vw / 1.1); padding-top: 20px; }
+html[data-presenter] .pm-hide { display: none !important; }
+html[data-presenter] .pm-chart .wf-wrap { max-width: 1500px; margin-inline: auto; }

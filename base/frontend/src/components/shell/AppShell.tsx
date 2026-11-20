@@ -15,6 +15,8 @@ import { callSplit, ARENA_CAP_TIP } from '../../lib/calls';
 import { cn } from '../../lib/cn';
 import { num } from '../../lib/format';
 import { clock } from '../../features/live/useNow';
+import { GlobalUiProvider, HeaderTools } from '../../features/palette/GlobalUi';
+import { usePresenter } from '../../features/presenter/store';
 import { bindReplayRun, syncReplayUrl, useReplayFrame } from '../../features/replay/store';
 
 function KillIndicator() {
@@ -52,6 +54,7 @@ export function AppShell() {
   const pause = usePauseRun(), resume = useResumeRun(), stop = useStopRun(), unkill = useUnkill();
   const run = r.run;
   const [askStop, setAskStop] = useState(false);
+  const presenter = usePresenter();
 
   // every route gets its own tab title (the Report sets its own, with the run id)
   useEffect(() => {
@@ -74,7 +77,7 @@ export function AppShell() {
   const act = <T,>(p: Promise<T>) => p.then(() => r.refresh()).catch((e: unknown) => toast(e instanceof Error ? e.message : 'Action failed', { tone: 'bad' }));
 
   return (
-    <>
+    <GlobalUiProvider>
       <a href="#main-content" className="absolute -left-[999px] top-2 z-[100] rounded-lg bg-accent px-3.5 py-2 text-white focus:left-2">Skip to content</a>
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><div className="ambient-blob absolute -right-[18vw] -top-[20vw] h-[46vw] w-[46vw] rounded-full blur-[70px]" style={{ background: 'radial-gradient(circle, rgba(0,113,227,0.08), transparent 70%)' }} /></div>
 
@@ -85,6 +88,7 @@ export function AppShell() {
         </Link>
         <NavPill dotFor={decision ? '/decision' : undefined} />
         <KillIndicator />
+        <HeaderTools />
         <button type="button" onClick={() => nav(run ? '/live' : '/new')} aria-label="Agent under test and active run"
           className="flex max-w-[240px] shrink-0 cursor-pointer items-center gap-2 overflow-hidden whitespace-nowrap rounded-full border border-line bg-surface-2 py-1.5 pl-1.5 pr-3 text-[13px] font-semibold text-ink transition hover:border-ink/20 hover:shadow-[0_3px_10px_-4px_var(--shadow-2)] active:scale-[0.97]">
           <span aria-hidden className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-accent font-display text-[11px] font-bold text-white">{(run?.current_version ?? run?.start_version ?? 'A').charAt(0).toUpperCase()}</span>
@@ -99,7 +103,7 @@ export function AppShell() {
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
-            <CallsChip run={run} replayingEvents={r.replaying ? r.events.length : null} />
+            {!presenter && <CallsChip run={run} replayingEvents={r.replaying ? r.events.length : null} />}
             {live && (
               <>
                 {run.status === 'paused'
@@ -131,7 +135,7 @@ export function AppShell() {
           The run ends at its current point. Findings and versions created so far are kept, but no further rounds will start. A stopped run cannot be resumed.
         </ConfirmModal>
       )}
-      <main id="main-content" className="relative mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
-    </>
+      <main id="main-content" className="relative pm-main mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
+    </GlobalUiProvider>
   );
 }

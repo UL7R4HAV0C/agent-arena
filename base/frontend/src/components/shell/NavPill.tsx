@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { NAV } from '../../routes';
 import { cn } from '../../lib/cn';
+import { usePresenter } from '../../features/presenter/store';
 
 /** Primary nav with the sliding accent pill (width + position animate with the spring curve). */
 export function NavPill({ dotFor }: { dotFor?: string }) {
   const loc = useLocation();
+  const presenter = usePresenter();
   const ref = useRef<HTMLElement>(null);
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);
   const measure = () => {
@@ -24,6 +26,7 @@ export function NavPill({ dotFor }: { dotFor?: string }) {
       <span aria-hidden className="pointer-events-none absolute left-0 top-0 h-full rounded-full bg-accent-tint transition-[transform,width,opacity] duration-[360ms] ease-spring motion-reduce:transition-none"
         style={{ transform: `translateX(${box?.left ?? 0}px)`, width: box?.width ?? 0, opacity: box ? 1 : 0 }} />
       {NAV.map((n, i) => {
+        if (presenter && n.path === '/settings') return null; // secondary chrome
         const Icon = n.icon;
         return (
           <NavLink key={n.path} to={n.path} title={n.label}
