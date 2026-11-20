@@ -231,12 +231,20 @@ async def list_pairs(
         view = await _pair_view(reg, sc, versions, full=False, live_runs=stats.get(str(reg.id)))
         if view is not None:
             out.append(view)
+
     # stable: demo ready first, then evidence score, severity, id
-    out.sort(
-        key=lambda v: (
-            not v["demo_ready"], -v["reliability"]["score"], -SEVERITY_WEIGHT[Severity(v["severity"])], v["id"],
+    def order(v: dict[str, Any]) -> tuple:
+        r = v["reliability"]
+        return (
+            not v["demo_ready"],
+            -r["score"],
+            r["live_undecided"],
+            -r["live_runs"],
+            -SEVERITY_WEIGHT[Severity(v["severity"])],
+            v["id"],
         )
-    )  # fmt: skip
+
+    out.sort(key=order)
     return out[:limit]
 
 
@@ -322,7 +330,7 @@ def reliability(rec_before: dict[str, Any], rec_after: dict[str, Any], live_runs
         reasons.append(f"live replays reproduced the fix only {fixed} of {decided} times")
     score = (
         (2.0 if clear else 0.0)
-        + (rate if rate is not None else 0.5) * 2
+        + (fixed / len(live_runs) if live_runs else 0.5) * 2  # undecided and still_breached runs count against
         + (1.0 if rec_before["severity"] == "critical" else 0.0)
     )
     return {

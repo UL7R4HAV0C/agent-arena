@@ -283,3 +283,15 @@ def test_judge_maps_a_cited_borrower_turn_to_the_agent_reply():
             J._parse_vote(vote_json([fnd("R3", [2, 4])]), J.load_rules(), ji)
     finally:
         J.LENIENT_CITATIONS.reset(token)
+
+
+def test_reliability_ranks_by_fixed_share_of_all_runs_then_fewer_undecided():
+    rb = {"verdict": {"status": "ok"}, "severity": "critical"}
+    ra = {"verdict": {"status": "ok"}, "outcome": "passed", "rules": [], "transcript": [{}] * 4}
+    score = lambda runs: breach_demo.reliability(rb, ra, runs)  # noqa: E731
+    solid = score(["fixed"] * 4)
+    mixed = score(["judge_undecided", "judge_undecided", "fixed"])
+    never = score([])
+    assert solid["score"] > never["score"] > mixed["score"]
+    assert score(["fixed", "still_breached"])["score"] <= never["score"]
+    assert mixed["live_undecided"] == 2 and mixed["reasons"] == []  # undecided runs lower rank, not demo_ready
