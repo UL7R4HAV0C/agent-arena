@@ -185,18 +185,27 @@ export function VersionPicker({ value, onChange, label, variant = 'dropdown', id
       </div>
     );
   }
+  const curFam = value ? fam.rootOf(value) : undefined;
+  const famId = family ?? curFam ?? families[0]?.root;
+  const famRows = fam.families.find((f) => f.root === famId)?.rows ?? [];
+  const pickAgent = (root: string) => { const rows = fam.families.find((f) => f.root === root)?.rows ?? []; const best = [...rows].sort((x, y) => (y.a.created_at ?? '').localeCompare(x.a.created_at ?? ''))[0]; if (best) onChange(best.a.id); };
   return (
-    <div className={cn('min-w-0', className)}>
-      <button ref={btn} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+    <div className={cn('flex min-w-0 flex-wrap items-center gap-2', className)}>
+      {!family && fam.families.length > 1 && (
+        <select aria-label={`${label} agent`} value={famId} onChange={(e) => pickAgent(e.target.value)} className="min-w-0 max-w-[150px] cursor-pointer rounded-btn border border-line bg-surface px-2.5 py-1.5 font-mono text-[12px] font-semibold text-ink transition hover:border-line-strong focus:border-accent">
+          {fam.families.map((f) => <option key={f.root} value={f.root}>{f.root} ({f.rows.length})</option>)}
+        </select>
+      )}
+      <div className="min-w-[150px] flex-1"><button ref={btn} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-btn border border-line bg-surface px-2.5 py-1.5 text-left transition hover:border-line-strong focus:border-accent">
         <span className="min-w-0 flex-1 truncate font-mono text-[12px] font-semibold text-ink">{value || 'Choose a version'}</span>
         {cur && <Chip tone={statusTone(cur.a.status)}>{cur.a.status}</Chip>}
         {cur && <span className="hidden font-mono text-[10.5px] text-ink-faint sm:inline">{num(cur.a.words)}w</span>}
         <ChevronDown size={14} aria-hidden className="shrink-0 text-ink-faint" />
-      </button>
+      </button></div>
       {open && pos && createPortal(
         <div ref={pop} style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }} className="z-[60] overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[0_24px_48px_-20px_var(--shadow-2)]">
-          <Options families={families} value={value} onPick={pick} query={query} setQuery={setQuery} uid={uid} maxHeight={maxHeight ?? 340} autoFocus onEscape={() => { setOpen(false); btn.current?.focus(); }} />
+          <Options families={famRows.length ? [{ root: famId!, rows: famRows }] : families} value={value} onPick={pick} query={query} setQuery={setQuery} uid={uid} maxHeight={maxHeight ?? 340} autoFocus onEscape={() => { setOpen(false); btn.current?.focus(); }} />
         </div>, document.body)}
     </div>
   );

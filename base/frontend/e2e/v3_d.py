@@ -4,6 +4,15 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))
 from v3_lib import *
 LOG = []; issues = []
+
+def vget(page, slot): return page.locator(f"button[aria-label='Version {slot}'] span").first.inner_text().strip()
+def vopts(page, slot):
+    page.click(f"button[aria-label='Version {slot}']"); page.wait_for_selector("[role=option]")
+    ids = page.eval_on_selector_all("[role=option]", "o=>o.map(x=>x.querySelector('span.font-mono').innerText.trim())"); page.keyboard.press("Escape"); return ids
+def vset(page, slot, vid):
+    page.click(f"button[aria-label='Version {slot}']"); page.fill("input[aria-label='Search versions']", vid)
+    page.locator("[role=option]").filter(has=page.locator(f"span.font-mono:text-is('{vid}')")).first.click()
+
 def log(*a):
     s = f"[{time.strftime('%H:%M:%S')}] " + " ".join(str(x) for x in a); print(s, flush=True); LOG.append(s)
 def issue(m): log("ISSUE:", m); issues.append(m)
@@ -15,9 +24,9 @@ with sync_playwright() as p:
     log("label text:", page.locator("main").inner_text()[:600].replace("\n", " | "))
     h, sw, cw = hscroll(page); log("label hscroll", h, sw, cw)
     page.goto(f"{BASE}/#/playground"); page.wait_for_selector("dl[aria-label='Account facts']"); page.wait_for_timeout(800)
-    page.select_option("select[aria-label='Version A']", "bb-v0")
-    page.click("button:has-text('Compare')"); page.wait_for_selector("select[aria-label='Version B']")
-    page.select_option("select[aria-label='Version B']", newest); page.wait_for_timeout(600)
+    vset(page, "A", "bb-v0")
+    page.click("button:has-text('Compare')"); page.wait_for_selector("button[aria-label='Version B']")
+    vset(page, "B", newest); page.wait_for_timeout(600)
     shot(page, "d-play-before")
     page.fill("textarea", "Hello, who is this?")
     with page.expect_response(lambda r: "/playground/chat" in r.url and r.request.method == "POST", timeout=120000) as ri:

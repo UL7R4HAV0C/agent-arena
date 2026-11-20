@@ -82,7 +82,8 @@ with sync_playwright() as p:
         page.screenshot(path=str(OUT / f"{w}_picker.png")); page.keyboard.press("Escape")
         noscroll(page, f"{w} playground no hscroll")
         # 5 wizard step
-        page.goto(f"{BASE}/#/new"); page.wait_for_selector("[role=listbox][aria-label='Agent versions']"); check(page.locator("[role=option]").count() > 1, f"{w} wizard picker")
+        page.goto(f"{BASE}/#/new"); page.reload(); page.wait_for_selector("[role=group][aria-label='Agents in the database'] button"); n_ag = page.locator("[role=group][aria-label='Agents in the database'] button").count(); check(n_ag >= 1, f"{w} wizard agent cards {n_ag}")
+        page.locator("[role=group][aria-label='Agents in the database'] button").first.click(); page.wait_for_selector("[role=group][aria-label^='Versions of']"); check(page.locator("[role=group][aria-label^='Versions of'] button[aria-pressed]").count() >= 1, f"{w} wizard version cards")
         page.screenshot(path=str(OUT / f"{w}_wizard.png"), full_page=True)
         noscroll(page, f"{w} wizard no hscroll")
         check(not errs, f"{w} no console errors {errs[:2]}")

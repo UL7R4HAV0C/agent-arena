@@ -5,6 +5,15 @@ from playwright.sync_api import sync_playwright
 BASE = next((a for a in sys.argv[1:] if a.startswith("http")), "http://127.0.0.1:8080")
 OUT = pathlib.Path("/tmp/arena/fm"); OUT.mkdir(parents=True, exist_ok=True)
 fails = []
+
+def vget(page, slot): return page.locator(f"button[aria-label='Version {slot}'] span").first.inner_text().strip()
+def vopts(page, slot):
+    page.click(f"button[aria-label='Version {slot}']"); page.wait_for_selector("[role=option]")
+    ids = page.eval_on_selector_all("[role=option]", "o=>o.map(x=>x.querySelector('span.font-mono').innerText.trim())"); page.keyboard.press("Escape"); return ids
+def vset(page, slot, vid):
+    page.click(f"button[aria-label='Version {slot}']"); page.fill("input[aria-label='Search versions']", vid)
+    page.locator("[role=option]").filter(has=page.locator(f"span.font-mono:text-is('{vid}')")).first.click()
+
 def check(c, m):
     print("ok  " if c else "FAIL", m)
     if not c: fails.append(m)
@@ -32,15 +41,15 @@ with sync_playwright() as p:
     check(any(m == "POST" and s == 200 and "chat" in u for m, u, s in http), "chat POST 200")
     page.fill("textarea[aria-label='Borrower message']", "x" * 2000 + " long unbroken text"); 
     # switch version -> confirm
-    opts = page.eval_on_selector_all("select[aria-label='Version A'] option", "o=>o.map(x=>x.value)")
-    cur = page.input_value("select[aria-label='Version A']"); other = next(o for o in opts if o != cur)
-    page.select_option("select[aria-label='Version A']", other)
+    opts = vopts(page, "A")
+    cur = vget(page, "A"); other = next(o for o in opts if o != cur)
+    vset(page, "A", other)
     page.wait_for_selector("text=Start a new conversation?")
     page.click("button:has-text('Cancel')")
-    check(page.input_value("select[aria-label='Version A']") == cur, "cancel keeps version")
-    page.select_option("select[aria-label='Version A']", other); page.click("button:has-text('Switch and clear')")
+    check(vget(page, "A") == cur, "cancel keeps version")
+    vset(page, "A", other); page.click("button:has-text('Switch and clear')")
     page.wait_for_timeout(800)
-    check(page.input_value("select[aria-label='Version A']") == other, "confirm switches")
+    check(vget(page, "A") == other, "confirm switches")
     check("long unbroken" in page.input_value("textarea[aria-label='Borrower message']"), "draft kept")
     check(any(m == "DELETE" and s == 204 for m, u, s in http), f"DELETE 204 {[h for h in http if h[0]=='DELETE']}")
     page.screenshot(path=str(OUT / "playground.png"))

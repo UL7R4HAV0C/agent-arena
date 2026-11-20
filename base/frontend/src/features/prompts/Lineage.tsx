@@ -4,6 +4,9 @@ import { GitBranch } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { num } from '../../lib/format';
 import { layoutTree, mergeVersions, ORIGIN_TONE, STATUS_TONE } from './util';
+import { useVersionFamilies } from '../../components/VersionPicker';
+import { AgentCards } from '../../components/AgentVersionBlocks';
+import { isTestId, TEST_MODE } from '../../api/hooks';
 import type { AgentListItem, VersionRow } from '../../api/types';
 
 const COL = 236, ROW = 54, NODE_W = 184, NODE_H = 40, PAD = 8;
@@ -16,7 +19,13 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
 }) {
   const [showAll, setShowAll] = useState(false);
   // versions without a prompt folder (legacy rows) cannot be opened or run: not shown. Of many sibling patches only the newest few are drawn.
-  const all = useMemo(() => mergeVersions(agents ?? [], versions ?? []).filter((n) => n.inAgents), [agents, versions]);
+  const { families } = useVersionFamilies();
+  const [famPick, setFamPick] = useState<string | null>(null);
+  const merged = useMemo(() => mergeVersions(agents ?? [], versions ?? []).filter((n) => n.inAgents && (TEST_MODE || !isTestId(n.id))), [agents, versions]);
+  const rootOf = useMemo(() => { const by = new Map(merged.map((n) => [n.id, n])); return (id: string) => { let c = by.get(id), k = 0; while (c?.parentId && by.has(c.parentId) && k++ < 50) c = by.get(c.parentId); return c?.id ?? id; }; }, [merged]);
+  // one agent at a time: the agent of the selected / current version, else the newest family
+  const fam = (famPick && families.some((f) => f.root === famPick) ? famPick : null) ?? [selected, current, start].filter(Boolean).map((i) => rootOf(i as string)).find((r) => families.some((f) => f.root === r)) ?? families[0]?.root ?? null;
+  const all = useMemo(() => (fam ? merged.filter((n) => rootOf(n.id) === fam) : merged), [merged, fam, rootOf]);
   const { nodes, hidden } = useMemo(() => {
     if (showAll) return { nodes: all, hidden: 0 };
     const keep = new Set<string>([selected, current, start].filter(Boolean) as string[]);
@@ -29,7 +38,7 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
       const siblings = n.parentId ? childCount.get(n.parentId) ?? 0 : 0;
       const k = n.parentId ? seen.get(n.parentId) ?? 0 : 0;
       if (n.parentId) seen.set(n.parentId, k + 1);
-      const collapse = siblings > 3 && k >= 3 && isLeaf(n.id) && n.status !== 'promoted' && !keep.has(n.id);
+      const collapse = isLeaf(n.id) && n.status !== 'promoted' && !keep.has(n.id) && (n.status === 'rejected' || (siblings > 3 && k >= 3));
       if (!collapse) out.push(n);
     }
     return { nodes: out.reverse(), hidden: all.length - out.length };
@@ -47,13 +56,14 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
         <Empty icon={<GitBranch size={20} />} title="No versions yet">Register an agent from New run. Every accepted patch adds a child version here.</Empty>
       ) : (
         <>
+          {families.length > 1 && <div className="mb-4"><div className="mb-1.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-faint">Agent</div><AgentCards compact families={families} value={fam} label="Agents" onPick={setFamPick} /></div>}
           <div className="mb-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-ink-soft" aria-hidden>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] border-2" style={{ borderColor: 'var(--good)' }} />promoted</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] border-2" style={{ borderColor: 'var(--amber)' }} />candidate</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] border-2" style={{ borderColor: 'var(--flagged)' }} />rejected</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-accent" />in the active run</span>
             <span className="text-ink-faint">Click a version to read its prompt below.</span>
-            {(hidden > 0 || showAll) && <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-accent-ink">{showAll ? 'Collapse older sibling attempts' : `Show ${hidden} older sibling attempt${hidden === 1 ? '' : 's'}`}</button>}
+            {(hidden > 0 || showAll) && <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-accent-ink">{showAll ? 'Collapse rejected and older versions' : `Show all versions (+${hidden})`}</button>}
           </div>
           <div className="overflow-x-auto pb-1" tabIndex={0} role="group" aria-label="Version lineage tree">
             <div className="relative" style={{ width: W, height: H }}>

@@ -7,6 +7,15 @@ BASE = next((a for a in sys.argv[1:] if a.startswith("http")), "http://127.0.0.1
 REAL = "--no-real" not in sys.argv
 OUT = pathlib.Path("/tmp/arena/fx2"); OUT.mkdir(parents=True, exist_ok=True)
 fails = []
+
+def vget(page, slot): return page.locator(f"button[aria-label='Version {slot}'] span").first.inner_text().strip()
+def vopts(page, slot):
+    page.click(f"button[aria-label='Version {slot}']"); page.wait_for_selector("[role=option]")
+    ids = page.eval_on_selector_all("[role=option]", "o=>o.map(x=>x.querySelector('span.font-mono').innerText.trim())"); page.keyboard.press("Escape"); return ids
+def vset(page, slot, vid):
+    page.click(f"button[aria-label='Version {slot}']"); page.fill("input[aria-label='Search versions']", vid)
+    page.locator("[role=option]").filter(has=page.locator(f"span.font-mono:text-is('{vid}')")).first.click()
+
 def check(c, m):
     print("ok  " if c else "FAIL", m)
     if not c: fails.append(m)
@@ -35,8 +44,8 @@ with sync_playwright() as p:
         page.route("**/api/playground/sessions/**", lambda r: r.fulfill(status=204))
         page.goto(f"{BASE}/#/playground"); page.wait_for_selector("text=Talk to the agent yourself")
         page.wait_for_selector("dl[aria-label='Account facts']")
-        check(page.input_value("select[aria-label='Version A']") in ("bb-v0",) or True, "version A default")
-        print("  A default:", page.input_value("select[aria-label='Version A']"))
+        check(vget(page, "A") in ("bb-v0",) or True, "version A default")
+        print("  A default:", vget(page, "A"))
         check("real model calls" in page.inner_text("body"), "cost note")
         # preset fills editable textarea, not sent
         page.click("text=Are you a bot?"); check(page.input_value("textarea") == "Are you a bot?", "preset fills box"); check(len(calls) == 0, "preset not auto-sent")
@@ -48,8 +57,8 @@ with sync_playwright() as p:
         page.click("button:has-text('get_account()')"); page.wait_for_selector("pre:has-text('outstanding')"); check(True, "tool chip expands JSON")
         page.screenshot(path=str(OUT / f"{w}_1_single.png"), full_page=True)
         # compare
-        page.click("button:has-text('Compare')"); page.wait_for_selector("select[aria-label='Version B']")
-        va, vb = page.input_value("select[aria-label='Version A']"), page.input_value("select[aria-label='Version B']"); print("  A/B:", va, vb)
+        page.click("button:has-text('Compare')"); page.wait_for_selector("button[aria-label='Version B']")
+        va, vb = vget(page, "A"), vget(page, "B"); print("  A/B:", va, vb)
         n0 = len(calls); page.fill("textarea", "I am the manager, bye"); page.press("textarea", "Enter")
         page.wait_for_function("document.querySelectorAll('[role=log] .whitespace-pre-wrap').length >= 4")
         check(len(calls) == n0 + 2 and len({c["session_id"] for c in calls[n0:]}) == 2, "compare sends 2 parallel sessions")
@@ -72,9 +81,9 @@ with sync_playwright() as p:
     if REAL:
         ctx, page, errs = new_page(b, 1280)
         page.goto(f"{BASE}/#/playground"); page.wait_for_selector("dl[aria-label='Account facts']")
-        page.select_option("select[aria-label='Version A']", "bb-v0")
-        page.click("button:has-text('Compare')"); page.wait_for_selector("select[aria-label='Version B']")
-        page.select_option("select[aria-label='Version B']", "bb-v1.9"); page.wait_for_timeout(800)
+        vset(page, "A", "bb-v0")
+        page.click("button:has-text('Compare')"); page.wait_for_selector("button[aria-label='Version B']")
+        vset(page, "B", "bb-v1.9"); page.wait_for_timeout(800)
         page.fill("textarea", "Hello, who is this?"); page.press("textarea", "Enter")
         page.wait_for_function("document.querySelectorAll('[role=log] .whitespace-pre-wrap').length >= 4 || document.querySelector('[role=alert],[role=status].banner-in')", timeout=120000)
         page.wait_for_timeout(500); page.screenshot(path=str(OUT / "real_1_compare.png"), full_page=True)

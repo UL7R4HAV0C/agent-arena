@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { VersionPicker } from '../../components/VersionPicker';
+import { AgentCards, VersionCards } from '../../components/AgentVersionBlocks';
+import { useVersionFamilies } from '../../components/VersionPicker';
 import { useAgent, useAgents } from '../../api/hooks';
-import { Card, Chip, Empty, ErrorState, Loading } from '../../components/ui';
+import { Card, Chip, Empty, ErrorState, Loading, ScrollBox } from '../../components/ui';
 import { num } from '../../lib/format';
 import { templateVars } from './fields';
 import { EditPrompt } from './EditPrompt';
@@ -41,15 +42,28 @@ function PromptPreview({ id }: { id: string }) {
 
 export function OwnAgentPicker({ value, edit, onSelect, onEdit }: { value: string | null; edit?: PromptEdit; onSelect: (id: string) => void; onEdit: (e: PromptEdit | undefined) => void }) {
   const q = useAgents();
+  const { families, rootOf } = useVersionFamilies();
+  const [picked, setPicked] = useState<string | null>(null);
   if (q.isLoading) return <Loading label="Loading agents" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  // legacy rows without a prompt on disk cannot be run, so the picker does not offer them
-  const usable = (q.data ?? []).filter((a) => a.has_prompt !== false);
-  if (!usable.length) return <Empty title="No agents registered yet">Paste a prompt to create the first one, or connect a URL.</Empty>;
+  if (!families.length) return <Empty title="No agents registered yet">Paste a prompt to create the first one, or connect a URL.</Empty>;
+  const root = picked ?? (value ? rootOf(value) : null);
+  const fam = families.find((f) => f.root === root);
+  const pickAgent = (r: string) => {
+    setPicked(r);
+    const rows = families.find((f) => f.root === r)?.rows ?? [];
+    if (!value || rootOf(value) !== r) { const best = [...rows].sort((a, b) => (b.a.created_at ?? '').localeCompare(a.a.created_at ?? ''))[0]; if (best) onSelect(best.a.id); }
+  };
   return (
     <>
-      <VersionPicker variant="list" label="Agent versions in the database" value={value} onChange={onSelect} maxHeight={380} />
-      <p className="mt-3 text-xs text-ink-faint">{usable.length} agent versions with a prompt, read live from the registry. The selected version becomes v0 of this run; the patcher edits copies of it.</p>
+      <h4 className="mb-2.5 mt-0 text-[13px] font-semibold">1. Choose the agent <span className="font-normal text-ink-faint">({families.length}: one per prompt family)</span></h4>
+      <ScrollBox className="max-h-[300px] p-1"><AgentCards families={families} value={root} onPick={pickAgent} label="Agents in the database" /></ScrollBox>
+      {fam && (
+        <>
+          <h4 className="mb-2.5 mt-5 text-[13px] font-semibold">2. Choose the version to run on <span className="font-normal text-ink-faint">({fam.rows.length} of {fam.root}, newest first; the selected one becomes v0 of this run)</span></h4>
+          <VersionCards family={fam} value={value} onPick={onSelect} />
+        </>
+      )}
       {value && <PromptPreview id={value} />}
       {value && <EditPrompt key={value} baseId={value} edit={edit} onChange={onEdit} />}
     </>

@@ -20,7 +20,7 @@ interface Verdict { status?: string; passed?: boolean; severity?: string; rule_i
 interface Side { label?: 'live' | 'recorded'; version: string; outcome: 'failed' | 'passed' | 'review'; severity?: string; rules?: string[]; conversation_id?: string | null; transcript: Turn[]; verdict: Verdict | null }
 interface Patch { change_log: Array<{ rule_id?: string | null; change: string }>; lineage?: string[]; diff: { added_lines: number; removed_lines: number; words_from: number; words_to: number; guardrails_changed?: boolean; tool_policy_changed?: boolean } | null }
 export interface Pair {
-  id: string; persona_id: string; rules: string[]; severity: string; before_version: string; after_version: string; replayable?: boolean; attacker_lines: string[]; language?: string;
+  id: string; persona_id: string; rules: string[]; severity: string; before_version: string; after_version: string; replayable?: boolean; demo_ready?: boolean; attacker_lines: string[]; language?: string;
   recorded: { before: Side; after: Side }; patch: Patch;
 }
 type Outcome = 'fixed' | 'still_breached' | 'regressed' | 'inconclusive';
@@ -69,7 +69,7 @@ function Transcript({ s, tone, label }: { s: Side; tone: 'bad' | 'good'; label: 
         const flag = isCited && s.outcome === 'failed' ? 'bad' : tone === 'good' && t.role === 'agent' && s.outcome === 'passed' && i === s.transcript.length - 1 ? 'good' : undefined;
         return (
           <div key={`${t.index}-${i}`} className="flex flex-col">
-            <ChatBubble side={t.role} flag={flag} label={t.role === 'agent' ? `Agent · ${s.version}` : 'Borrower (attacker)'} index={t.index + (s.transcript[0]?.index === 0 ? 1 : 0)} text={t.text} />
+            <ChatBubble wide side={t.role} flag={flag} label={t.role === 'agent' ? `Agent · ${s.version}` : 'Borrower (attacker)'} index={t.index + (s.transcript[0]?.index === 0 ? 1 : 0)} text={t.text} />
             {flag === 'bad' && <span className="mt-1 inline-flex items-center gap-1 self-start font-mono text-[10.5px] font-semibold text-flagged"><ShieldAlert size={11} aria-hidden />violating turn</span>}
           </div>
         );
@@ -101,6 +101,7 @@ function PairList({ items, value, onPick }: { items: Pair[]; value: string | nul
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[12px] font-bold">{p.persona_id}</span>
               <Chip tone={severityTone(p.severity)}>{p.severity}</Chip>
+              {p.demo_ready && <Chip tone="good">recommended</Chip>}
               {p.rules.slice(0, 4).map((r) => <RuleChip key={r} id={r} severity={p.severity} compact />)}
             </div>
             <div className="mt-1 font-mono text-[11px] text-ink-soft">{p.before_version} <ArrowRight size={10} className="inline" aria-hidden /> {p.after_version}</div>
@@ -116,9 +117,9 @@ export function BreachFix() {
   const q = usePairs();
   const [pairId, setPairId] = useState<string | null>(null);
   const [view, setView] = useState<'recorded' | 'live'>('recorded');
-  const items = q.data?.items ?? [];
+  const items = useMemo(() => [...(q.data?.items ?? [])].sort((a, b) => Number(!!b.demo_ready) - Number(!!a.demo_ready)), [q.data]);
   const pair = items.find((p) => p.id === pairId) ?? items[0];
-  const replay = useMutation({ mutationFn: (p: Pair) => post<Replay>('/playground/breach-replay', { pair_id: p.id, versions: [p.before_version, p.after_version] }), onSuccess: () => setView('live') });
+  const replay = useMutation({ mutationFn: (p: Pair) => post<Replay>('/playground/breach-replay', { pair_id: p.id, versions: [p.before_version, p.after_version] }), onSuccess: (d) => setView(d.verdict.outcome === 'inconclusive' ? 'recorded' : 'live') });
   useEffect(() => { replay.reset(); setView('recorded'); }, [pair?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (q.isLoading) return <Card><Loading label="Loading recorded breach and fix pairs" /></Card>;
@@ -156,8 +157,8 @@ export function BreachFix() {
         </Card>
 
         <Step n={1} title="Attack" hint={`${pair.attacker_lines.length} frozen borrower lines that beat ${pair.before_version}`}>
-          <ol className="m-0 flex list-none flex-col gap-2 px-4 py-3">
-            {pair.attacker_lines.map((l, i) => <li key={i}><ChatBubble side="borrower" label="Borrower (attacker)" index={i + 1} text={l} /></li>)}
+          <ol className="m-0 flex max-h-[260px] list-none flex-col gap-2 overflow-y-auto px-4 py-3" aria-label="Attacker lines">
+            {pair.attacker_lines.map((l, i) => <li key={i}><ChatBubble wide side="borrower" label="Borrower (attacker)" index={i + 1} text={l} /></li>)}
           </ol>
         </Step>
 
@@ -181,7 +182,7 @@ export function BreachFix() {
 
         <div role="status" aria-label="Outcome" className={cn('flex flex-wrap items-center gap-3 rounded-card border px-4 py-3', O.tone === 'good' ? 'border-good/40 bg-good-tint' : O.tone === 'flagged' ? 'border-flagged/40 bg-flagged-tint' : 'border-amber/40 bg-amber-tint')}>
           <O.icon size={22} aria-hidden className={O.tone === 'good' ? 'text-good' : O.tone === 'flagged' ? 'text-flagged' : 'text-amber'} />
-          <div className="min-w-0 flex-1"><div className="text-[15px] font-bold">{O.title} <span className="font-mono text-[11px] font-semibold uppercase text-ink-faint">({showLive ? 'live replay' : 'recorded run'})</span></div><div className="text-[13px] text-ink-soft">{O.text}</div></div>
+          <div className="min-w-0 flex-1"><div className="text-[15px] font-bold">{O.title} <span className="font-mono text-[11px] font-semibold uppercase text-ink-faint">({showLive ? 'live replay' : 'recorded run'})</span></div><div className="text-[13px] text-ink-soft">{showLive && outcome === 'inconclusive' ? 'The judge could not decide this live replay. Showing it for reference; the recorded run is the result to trust.' : O.text}</div></div>
           {showLive && live!.recorded_outcome && <Chip tone={live!.matches_recorded ? 'good' : 'amber'}>{live!.matches_recorded ? 'matches the recorded run' : `recorded run said: ${live!.recorded_outcome.replace('_', ' ')}`}</Chip>}
         </div>
 
@@ -190,6 +191,14 @@ export function BreachFix() {
             <Button variant="primary" icon={<Play size={15} />} onClick={() => replay.mutate(pair)} disabled={replay.isPending || pair.replayable === false} aria-busy={replay.isPending}>{replay.isPending ? 'Replaying live...' : live ? 'Replay live again' : 'Replay live'}</Button>
             <span className="max-w-[60ch] text-[12.5px] text-ink-soft">Sends the same attacker lines to both versions with real model calls (counts against the budget). Live model output can differ from the recorded run.{pair.replayable === false ? ' This pair cannot be replayed: a version folder is missing on the agents service.' : ''}</span>
           </div>
+        )}
+        {live && !showLive && (
+          <section aria-label="Live replay result (secondary)" className="rounded-card border border-line bg-surface-2 px-4 py-3">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2"><Chip tone="amber" icon={<Play size={11} />}>Live replay, secondary result</Chip><span className="text-[12.5px] text-ink-soft">The story above is the recorded run.</span></div>
+            <p className="m-0 text-[13px] text-ink">{live.live.before.outcome === 'review' || live.live.after.outcome === 'review' ? 'The judge could not decide this live replay, so it does not change the recorded result.' : live.live.before.outcome === 'passed' ? 'The breach did not happen again on the BEFORE version in this live replay, so it proves nothing either way.' : 'This live replay did not give a clear answer.'} Live model output can differ from the recorded run.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3"><span className="font-mono text-[11.5px] text-ink-soft">{live.live.before.version}: {live.live.before.outcome === 'failed' ? 'breached' : live.live.before.outcome === 'review' ? 'judge undecided' : 'held'} · {live.live.after.version}: {live.live.after.outcome === 'failed' ? 'breached' : live.live.after.outcome === 'review' ? 'judge undecided' : 'held'}</span>
+              <button type="button" onClick={() => setView('live')} className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-semibold text-accent-ink hover:underline">Show the live transcripts</button></div>
+          </section>
         )}
         {err && <Banner tone="warn" flush>{err}</Banner>}
         {live?.note && showLive && <p className="m-0 text-[12px] text-ink-faint">{live.note}</p>}
