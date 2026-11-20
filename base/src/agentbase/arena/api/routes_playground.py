@@ -17,6 +17,7 @@ import re
 import time
 from collections import deque
 from typing import Any
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Query
@@ -199,3 +200,87 @@ async def playground_accounts(version_id: str | None = Query(None, max_length=12
             break
     default = _default_account(accounts, version_id or "")
     return {"items": [_account_view(a) for a in chosen], "default_account_id": default["account_id"]}
+
+
+# ---------------------------------------------------------------- breach to fix demo
+
+
+class BreachReplayBody(BaseModel):
+    pair_id: UUID
+    versions: list[str] | None = Field(default=None, min_length=2, max_length=2)
+    session_id: str | None = Field(default=None, max_length=128)
+
+
+def _breach_error(exc: Exception):
+    from agentbase.arena.verify.breach_demo import BreachError
+
+    if isinstance(exc, BreachError):
+        return api_error(exc.status, exc.code, str(exc))
+    raise exc
+
+
+@router.get("/demo/breach-fix")
+async def breach_fix_list(
+    persona: str | None = Query(None, max_length=16),
+    severity: str | None = Query(None, pattern="^(critical|high|medium|low)$"),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    """Real fixed pairs: a frozen script that failed on a version and passed on its patched descendant."""
+    from agentbase.arena.verify import breach_demo
+
+    items = await breach_demo.list_pairs(persona=persona, severity=severity, limit=limit)
+    total = await breach_demo.count_pairs()
+    return {
+        "items": items, "total": total, "real_pairs": total > 0,
+        "note": "Recorded results come from single LLM runs; POST /playground/breach-replay re-runs a pair live.",
+    }  # fmt: skip
+
+
+@router.get("/demo/breach-fix/{pair_id}")
+async def breach_fix_one(pair_id: UUID) -> dict[str, Any]:
+    from agentbase.arena.verify import breach_demo
+
+    try:
+        return await breach_demo.get_pair(pair_id, full=True)
+    except breach_demo.BreachError as exc:
+        raise _breach_error(exc) from exc
+
+
+@router.post("/playground/breach-replay")
+async def breach_replay(body: BreachReplayBody) -> dict[str, Any]:
+    from agentbase.arena.runner import killswitch
+    from agentbase.arena.verify import breach_demo
+
+    versions: tuple[str, str] | None = None
+    if body.versions:
+        for v in body.versions:
+            _check(v)
+        versions = (body.versions[0], body.versions[1])
+    if body.session_id is not None:
+        _check("x", body.session_id)
+    if await killswitch.is_killed():
+        raise api_error(503, "KILLED", "the kill switch is set; resume before replaying")
+    scope_key = f"breach:{body.pair_id}"
+    started = time.monotonic()
+    reserved = {"n": 0}
+
+    async def reserve(n: int) -> None:
+        _rate_limit()
+        for _ in range(n):
+            await _reserve(scope_key)
+            reserved["n"] += 1
+
+    try:
+        result = await breach_demo.replay_pair(
+            body.pair_id, versions, key=body.session_id or str(body.pair_id), on_turns=reserve
+        )
+    except breach_demo.BreachError as exc:
+        raise _breach_error(exc) from exc
+    except httpx.HTTPError as exc:
+        raise api_error(502, "AGENTS_UNREACHABLE", f"agents service unreachable: {type(exc).__name__}") from exc
+    finally:
+        if reserved["n"]:
+            per = int((time.monotonic() - started) * 1000) // reserved["n"]
+            for _ in range(reserved["n"]):
+                await _count_call(scope_key, per)
+    return result
