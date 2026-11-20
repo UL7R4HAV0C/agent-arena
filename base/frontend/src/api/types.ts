@@ -68,7 +68,7 @@ export type DecisionAction = 'go' | 'edit' | 'reject' | 'continue' | 'stop';
 export interface DecisionRequest { action: DecisionAction; system_prompt?: string; note?: string }
 export interface AttemptSummary {
   attempt: number; patch_version: string | null; decision: DecisionStatus | null;
-  regression: { fixed: number; still_failing: number; guard_ok: boolean; newly_broken: number } | null;
+  regression: { fixed: number; still_failing: number; guard_ok: boolean; newly_broken: number; unknown?: number; review?: number } | null;
   gate: { status: 'pass' | 'fail' | 'inconclusive' | string; reasons: Array<string | { code: string; detail: string }>; eval_run_id: string | null; gate_result_id: string | null } | null;
   promoted: boolean;
 }

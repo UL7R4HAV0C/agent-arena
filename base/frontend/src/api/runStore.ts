@@ -176,7 +176,7 @@ function endMetric(stage: string, p: Record<string, unknown>): { metric: string;
     case 'arena': return { metric: p.conversations !== undefined || p.done !== undefined ? `${n(p.conversations ?? p.done)} convos` : 'done' };
     case 'judge': return { metric: p.judged !== undefined ? `${n(p.judged)} judged` : 'done' };
     case 'verify': return { metric: `${n(p.verified)} verified, ${n(p.clean)} clean` };
-    case 'patch': return { metric: `${String(p.version ?? '')} ${n(p.words_before)}→${n(p.words_after)}w` };
+    case 'patch': return p.rejected === true ? { metric: 'rejected by the safety validator', failed: true } : { metric: `${String(p.version ?? '')} ${n(p.words_before)}→${n(p.words_after)}w` };
     case 'regress': return { metric: `${n(p.fixed)} fixed, ${n(p.still_failing)} failing`, failed: p.guard_ok === false };
     case 'gate': return { metric: String(p.status ?? 'done'), failed: p.status !== undefined && p.status !== 'pass' };
     case 'release': return { metric: p.ready ? 'ready' : 'not ready yet' };

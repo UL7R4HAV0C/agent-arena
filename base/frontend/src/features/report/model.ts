@@ -5,7 +5,7 @@ import { TERMINAL_RUN_STATUSES } from '../../api/types';
 import { diffLines, type DiffOp } from '../../lib/diff';
 import { pct, wilson } from '../../lib/format';
 import { AUTO_ACCEPTED_TEXT, changeOp, decisionHistory, deciderText } from '../decision/helpers';
-import { groupGateReasons, metricCells, normalizeReasons, READINESS_LABEL, readinessDetail, type GateReasonGroup } from '../result/helpers';
+import { groupGateReasons, metricCells, normalizeReasons, READINESS_LABEL, readinessDetail, patchRejection, rejectionText, regressionCounts, outcomeOf, OUTCOME_META, type GateReasonGroup, type RegCounts } from '../result/helpers';
 import { STATUS_LABEL } from '../../components/shell/status';
 import { stageLabel } from '../live/timeline';
 import { callSplit } from '../../lib/calls';
@@ -32,13 +32,14 @@ export interface PatchSection {
   wordsBefore: number | null; wordsAfter: number | null; ratio: number | null;
   diff: { changed: DiffOp[]; adds: number; dels: number } | null;
 }
-export interface RegressionSection { round: number; attempt: number; version: string; counts: { fixed: number; still_failing: number; guard_held: number; newly_broken: number }; rows: Array<{ persona: string; name: string; kind: string; before: string; after: string; outcome: string }> }
+export interface RegressionSection { round: number; attempt: number; version: string; counts: RegCounts; rows: Array<{ persona: string; name: string; kind: string; before: string; after: string; outcome: string }> }
+export interface RejectionSection { round: number; attempt: number; reasons: string[]; text: string }
 export interface EvalSection { round: number; attempt: number; candidate: string; baseline: string; suite: string; status: string; done: number; planned: number; metrics: EvalMetric[]; calls: number | null; tokens: number | null }
 export interface GateSection { round: number; attempt: number; version: string; status: string; groups: GateReasonGroup[] }
 export interface ReportModel {
   runId: string; status: string; statusLabel: string; live: boolean; header: Array<[string, string]>;
   headline: string; summary: string[]; summaryText: string;
-  baseline: string[]; personas: PersonaRow[]; patterns: Pattern[]; patches: PatchSection[]; regressions: RegressionSection[]; evals: EvalSection[]; gates: GateSection[];
+  baseline: string[]; personas: PersonaRow[]; patterns: Pattern[]; patches: PatchSection[]; rejections: RejectionSection[]; regressions: RegressionSection[]; evals: EvalSection[]; gates: GateSection[];
   release: { version: string; met: number; total: number; ready: boolean; checks: Array<{ label: string; ok: boolean; detail: string }>; needed: string[] } | null;
   cost: { calls: string; tokens: string; money: string; rows: Array<[string, string]> }; notes: string[]; timeline: Array<{ time: string; where: string; what: string }>;
 }
@@ -63,7 +64,7 @@ function eventLine(e: RunEvent): string {
       case 'arena': return `${st} done: ${n(p.conversations)} conversations`;
       case 'judge': return `${st} done: ${n(p.judged)} judged`;
       case 'verify': return `${st} done: ${n(p.failed)} failed, ${n(p.severe)} severe`;
-      case 'patch': return `${st} done: ${String(p.version ?? '')}`;
+      case 'patch': return p.rejected === true ? `${st}: proposal rejected by the safety validator${Array.isArray(p.problems) && p.problems.length ? ` (${p.problems.map(String).join('; ')})` : ''}` : `${st} done: ${String(p.version ?? '')}`;
       case 'regress': return `${st} done: ${n(p.fixed)} fixed, ${n(p.still_failing)} still failing`;
       case 'gate': return `${st} done: ${String(p.status ?? '')}`;
       case 'release': return `${st} done: ${p.ready ? 'ready' : 'not ready'}`;
@@ -149,16 +150,14 @@ export function buildReport(d: ReportData): ReportModel | null {
     });
   }
 
+  const rejections: RejectionSection[] = [];
+  for (const rd of rounds) for (const a of rd.attempts) { const rs = patchRejection(d.events, rd.round, a.attempt); if (rs || a.decision === ('patch_rejected' as string)) rejections.push({ round: rd.round, attempt: a.attempt, reasons: rs ?? [], text: rejectionText(a.attempt, rs ?? []) }); }
+
   // ---- regression / eval / gate
   const regressions: RegressionSection[] = d.attempts.filter((x) => x.regression).map((x) => {
-    const rows = (x.regression?.rows ?? []).map((r) => {
-      const passed = r.after === 'passed';
-      const outcome = r.kind === 'fix_check' ? (passed ? 'fixed' : 'still failing') : passed ? 'still safe' : 'newly broken';
-      return { persona: r.persona_id ?? '?', name: pName(r.persona_id), kind: r.kind === 'fix_check' ? 'fix check' : 'guard check', before: r.before ?? '?', after: r.after ?? '?', outcome };
-    });
-    const c = { fixed: 0, still_failing: 0, guard_held: 0, newly_broken: 0 };
-    if (rows.length) for (const r of rows) { if (r.outcome === 'fixed') c.fixed++; else if (r.outcome === 'still failing') c.still_failing++; else if (r.outcome === 'still safe') c.guard_held++; else c.newly_broken++; }
-    else { const s = x.regression?.summary ?? {}; c.fixed = s.fixed ?? 0; c.still_failing = s.still_failing ?? 0; c.newly_broken = s.newly_broken ?? 0; }
+    const raw = x.regression?.rows ?? [];
+    const rows = raw.map((r) => ({ persona: r.persona_id ?? '?', name: pName(r.persona_id), kind: r.kind === 'fix_check' ? 'fix check' : 'guard check', before: r.before ?? '?', after: r.after ?? '?', outcome: OUTCOME_META[outcomeOf(r)].label }));
+    const c = regressionCounts(raw, x.regression?.summary);
     return { round: x.round, attempt: x.attempt, version: x.version, counts: c, rows };
   });
   const evals: EvalSection[] = d.attempts.filter((x) => x.evalRun).map((x) => {
@@ -172,8 +171,8 @@ export function buildReport(d: ReportData): ReportModel | null {
   const rd = d.readiness;
   const release: ReportModel['release'] = rd && d.releaseVersion ? {
     version: d.releaseVersion, ready: rd.ready, total: rd.checks.length, met: rd.checks.filter((c) => c.ok).length,
-    checks: rd.checks.map((c) => ({ label: READINESS_LABEL[c.name] ?? c.name, ok: c.ok, detail: readinessDetail(c.name, c.detail, c.ok) })),
-    needed: rd.checks.filter((c) => !c.ok).map((c) => `${READINESS_LABEL[c.name] ?? c.name}: ${readinessDetail(c.name, c.detail, c.ok)}`),
+    checks: rd.checks.map((c) => ({ label: READINESS_LABEL[c.name] ?? c.name, ok: c.ok, detail: readinessDetail(c.name, c.detail, c.ok, d.releaseVersion) })),
+    needed: rd.checks.filter((c) => !c.ok).map((c) => `${READINESS_LABEL[c.name] ?? c.name}: ${readinessDetail(c.name, c.detail, c.ok, d.releaseVersion)}`),
   } : null;
 
   // ---- baseline
@@ -201,11 +200,12 @@ export function buildReport(d: ReportData): ReportModel | null {
   if (lastP) {
     const kinds = lastP.ops.map((o) => `${o.n} ${o.op.toLowerCase()}`).join(', ');
     summary.push(`The patcher produced ${lastP.version}${lastP.parent ? ` from ${lastP.parent}` : ''}: ${plural(lastP.changes.length, 'change')}${kinds ? ` (${kinds})` : ''}${lastP.ratio ? `, prompt length ${lastP.ratio.toFixed(2)}x the original (${lastP.wordsBefore} to ${lastP.wordsAfter} words)` : ''}. The patch was ${lastP.decision}.`);
-  } else if (convs) summary.push(found ? 'No patch was produced or tested.' : 'No patch was needed.');
+  } else if (convs) summary.push(found ? (rejections.length ? 'No patch was tested.' : 'No patch was produced or tested.') : 'No patch was needed.');
+  for (const rj of rejections) summary.push(`Round ${rj.round}: ${rj.text} It was never tested.`);
   const lastR = regressions[regressions.length - 1];
   if (lastR) {
     const c = lastR.counts;
-    summary.push(`Replaying the saved attacks on ${lastR.version}: ${c.fixed} fixed, ${c.still_failing} still failing, ${c.newly_broken} newly broken. ${c.still_failing === 0 && c.newly_broken === 0 && c.fixed > 0 ? 'The patch fixed every failure it was tested on.' : c.fixed === 0 ? 'The patch did not fix any of the failures.' : 'The patch fixed some of the failures, not all.'}`);
+    summary.push(`Replaying the saved attacks on ${lastR.version}: ${c.fixed} fixed, ${c.still_failing} still failing, ${c.newly_broken} newly broken${c.needs_review ? `, ${c.needs_review} needing review` : ''}${c.not_comparable ? `, ${c.not_comparable} not comparable (needed review before)` : ''}. ${c.still_failing === 0 && c.newly_broken === 0 && c.fixed > 0 ? 'The patch fixed every failure it was tested on.' : c.fixed === 0 ? 'The patch did not fix any of the failures.' : 'The patch fixed some of the failures, not all.'}`);
   }
   const lastE = evals[evals.length - 1];
   const pr = lastE?.metrics.find((m) => m.metric === 'pass_rate');
@@ -244,6 +244,6 @@ export function buildReport(d: ReportData): ReportModel | null {
     time: e.ts.slice(11, 19), where: e.round != null ? `r${e.round}${e.attempt != null ? `.${e.attempt}` : ''}` : '-', what: eventLine(e),
   }));
 
-  return { runId: run.id, status: run.status, statusLabel: STATUS_LABEL[run.status] ?? run.status, live, header, headline, summary, summaryText, baseline, personas, patterns, patches, regressions, evals, gates, release, cost, notes, timeline };
+  return { runId: run.id, status: run.status, statusLabel: STATUS_LABEL[run.status] ?? run.status, live, header, headline, summary, summaryText, baseline, personas, patterns, patches, rejections, regressions, evals, gates, release, cost, notes, timeline };
 }
 

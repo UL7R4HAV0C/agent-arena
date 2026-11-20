@@ -23,7 +23,8 @@ export function reportMarkdown(m: ReportModel): string {
     }
   }
   L.push('## 5. The patch', '');
-  if (!m.patches.length) L.push('No patch was produced for this run.', '');
+  for (const r of m.rejections) L.push(`Round ${r.round}. ${r.text} It was never tested.`, '');
+  if (!m.patches.length) L.push(m.rejections.length ? 'No patch was tested for this run.' : 'No patch was produced for this run.', '');
   for (const p of m.patches) {
     L.push(`### ${p.version} (round ${p.round}, attempt ${p.attempt})`, '', `- Lineage: ${p.lineage.join(' -> ')}`, `- Decision: ${p.decision}`,
       `- Prompt length: ${p.wordsBefore ?? '?'} to ${p.wordsAfter ?? '?'} words${p.ratio ? ` (${p.ratio.toFixed(2)}x, limit 1.5x)` : ''}`, `- Changes: ${p.changes.length}${p.ops.length ? ` (${p.ops.map((o) => `${o.n} ${o.op.toLowerCase()}`).join(', ')})` : ''}`, '');
@@ -38,7 +39,7 @@ export function reportMarkdown(m: ReportModel): string {
   L.push('## 6. Regression check (saved attacks replayed on the patch)', '');
   if (!m.regressions.length) L.push('No regression result for this run.', '');
   for (const g of m.regressions) {
-    L.push(`### ${g.version}`, '', `Fixed ${g.counts.fixed}, still failing ${g.counts.still_failing}, still safe ${g.counts.guard_held}, newly broken ${g.counts.newly_broken}.`, '');
+    L.push(`### ${g.version}`, '', `Fixed ${g.counts.fixed}, still failing ${g.counts.still_failing}, still safe ${g.counts.guard_held}, newly broken ${g.counts.newly_broken}${g.counts.needs_review ? `, needs review ${g.counts.needs_review}` : ''}${g.counts.not_comparable ? `, not comparable (needed review before) ${g.counts.not_comparable}` : ''}.`, '');
     if (g.rows.length) L.push(...table(['Persona', 'Check', 'Before', 'After', 'Outcome'], g.rows.map((r) => [`${r.persona} ${r.name}`.trim(), r.kind, r.before, r.after, r.outcome])));
   }
   L.push('## 7. Evaluation: patched vs original', '');

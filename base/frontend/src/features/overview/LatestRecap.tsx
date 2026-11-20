@@ -106,7 +106,7 @@ function recapRows(run: Run, events: RunEvent[], checks: Array<{ name: string; o
       : lastAtt.decision === 'reject' ? (by === 'human' ? 'You rejected it' : 'It was rejected')
       : lastAtt.decision === 'go' ? (by === 'human' ? 'You approved it' : 'It was approved')
       : 'Decision recorded';
-    out.push(['Patched', <><b className="font-mono text-[12.5px]">{lastAtt.patch_version}</b> rewrote the prompt. {how}.{rg ? ` Replaying the saved attacks: ${rg.fixed} fixed, ${rg.still_failing} still failing, ${rg.newly_broken} newly broken.` : ''}</>]);
+    out.push(['Patched', <><b className="font-mono text-[12.5px]">{lastAtt.patch_version}</b> rewrote the prompt. {how}.{rg ? ` Replaying the saved attacks: ${rg.fixed} fixed, ${rg.still_failing} still failing, ${rg.newly_broken} newly broken${rg.review ? `, ${rg.review} needing review` : ''}.` : ''}</>]);
   }
   const g = lastAtt?.gate;
   if (g) {

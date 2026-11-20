@@ -24,7 +24,7 @@ export function stageMetric(stage: string, kind: 'progress' | 'stage_end', p: Re
     case 'arena': return { text: p.done !== undefined ? `${n(p.done)} conversations` : 'done' };
     case 'judge': return { text: p.judged !== undefined ? `${n(p.judged)} judged` : 'done' };
     case 'verify': return { text: `${n(p.verified)} verified, ${n(p.clean)} clean` };
-    case 'patch': return { text: `${String(p.version ?? '')} ${n(p.words_before)}→${n(p.words_after)}w` };
+    case 'patch': return p.rejected === true ? { text: 'rejected by the safety validator', failed: true } : { text: `${String(p.version ?? '')} ${n(p.words_before)}→${n(p.words_after)}w` };
     case 'regress': return { text: `${n(p.fixed)} fixed, ${n(p.still_failing)} failing`, failed: p.guard_ok === false };
     case 'gate': return { text: String(p.status ?? 'done'), failed: p.status !== undefined && p.status !== 'pass' };
     case 'release': return { text: p.ready ? 'ready' : 'not ready yet' };
@@ -109,7 +109,7 @@ export function eventSummary(e: RunEvent): { text: string; tone: LogTone } {
       return { text: `${stageLabel(stage)} started${personas}`, tone: 'accent' };
     }
     case 'progress': return { text: `${stageLabel(stage)}: ${stageMetric(stage, 'progress', p)?.text ?? 'progress'}`, tone: 'neutral' };
-    case 'stage_end': { const m = stageMetric(stage, 'stage_end', p); return { text: `${stageLabel(stage)} finished: ${m?.text ?? 'done'}`, tone: m?.failed ? 'flagged' : 'good' }; }
+    case 'stage_end': if (stage === 'patch' && p.rejected === true) return { text: `Attempt ${String(e.attempt ?? '')}: the patch proposal was rejected by the safety validator${Array.isArray(p.problems) && p.problems.length ? `: ${p.problems.map(String).join('; ')}` : ''}.`, tone: 'flagged' }; { const m = stageMetric(stage, 'stage_end', p); return { text: `${stageLabel(stage)} finished: ${m?.text ?? 'done'}`, tone: m?.failed ? 'flagged' : 'good' }; }
     case 'decision_needed': return { text: p.kind === 'baseline_low' ? 'Decision needed: baseline pass rate is low' : 'Decision needed: review the proposed patch', tone: 'amber' };
     case 'decision_made': return { text: `Decision recorded${p.action ? `: ${String(p.action)}` : ''} (${deciderText(typeof p.decided_by === 'string' ? p.decided_by : null)})`, tone: 'good' };
     case 'round_end': return { text: `Round ${String(p.round ?? e.round ?? '')} finished: ${p.clean ? 'clean' : 'failures found'}${typeof p.failure_rate === 'number' ? `, failure rate ${Math.round(p.failure_rate * 100)}%` : ''}`, tone: p.clean ? 'good' : 'amber' };

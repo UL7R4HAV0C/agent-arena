@@ -75,7 +75,7 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
                   {c.ok ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />}
                 </span>
                 <span className="min-w-0 flex-1"><b className="font-semibold">{READINESS_LABEL[c.name] ?? c.name}</b><span className="sr-only">{shown ? (c.ok ? ': passed' : ': not met') : ': checking'}</span>
-                  <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-soft" title={c.detail}>{shown ? readinessDetail(c.name, c.detail, c.ok) : 'Checking...'}</span></span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-soft" title={c.detail}>{shown ? readinessDetail(c.name, c.detail, c.ok, version) : 'Checking...'}</span></span>
                 <span className={cn('mt-0.5 shrink-0 font-mono text-[11px] font-semibold', shown && c.ok ? 'text-good' : 'text-ink-faint')}>{shown ? (c.ok ? 'met' : 'not met') : ''}</span>
               </div>
             );

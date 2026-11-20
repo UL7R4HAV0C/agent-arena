@@ -40,7 +40,8 @@ export function useRoundSource(opts: { replay?: boolean } = {}): RoundSource {
     const verifyDone = rs.stageStates.verify.state === 'done' || (rs.replaying && rs.stageStates.judge.state === 'done');
     return [...m.entries()].map(([round, campaignId]) => ({
       round, campaignId,
-      frozen: round < run.current_round || (run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0) || (round === run.current_round && verifyDone),
+      // the server freezes a round only when verify ends: never ask for the table of a round that is still being attacked, judged or verified
+      frozen: round < run.current_round || ((run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0) && (round !== run.current_round || verifyDone || !['queued', 'running', 'paused'].includes(run.status))) || (round === run.current_round && verifyDone),
     })).sort((a, b) => a.round - b.round);
   }, [override, run, rs.stageStates.verify.state, rs.stageStates.judge.state, rs.replaying]);
   return {

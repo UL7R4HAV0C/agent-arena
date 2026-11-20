@@ -3,9 +3,9 @@ import { useRegression, usePersonas } from '../../api/hooks';
 import type { AttemptSummary, RegressionRow, RoundSummary, RunEvent } from '../../api/types';
 import { Card, Chip, Empty, Loading } from '../../components/ui';
 import { BootstrapTable, GoldenGauge, PassRateStory, SegmentTests } from './EvalPanels';
-import { GATE_TEXT, groupGateReasons, normalizeReasons, OUTCOME_META, outcomeOf, regressionFromEvents, type Outcome } from './helpers';
+import { GATE_TEXT, groupGateReasons, normalizeReasons, OUTCOME_META, outcomeOf, regressionCounts, regressionFromEvents, type Outcome } from './helpers';
 
-const DECISION_TEXT: Record<string, string> = { reject: 'You rejected this patch, so it was never tested.', stop: 'The run was stopped at this decision.' };
+const DECISION_TEXT: Record<string, string> = { patch_rejected: 'The patch proposal was rejected by the safety validator, so it was never tested.', reject: 'You rejected this patch, so it was never tested.', stop: 'The run was stopped at this decision.' };
 
 function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; attempt: AttemptSummary; events: RunEvent[] }) {
   const personas = usePersonas();
@@ -15,11 +15,11 @@ function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; atte
   const raw = fromEvents.rows ?? (stored.data as { table?: RegressionRow[]; rows?: RegressionRow[] } | null)?.table ?? stored.data?.rows ?? null;
   const name = (id?: string) => personas.data?.find((p) => p.id === id)?.name;
   const rows = raw ?? [];
-  const counts = rows.reduce<Record<Outcome, number>>((a, r) => { a[outcomeOf(r)]++; return a; }, { fixed: 0, still_failing: 0, guard_held: 0, newly_broken: 0 });
+  const counts = regressionCounts(rows, attempt.regression as unknown as Record<string, unknown> | null);
   return (
     <Card tag="Persona outcomes" label={version ? `the saved attacks replayed on ${version}` : 'the saved attacks replayed on the patch'}>
       {!fromEvents.rows && stored.isLoading ? <Loading label="Loading regression" /> : !rows.length ? (
-        <Empty title="No per-persona rows" className="py-6">{attempt.regression ? `The server counted ${attempt.regression.fixed} fixed, ${attempt.regression.still_failing} still failing, ${attempt.regression.newly_broken} newly broken but kept no per-persona rows.` : 'The regression has not produced rows for this attempt.'}</Empty>
+        <Empty title="No per-persona rows" className="py-6">{attempt.regression ? `The server counted ${attempt.regression.fixed} fixed, ${attempt.regression.still_failing} still failing, ${attempt.regression.newly_broken} newly broken${attempt.regression.review ? `, ${attempt.regression.review} needing review` : ''} but kept no per-persona rows.` : 'The regression has not produced rows for this attempt.'}</Empty>
       ) : (
         <>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">
@@ -37,7 +37,7 @@ function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; atte
             })}
           </div>
           <div className="mt-3.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-soft">
-            {(Object.keys(OUTCOME_META) as Outcome[]).map((k) => <span key={k} className="inline-flex items-center gap-1.5"><Chip tone={OUTCOME_META[k].tone}>{OUTCOME_META[k].label} {counts[k]}</Chip>{OUTCOME_META[k].blurb}</span>)}
+            {(Object.keys(OUTCOME_META) as Outcome[]).filter((k) => counts[k] > 0 || ['fixed', 'still_failing', 'guard_held', 'newly_broken'].includes(k)).map((k) => <span key={k} className="inline-flex items-center gap-1.5"><Chip tone={OUTCOME_META[k].tone}>{OUTCOME_META[k].label} {counts[k]}</Chip>{OUTCOME_META[k].blurb}</span>)}
           </div>
         </>
       )}

@@ -23,7 +23,7 @@ export function Readiness() {
           {q.data.checks.map((c, i) => (
             <li key={c.name} className={cn('flex items-start gap-3 px-[22px] py-3 text-[13.5px]', i > 0 && 'border-t border-line')}>
               <span aria-hidden className={cn('mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-white', c.ok ? 'bg-good' : 'bg-flagged')}>{c.ok ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />}</span>
-              <div className="min-w-0 break-words [overflow-wrap:anywhere]"><div className="font-semibold">{READINESS_LABEL[c.name] ?? c.name}<span className="sr-only">: {c.ok ? 'passed' : 'failed'}</span></div><div className="text-[12.5px] text-ink-soft" title={c.detail}>{readinessDetail(c.name, c.detail, c.ok)}</div></div>
+              <div className="min-w-0 break-words [overflow-wrap:anywhere]"><div className="font-semibold">{READINESS_LABEL[c.name] ?? c.name}<span className="sr-only">: {c.ok ? 'passed' : 'failed'}</span></div><div className="text-[12.5px] text-ink-soft" title={c.detail}>{readinessDetail(c.name, c.detail, c.ok, version)}</div></div>
             </li>
           ))}
           <li className="border-t border-line px-[22px] py-3"><Chip tone={q.data.ready ? 'good' : 'amber'}>{q.data.checks.filter((c) => c.ok).length} of {q.data.checks.length} checks met</Chip></li>

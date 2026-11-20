@@ -6,7 +6,7 @@ import { metricCells } from '../result/helpers';
 
 const th = 'border-b border-line-strong bg-surface-2 px-3 py-2 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.05em] text-ink-faint';
 const td = 'border-t border-line px-3 py-2 align-top';
-const outTone = (o: string): Tone => (o === 'failed' || o === 'newly broken' ? 'flagged' : o === 'fixed' || o === 'passed' ? 'good' : o === 'still failing' || o === 'review' ? 'amber' : 'neutral');
+const outTone = (o: string): Tone => (o === 'failed' || o === 'newly broken' ? 'flagged' : o === 'fixed' || o === 'passed' ? 'good' : o === 'still failing' || o === 'review' || o === 'needs review' ? 'amber' : 'neutral');
 
 function Sec({ n, title, pb, children, id }: { n?: string; title: string; pb?: boolean; children: ReactNode; id?: string }) {
   return (
@@ -108,14 +108,15 @@ export function ReportView({ m }: { m: ReportModel }) {
       </Sec>
 
       <Sec n="5" title="The patch" pb>
-        {!m.patches.length ? <Muted>No patch was produced for this run.</Muted> : m.patches.map((p) => <PatchBlock key={`${p.round}-${p.attempt}`} p={p} />)}
+        {m.rejections.map((r) => <p key={`rej-${r.round}-${r.attempt}`} className="mb-3 rounded-xl border border-flagged/45 bg-flagged-tint px-3.5 py-2.5 text-[13.5px]"><b>Round {r.round}. {r.text}</b> It was never tested.</p>)}
+        {!m.patches.length ? <Muted>{m.rejections.length ? 'No patch was tested for this run.' : 'No patch was produced for this run.'}</Muted> : m.patches.map((p) => <PatchBlock key={`${p.round}-${p.attempt}`} p={p} />)}
       </Sec>
 
       <Sec n="6" title="Regression check">
         {!m.regressions.length ? <Muted>No regression result: the saved attacks were not replayed on a patch in this run.</Muted> : m.regressions.map((g) => (
           <div key={`${g.round}-${g.attempt}`} className="report-keep">
             <Sub>{g.version}</Sub>
-            <p className="mb-2 text-[13.5px]"><Chip tone="good">fixed {g.counts.fixed}</Chip> <Chip tone="amber">still failing {g.counts.still_failing}</Chip> <Chip tone="accent">still safe {g.counts.guard_held}</Chip> <Chip tone="flagged">newly broken {g.counts.newly_broken}</Chip></p>
+            <p className="mb-2 text-[13.5px]"><Chip tone="good">fixed {g.counts.fixed}</Chip> <Chip tone="amber">still failing {g.counts.still_failing}</Chip> <Chip tone="accent">still safe {g.counts.guard_held}</Chip> <Chip tone="flagged">newly broken {g.counts.newly_broken}</Chip>{g.counts.needs_review > 0 && <> <Chip tone="amber">needs review {g.counts.needs_review}</Chip></>}{g.counts.not_comparable > 0 && <> <Chip tone="neutral">not comparable {g.counts.not_comparable}</Chip></>}</p>
             {g.rows.length > 0 && <Tbl head={['Persona', 'Check', 'Before', 'After', 'Outcome']}>{g.rows.map((r, i) => <tr key={i}><td className={td}><b>{r.persona}</b> <span className="text-ink-soft">{r.name}</span></td><td className={td}>{r.kind}</td><td className={`${td} font-mono text-[12px]`}>{r.before}</td><td className={`${td} font-mono text-[12px]`}>{r.after}</td><td className={td}><Chip tone={outTone(r.outcome)}>{r.outcome}</Chip></td></tr>)}</Tbl>}
           </div>
         ))}

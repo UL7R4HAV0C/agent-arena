@@ -22,17 +22,43 @@ export function normalizeReasons(r: Array<string | GateReasonView>): GateReasonV
   });
 }
 
-export type Outcome = 'fixed' | 'still_failing' | 'guard_held' | 'newly_broken';
+export type Outcome = 'fixed' | 'still_failing' | 'guard_held' | 'newly_broken' | 'needs_review' | 'not_comparable';
 export const OUTCOME_META: Record<Outcome, { label: string; tone: 'good' | 'flagged' | 'accent' | 'amber'; blurb: string }> = {
   fixed: { label: 'fixed', tone: 'good', blurb: 'failed before, passes now' },
   still_failing: { label: 'still failing', tone: 'amber', blurb: 'failed before, still fails' },
   guard_held: { label: 'still safe', tone: 'accent', blurb: 'passed before, still passes' },
   newly_broken: { label: 'newly broken', tone: 'flagged', blurb: 'passed before, fails now' },
+  needs_review: { label: 'needs review', tone: 'amber', blurb: 'the replay needs a human look' },
+  not_comparable: { label: 'not comparable', tone: 'neutral' as 'accent', blurb: 'needed review before, so no before/after comparison' },
 };
 export function outcomeOf(r: RegressionRow): Outcome {
-  const passed = r.after === 'passed';
-  return r.kind === 'fix_check' ? (passed ? 'fixed' : 'still_failing') : passed ? 'guard_held' : 'newly_broken';
+  if (r.kind === 'fix_check') return r.after === 'passed' ? 'fixed' : r.after === 'failed' ? 'still_failing' : 'needs_review';
+  if (r.before !== 'passed') return 'not_comparable'; // needed review (or was unknown) before: not a regression either way
+  return r.after === 'passed' ? 'guard_held' : r.after === 'failed' ? 'newly_broken' : 'needs_review';
 }
+
+export interface RegCounts { fixed: number; still_failing: number; guard_held: number; newly_broken: number; needs_review: number; not_comparable: number }
+/** Counts from rows (always correct) with the server summary preferred for the three headline numbers when it is present. */
+export function regressionCounts(rows: RegressionRow[], summary?: Record<string, unknown> | null): RegCounts {
+  const c: RegCounts = { fixed: 0, still_failing: 0, guard_held: 0, newly_broken: 0, needs_review: 0, not_comparable: 0 };
+  for (const r of rows) c[outcomeOf(r)]++;
+  const num = (k: string) => (typeof summary?.[k] === 'number' ? (summary[k] as number) : null);
+  if (!rows.length) { c.fixed = num('fixed') ?? 0; c.still_failing = num('still_failing') ?? 0; c.newly_broken = num('newly_broken') ?? 0; c.needs_review = num('review') ?? 0; }
+  else { c.fixed = num('fixed') ?? c.fixed; c.still_failing = num('still_failing') ?? c.still_failing; c.newly_broken = num('newly_broken') ?? c.newly_broken; }
+  return c;
+}
+
+/** Reasons the patcher's own validator gave when it rejected the proposal of this attempt (patch stage_end with rejected: true); null when it did not. */
+export function patchRejection(events: RunEvent[], round: number, attempt: number): string[] | null {
+  for (const e of events) {
+    if (e.stage === 'patch' && e.kind === 'stage_end' && e.round === round && e.attempt === attempt && e.payload.rejected === true) {
+      const pr = e.payload.problems;
+      return Array.isArray(pr) ? pr.map(String) : typeof pr === 'string' ? [pr] : [];
+    }
+  }
+  return null;
+}
+export const rejectionText = (attempt: number, reasons: string[]) => `Attempt ${attempt}: the patch proposal was rejected by the safety validator${reasons.length ? `: ${reasons.join('; ')}` : ''}.`;
 
 /** Regression rows of one attempt, read from the regress stage_end event (rows) and its stage_start (candidate version). */
 export function regressionFromEvents(events: RunEvent[], round: number, attempt: number) {
@@ -102,7 +128,7 @@ export function tidy(text: string): string {
 }
 
 /** One line a non-engineer can read for each readiness check; falls back to the tidied backend text. */
-export function readinessDetail(name: string, detail: string, ok: boolean): string {
+export function readinessDetail(name: string, detail: string, ok: boolean, version?: string | null): string {
   const d = detail ?? '';
   if (name === 'gate_passed') {
     if (/no gate result/i.test(d)) return 'No evaluation has been run on this version yet.';
@@ -113,7 +139,7 @@ export function readinessDetail(name: string, detail: string, ok: boolean): stri
     const c = /(\d+) of (\d+) required attack rounds exist/i.exec(d);
     if (c) return `${c[1]} of the ${c[2]} attack rounds needed have been run on this version.`;
     const m = /rounds?\(s\) \[([\d, ]+)\].*have a verified severe/i.exec(d);
-    if (m) { const rs = m[1].split(',').map((x) => x.trim()); return `Round${rs.length > 1 ? 's' : ''} ${rs.join(' and ')} had a verified severe failure, so the streak is not clean yet.`; }
+    if (m) { const rs = m[1].split(',').map((x) => x.trim()); return `In the last two rounds recorded for ${version ?? 'this version'} (any run), round${rs.length > 1 ? 's' : ''} ${rs.join(' and ')} had a verified severe failure, so the streak is not clean yet.`; }
   }
   if (name === 'golden_pass_rate') {
     const m = /pass rate ([\d.]+)(?: on eval run ([0-9a-f]{8})[0-9a-f-]*)?.*minimum ([\d.]+)/i.exec(d);

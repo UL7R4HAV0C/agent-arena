@@ -5,6 +5,7 @@ import { Card, LinkButton, Chip, Empty, ErrorState, Loading, Page, PageHead, Seg
 import { pct } from '../lib/format';
 import { useActiveRunId } from '../state/activeRun';
 import { AttemptView } from '../features/result/AttemptView';
+import { patchRejection, rejectionText } from '../features/result/helpers';
 import { NextRoundCard, PendingCard, ReadinessCard } from '../features/result/Branch';
 
 export default function ResultPage() {
@@ -60,6 +61,9 @@ export default function ResultPage() {
           {basePass !== null && <Stat value={pct(basePass)} label={`${run.start_version} golden pass rate`} detail={baseDetail} title="Baseline check before any patch: golden (ordinary) conversations only. After-patch numbers are in the Pass rates card below." />}
           <Stat value={round.clean_streak} label="clean streak" title="Rounds in a row with no verified failure. Release needs several." detail={round.clean ? 'this round clean' : undefined} />
         </StatRow>
+        {round.attempts.map((a) => { const rs = patchRejection(r.events, round.round, a.attempt) ?? (a.decision === ('patch_rejected' as string) ? [] : null); return rs && (
+          <Card key={`rej-${a.attempt}`} tag="Patch rejected" tagTone="flagged" label={`attempt ${a.attempt} · round ${round.round}`}><p className="m-0 text-[13.5px]"><b>{rejectionText(a.attempt, rs)}</b> It was never tested, so there is no regression or evaluation for that attempt.</p></Card>
+        ); })}
         {attempt ? <AttemptView key={`${round.round}-${attempt.attempt}`} round={round} attempt={attempt} events={r.events} /> : (
           <Card tag="No patch this round" label={`round ${round.round} · ${round.version}`}><p className="text-sm text-ink-soft">{round.clean ? 'The round was clean: the attackers found no verified failures, so no patch, regression or gate was needed.' : 'No patch attempt was recorded for this round (the patch may have been rejected or not started yet).'}</p></Card>
         )}
