@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentbase.arena.api.deps import ArenaRoute, api_error
-from agentbase.arena.db import repo, repo_runs
+from agentbase.arena.db import repo, repo_analytics, repo_runs
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval.suite import default_suite_id, load_suite
 from agentbase.arena.red.persona import load_personas
@@ -119,6 +119,86 @@ async def post_run(body: RunRequest):
 async def list_runs(limit: int = 50) -> dict:
     rows = await repo_runs.list_runs(max(1, min(limit, 200)))
     return {"items": [await build_run(r) for r in rows]}
+
+
+class RunPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str | None = Field(default=None, max_length=2000)
+    starred: bool | None = None
+
+
+def _persona_view(scripts: list[dict[str, Any]]) -> dict[str, dict[str, str | None]]:
+    """persona -> {outcome, severity} from the run's round scripts: failed beats review beats passed."""
+    order = {"passed": 0, "review": 1, "failed": 2}
+    out: dict[str, dict[str, str | None]] = {}
+    for sc in scripts:
+        cur = out.setdefault(sc["persona_id"], {"outcome": sc["outcome"], "severity": None})
+        if order[sc["outcome"]] > order[cur["outcome"] or "passed"]:
+            cur["outcome"] = sc["outcome"]
+        if sc["outcome"] == "failed":
+            cur["severity"] = repo_analytics.worst(cur["severity"], sc["severity"])
+    return out
+
+
+def _delta(a: str | None, b: str | None) -> str:
+    if a is None or b is None:
+        return "n/a"
+    if a == b:
+        return "same"
+    if a == "failed" and b == "passed":
+        return "fixed"
+    if a == "passed" and b == "failed":
+        return "regressed"
+    return "n/a"  # a side needed review: neither a fix nor a regression
+
+
+@router.get("/runs/compare")
+async def compare_runs(a: UUID, b: UUID) -> dict:
+    """Two runs side by side (registered before /runs/{run_id} so `compare` is not read as an id)."""
+    ra, rb = await _run_or_404(a), await _run_or_404(b)
+    facts = await repo_analytics.run_facts([ra, rb] if ra["id"] != rb["id"] else [ra])
+    fa, fb = facts[ra["id"]], facts[rb["id"]]
+    pa, pb = _persona_view(fa["scripts"]), _persona_view(fb["scripts"])
+    per_persona = []
+    for pid in sorted(set(pa) | set(pb)):
+        x, y = pa.get(pid, {}), pb.get(pid, {})
+        per_persona.append(
+            {
+                "persona_id": pid, "a_outcome": x.get("outcome"), "b_outcome": y.get("outcome"),
+                "a_severity": x.get("severity"), "b_severity": y.get("severity"),
+                "delta": _delta(x.get("outcome"), y.get("outcome")),
+            }
+        )  # fmt: skip
+    ca, cb = repo_analytics.severity_counts(fa["scripts"]), repo_analytics.severity_counts(fb["scripts"])
+
+    def metrics(run: dict[str, Any], f: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "baseline_pass_rate": f["baseline_pass_rate"],
+            "arena_fail_rate": repo_analytics.arena_fail_rate(run),
+            "calls_used": run["calls_used"],
+            "duration_s": repo_analytics.duration_s(run),
+        }
+
+    return {
+        "a": await build_run(ra), "b": await build_run(rb), "per_persona": per_persona,
+        "findings": {
+            "a_total": sum(ca.values()), "b_total": sum(cb.values()),
+            "by_severity": {k: {"a": ca.get(k, 0), "b": cb.get(k, 0)} for k in sorted(set(ca) | set(cb))},
+        },
+        "versions": {"a": ra["start_version"], "b": rb["start_version"]},
+        "metrics": {"a": metrics(ra, fa), "b": metrics(rb, fb)},
+    }  # fmt: skip
+
+
+@router.patch("/runs/{run_id}")
+async def patch_run(run_id: UUID, body: RunPatch) -> dict:
+    fields = {k: getattr(body, k) for k in body.model_fields_set}
+    if not fields or (fields.get("starred", True) is None):
+        raise api_error(422, "EMPTY_PATCH", "send note (string or null) and/or starred (true/false)")
+    row = await repo_runs.patch_run(run_id, fields)
+    if row is None:
+        raise api_error(404, "NOT_FOUND", f"run {run_id} not found")
+    return await build_run(row)
 
 
 @router.get("/runs/{run_id}")

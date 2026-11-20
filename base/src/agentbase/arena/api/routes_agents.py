@@ -13,6 +13,7 @@ meta ``passthrough_vars``: render.py hands them back as the literal text ``{{nam
 from __future__ import annotations
 
 import asyncio
+import difflib
 import logging
 import re
 import shutil
@@ -21,14 +22,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentbase.arena.api.deps import ArenaRoute, api_error
 from agentbase.arena.blue import patcher
 from agentbase.arena.config import get_arena_settings
 from agentbase.arena.contracts import AgentVersion
-from agentbase.arena.db import repo
+from agentbase.arena.db import repo, repo_analytics, repo_runs
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/agents", route_class=ArenaRoute)
@@ -149,6 +150,88 @@ def _detail(vid: str, row: AgentVersion | None) -> dict:
 async def list_agents() -> list[dict]:
     rows = {v.id: v for v in await repo.list_versions()}
     return await asyncio.to_thread(_list_sync, rows)
+
+
+def _version_runs(runs: list[dict]) -> dict[str, list[str]]:
+    """version id -> ids of the runs that started from it, ended on it, promoted it or patched into it."""
+    out: dict[str, list[str]] = {}
+    for r in runs:
+        ids = {r["start_version"], r["current_version"], r["promoted_version"]}
+        for rd in r["rounds"]:
+            ids.add(rd.get("version"))
+            ids.update(a.get("patch_version") for a in rd.get("attempts") or [])
+        for v in ids:
+            if v:
+                out.setdefault(v, []).append(r["id"])
+    return out
+
+
+@router.get("/{agent_id}/lineage")
+async def get_lineage(agent_id: str) -> dict:
+    """The family tree that holds `agent_id` (root ancestor and all its descendants), flat, with run links."""
+    if not _ID.fullmatch(agent_id):
+        raise api_error(404, "NOT_FOUND", f"agent {agent_id} not found")
+    rows = {v.id: v for v in await repo.list_versions()}
+    items = {a["id"]: a for a in await asyncio.to_thread(_list_sync, rows)}
+    if agent_id not in items:
+        raise api_error(404, "NOT_FOUND", f"agent {agent_id} not found")
+    root = agent_id
+    seen = {root}
+    while items[root]["parent_id"] in items and items[root]["parent_id"] not in seen:
+        root = items[root]["parent_id"]
+        seen.add(root)
+    family, frontier = [root], [root]
+    while frontier:
+        kids = [i for i, a in items.items() if a["parent_id"] in frontier and i not in family]
+        family += kids
+        frontier = kids
+    runs = await repo_runs.list_runs(200)
+    facts = await repo_analytics.run_facts(runs)
+    by_version = _version_runs(runs)
+    open_findings = await repo_analytics.failed_by_version()
+    pass_rate: dict[str, float] = {}
+    for r in reversed(runs):  # oldest first, so the newest baseline of a version wins
+        rate = facts[r["id"]]["baseline_pass_rate"]
+        if rate is not None:
+            pass_rate[r["start_version"]] = rate
+    nodes = [
+        {
+            "id": i, "parent_id": items[i]["parent_id"], "origin": items[i]["origin"], "status": items[i]["status"],
+            "created_at": items[i]["created_at"], "pass_rate": pass_rate.get(i),
+            "findings_open": open_findings.get(i), "run_ids": by_version.get(i, []),
+        }
+        for i in sorted(family, key=lambda x: (items[x]["created_at"], x))
+    ]  # fmt: skip
+    return {"nodes": nodes}
+
+
+@router.get("/{agent_id}/versions/diff")
+async def diff_versions(agent_id: str, from_: str = Query(alias="from"), to: str = Query()) -> dict:
+    """Unified diff of system_prompt.md between two versions (`agent_id` is the family the pair belongs to; the
+    versions are read by their own ids)."""
+    for v in (from_, to):
+        if not _ID.fullmatch(v):
+            raise api_error(422, "INVALID_ID", f"version id {v!r} must match [A-Za-z0-9][A-Za-z0-9_.-]{{0,62}}")
+        if not (_root() / v / "system_prompt.md").is_file():
+            raise api_error(404, "NOT_FOUND", f"agent version {v} not found")
+    if not _ID.fullmatch(agent_id):
+        raise api_error(404, "NOT_FOUND", f"agent {agent_id} not found")
+    fa, fb = await asyncio.to_thread(lambda: (_read_dir(_root() / from_), _read_dir(_root() / to)))
+    lines = list(
+        difflib.unified_diff(
+            fa["system_prompt"].splitlines(), fb["system_prompt"].splitlines(), f"{from_}/system_prompt.md",
+            f"{to}/system_prompt.md", lineterm="",
+        )
+    )  # fmt: skip
+    body = [ln for ln in lines if not ln.startswith(("---", "+++"))]
+    return {
+        "from": from_, "to": to, "unified_diff": "\n".join(lines),
+        "added_lines": sum(1 for ln in body if ln.startswith("+")),
+        "removed_lines": sum(1 for ln in body if ln.startswith("-")),
+        "words_from": len(fa["system_prompt"].split()), "words_to": len(fb["system_prompt"].split()),
+        "guardrails_changed": fa["guardrails"] != fb["guardrails"],
+        "tool_policy_changed": fa["tool_policy"] != fb["tool_policy"],
+    }  # fmt: skip
 
 
 @router.get("/{agent_id}")

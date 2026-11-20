@@ -509,6 +509,8 @@ class ArenaRun(Base):
     rounds: Mapped[list[Any]] = mapped_column(JSONB, default=list)  # RoundSummary list, updated as the run moves
     campaign_ids: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)  # {"<round>": campaign uuid}
     calls_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)  # migration 0005
+    starred: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class ArenaRunEvent(Base):

@@ -168,7 +168,7 @@ async def build_run(row: dict[str, Any]) -> dict[str, Any]:
         # the cap applies to the attack campaigns only: `arena_calls_used` is what it is compared with
         "arena_calls_used": row["calls_used"], "calls_cap": cfg.get("max_llm_calls"), "calls_cap_scope": "arena",
         "calls_by_activity": by_activity, "tokens_total": usage["tokens"], "cost_configured": cost_configured(),
-        "target_id": row.get("target_id", OWN_TARGET),
+        "target_id": row.get("target_id", OWN_TARGET), "note": row.get("note"), "starred": bool(row.get("starred")),
     }  # fmt: skip
 
 

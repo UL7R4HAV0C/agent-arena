@@ -49,6 +49,8 @@ def _run_dict(r: m.ArenaRun) -> dict[str, Any]:
         "rounds": list(r.rounds or []),
         "campaign_ids": dict(r.campaign_ids or {}),
         "calls_used": r.calls_used,
+        "note": r.note,
+        "starred": bool(r.starred),
     }
 
 
@@ -108,6 +110,24 @@ async def get_run(run_id: UUID) -> dict[str, Any] | None:
     def fn(s: Session) -> dict[str, Any] | None:
         row = s.get(m.ArenaRun, run_id)
         return _run_dict(row) if row is not None else None
+
+    return await repo._run(fn)
+
+
+async def patch_run(run_id: UUID, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """Set the user-owned fields (`note`, `starred`); the controller never touches them."""
+    bad = set(fields) - {"note", "starred"}
+    if bad:
+        raise ValueError(f"unknown run field(s) {sorted(bad)}")
+
+    def fn(s: Session) -> dict[str, Any] | None:
+        row = s.get(m.ArenaRun, run_id, with_for_update=True)
+        if row is None:
+            return None
+        for k, v in fields.items():
+            setattr(row, k, v)
+        s.flush()
+        return _run_dict(row)
 
     return await repo._run(fn)
 
