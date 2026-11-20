@@ -21,7 +21,7 @@ export default function DecisionPage() {
   else if (d && r.run) body = d.kind === 'baseline_low' ? <BaselineDecision run={r.run} d={d} events={r.events} onDone={r.refresh} /> : <PatchDecision runId={r.run.id} d={d} onDone={r.refresh} />;
   else body = (
     <Card>
-      <Empty className="py-9" icon={<GitCompare size={20} />} title="No decision is waiting" action={<LinkButton to="/live">Open the live run</LinkButton>}>
+      <Empty compact icon={<GitCompare size={20} />} title="No decision is waiting" action={<LinkButton to="/live">Open the live run</LinkButton>}>
         {r.run?.status === 'running' ? 'The run is working. When the patcher proposes a prompt change, it will stop here for you.' : r.isTerminal ? `This run is ${r.run?.status}. ${history.length ? 'What was decided is listed below.' : 'It made no decisions that needed you.'}` : 'Nothing needs your attention right now.'}
       </Empty>
     </Card>

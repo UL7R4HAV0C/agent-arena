@@ -8,7 +8,7 @@ import { useActiveRunId } from '../state/activeRun';
 import { useReportData } from '../features/report/data';
 import { downloadMarkdown, reportMarkdown } from '../features/report/markdown';
 import { buildReport } from '../features/report/model';
-import { ReportView } from '../features/report/ReportView';
+import { ReportView, REPORT_TOC } from '../features/report/ReportView';
 import { timeAgo } from '../lib/format';
 import { uuidOrNull } from '../lib/ids';
 
@@ -66,7 +66,15 @@ export default function ReportPage() {
         </div>
       )}
       {d.coreLoading && <div className="no-print mb-3"><Loading label="Loading the rest of the data" className="!py-2" /></div>}
-      <div className="rise"><ReportView m={model} /></div>
+      <div className="rise min-[1360px]:grid min-[1360px]:grid-cols-[190px_minmax(0,1fr)] min-[1360px]:items-start min-[1360px]:gap-8">
+        <nav aria-label="Report sections" className="no-print sticky top-40 hidden min-[1360px]:block">
+          <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-faint">On this page</div>
+          <ul className="m-0 list-none space-y-0.5 border-l border-line p-0">
+            {REPORT_TOC.map(([id, label]) => <li key={id}><a href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }} className="block py-1 pl-3 text-[12.5px] text-ink-soft no-underline hover:text-accent-ink">{label}</a></li>)}
+          </ul>
+        </nav>
+        <div className="min-w-0"><ReportView m={model} /></div>
+      </div>
     </Page>
   );
 }

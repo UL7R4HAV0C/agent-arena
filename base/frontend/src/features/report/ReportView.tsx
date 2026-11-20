@@ -10,12 +10,13 @@ const outTone = (o: string): Tone => (o === 'failed' || o === 'newly broken' ? '
 
 function Sec({ n, title, pb, children, id }: { n?: string; title: string; pb?: boolean; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className={`report-sec mt-9 ${pb ? 'report-pb' : ''}`}>
+    <section id={id ?? (n ? `sec-${n}` : undefined)} className={`report-sec mt-9 scroll-mt-40 ${pb ? 'report-pb' : ''}`}>
       <h2 className="mb-3 flex items-baseline gap-3 border-b border-line pb-2 text-[21px]">{n && <span className="font-mono text-[12px] text-ink-faint">{n}</span>}{title}</h2>
       {children}
     </section>
   );
 }
+export const REPORT_TOC: Array<[string, string]> = [['sec-1', 'Executive summary'], ['sec-2', 'Baseline'], ['sec-3', 'Results per persona'], ['sec-4', 'Failure patterns'], ['sec-5', 'The patch'], ['sec-6', 'Regression check'], ['sec-7', 'Evaluation'], ['sec-8', 'Gate and release'], ['sec-9', 'Cost'], ['sec-10', 'Limitations'], ['appendix', 'Event timeline']];
 const Tbl = ({ head, children }: { head: string[]; children: ReactNode }) => (
   <div className="report-tbl overflow-x-auto"><table className="w-full border-collapse text-[13px]"><thead><tr>{head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>
 );

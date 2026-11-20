@@ -23,7 +23,7 @@ export default function AgentsPage() {
           : !families.length ? <Empty icon={<Bot size={20} />} title="No agents yet">Register an agent from New run: paste a prompt or connect a URL.</Empty>
           : (
             <Card tag="Agents" label={`${totalAgents} · read live from the registry`}>
-              <div className="grid grid-cols-2 gap-3.5 max-[900px]:grid-cols-1">{families.map((f) => <AgentCard key={f.id} f={f} />)}</div>
+              <div className="grid grid-cols-2 gap-3.5 max-[900px]:grid-cols-1 min-[1500px]:grid-cols-3">{families.map((f) => <AgentCard key={f.id} f={f} />)}</div>
             </Card>
           )}
       </div>

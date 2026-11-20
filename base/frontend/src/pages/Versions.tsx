@@ -39,7 +39,7 @@ export default function VersionsPage() {
   return (
     <Page>
       <PageHead kicker={<><Chip tone="accent" dot>Versions</Chip><span>lineage and prompt diff</span></>} title="Version history">How an agent's prompt changed from the original, which patches were promoted or rejected, and exactly what each patch added or removed.</PageHead>
-      <div className="rise space-y-[18px]">
+      <div className="rise grid items-start gap-[18px] min-[1280px]:grid-cols-2 [&>*]:min-w-0">
         <Card tag="Lineage" label={nodes.length ? `${nodes.length} versions · ${promoted} promoted · ${rejected} rejected` : undefined}
           actions={roots.length > 1 && root ? (
             <select aria-label="Agent" value={root} onChange={(e) => { setRootPick(e.target.value); setPick({ from: null, to: null }); }} className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 font-mono text-[12.5px] font-semibold text-ink focus:border-accent">

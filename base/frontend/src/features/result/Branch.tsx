@@ -84,8 +84,8 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
             {!signed && (
               <Field label="Signed off by" className="mb-0 w-[200px]">{(id) => <input id={id} value={by} onChange={(e) => setBy(e.target.value)} className={inputCls} />}</Field>
             )}
-            <Button variant="good" icon={<BadgeCheck size={16} />} loading={signoff.isPending} disabled={signed || !done || !allOthers || !by.trim()} onClick={() => signoff.mutate({ version, by: by.trim() })}>Sign off and release</Button>
-            <span className="max-w-[46ch] pb-2 text-[13px] text-ink-soft">{signed ? 'Signed off. The release summary is below.' : !done ? 'Waiting for the checks to finish...' : allOthers ? 'All four automated checks passed. Only a human can release.' : 'Sign-off unlocks when the other four checks are met. The ones marked "not met" above are what is missing.'}</span>
+            <span className="min-w-[200px] flex-1 pb-2 text-[13px] text-ink-soft">{signed ? 'Signed off. The release summary is below.' : !done ? 'Waiting for the checks to finish...' : allOthers ? 'All four automated checks passed. Only a human can release.' : 'Sign-off unlocks when the other four checks are met. The ones marked "not met" above are what is missing.'}</span>
+            <Button className="ml-auto" variant="good" icon={<BadgeCheck size={16} />} loading={signoff.isPending} disabled={signed || !done || !allOthers || !by.trim()} onClick={() => signoff.mutate({ version, by: by.trim() })}>Sign off and release</Button>
           </div>
           {err && <Banner tone="bad"><b>Sign-off failed</b> ({err.code}). <span className="font-mono text-[12.5px]">{err.message}</span></Banner>}
         </div>

@@ -3,13 +3,13 @@ import type { RoundStat } from './data';
 
 /** Failure rate per round with 95% Wilson interval whiskers (k verified failures of n conversations). */
 export function FailureChart({ stats }: { stats: RoundStat[] }) {
-  const W = 600, H = 250, L = 52, R = 22, T = 24, B = 54, iw = W - L - R, ih = H - T - B, n = stats.length;
+  const W = Math.max(600, stats.length * 130), H = 250, L = 52, R = 22, T = 24, B = 54, iw = W - L - R, ih = H - T - B, n = stats.length;
   const x = (i: number) => L + (iw * (i + 0.5)) / n;
   const y = (p: number) => T + ih * (1 - p);
   const pts = stats.map((s, i) => ({ i, ...s, ...wilson(s.k, s.n) }));
   const desc = pts.map((p) => `${p.label} ${Math.round(p.p * 100)} percent, ${p.k} of ${p.n}, interval ${Math.round(p.lo * 100)} to ${Math.round(p.hi * 100)} percent`).join('; ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Failure rate by round with 95 percent Wilson intervals: ${desc}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto block h-auto w-full max-w-[1100px]" role="img" aria-label={`Failure rate by round with 95 percent Wilson intervals: ${desc}`}>
       <g className="font-mono text-[11px]" fill="var(--ink-faint)">
         {[0, 0.25, 0.5, 0.75, 1].map((g) => (
           <g key={g}>
