@@ -681,7 +681,10 @@ def test_build_estimate_scales_and_has_honest_nulls():
     e = routes_runs.build_estimate(units, 10, 2, True)
     assert e["estimated_cost_usd"] == {"low": 0.4, "typical": 0.6, "high": 0.8}
     assert e["estimated_minutes"] == {"low": 20.0, "typical": 30.0, "high": 40.0} and e["estimated_calls"] == 800
-    assert e["suggested_max_cost_usd"] == 2 and e["suggested_max_minutes"] == 60 and e["n_runs"] == 3
+    assert e["suggested_max_cost_usd"] == 1.5 and e["suggested_max_minutes"] == 60 and e["n_runs"] == 3
+    many = [{"usd": 0.01, "minutes": 1.0, "calls": 10}] * 9 + [{"usd": 1.0, "minutes": 100.0, "calls": 10}]
+    assert routes_runs.build_estimate(many, 1, 1, True)["estimated_minutes"]["high"] == 1.0  # P90 ignores one outlier
+    assert routes_runs._ceil_to(7.1, 5) == 10 and routes_runs._ceil_to(0.61, 0.5) == 1.0
     assert e["basis"] == "median/max of 3 finished runs here" and e["cost_configured"] is True
     none = routes_runs.build_estimate([], 10, 1, True)
     assert none["estimated_cost_usd"] is None and none["estimated_minutes"] is None and none["estimated_calls"] is None
@@ -1206,3 +1209,17 @@ def test_cross_site_unsafe_requests_are_refused_but_local_and_originless_pass():
             assert (await c.get("/x", headers={"Origin": "https://evil.example"})).status_code == 200  # safe method
 
     asyncio.run(go())
+
+
+def test_human_wait_is_taken_from_decision_events(monkeypatch):
+    evs = [
+        {"kind": "decision_needed", "ts": "2026-01-01T00:00:00+00:00", "payload": {"decision": {"id": "d1"}}},
+        {"kind": "decision_made", "ts": "2026-01-01T01:00:00+00:00", "payload": {"decision_id": "d1"}},
+        {"kind": "decision_needed", "ts": "2026-01-01T01:10:00+00:00", "payload": {"decision": {"id": "d2"}}},
+    ]
+
+    async def fake(run_id, after, limit):
+        return evs
+
+    monkeypatch.setattr(repo_runs, "list_events", fake)
+    assert asyncio.run(routes_runs._human_wait_s(uuid4())) == 3600.0  # the unanswered one adds nothing

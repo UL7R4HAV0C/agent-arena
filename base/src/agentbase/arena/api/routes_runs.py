@@ -166,13 +166,36 @@ def _delta(a: str | None, b: str | None) -> str:
 ESTIMATE_HISTORY = 20
 
 
+def _p90(vals: list[float]) -> float:
+    """Nearest-rank 90th percentile (the max for fewer than 10 samples' worth of tail)."""
+    v = sorted(vals)
+    return v[max(0, math.ceil(0.9 * len(v)) - 1)]
+
+
+def _ceil_to(x: float, step: float) -> float:
+    return math.ceil(x / step - 1e-9) * step
+
+
+async def _human_wait_s(run_id: UUID) -> float:
+    """Seconds the run sat waiting for a human decision (decision_needed -> decision_made, by decision id)."""
+    asked: dict[str, datetime] = {}
+    waited = 0.0
+    for e in await repo_runs.list_events(run_id, 0, 5000):
+        p = e["payload"]
+        if e["kind"] == "decision_needed" and (p.get("decision") or {}).get("id"):
+            asked[p["decision"]["id"]] = datetime.fromisoformat(e["ts"])
+        elif e["kind"] == "decision_made" and p.get("decision_id") in asked:
+            waited += (datetime.fromisoformat(e["ts"]) - asked.pop(p["decision_id"])).total_seconds()
+    return waited
+
+
 def _quant(vals: list[float], scale: float, digits: int) -> dict[str, float] | None:
     if not vals:
         return None
     return {
         "low": round(min(vals) * scale, digits),
         "typical": round(statistics.median(vals) * scale, digits),
-        "high": round(max(vals) * scale, digits),
+        "high": round(_p90(vals) * scale, digits),
     }
 
 
@@ -184,15 +207,15 @@ def build_estimate(units: list[dict[str, Any]], n_personas: int, rounds: int, pr
     mins = _quant([u["minutes"] for u in units], scale, 1)
     calls_u = [u["calls"] for u in units if u["calls"]]
     calls = round(statistics.median(calls_u) * scale) if calls_u else None
-    sug_cost = math.ceil(cost["high"] * 1.5) if cost else None
-    sug_min = math.ceil(mins["high"] * 1.5) if mins else None
+    sug_cost = _ceil_to(cost["high"] * 1.5, 0.5) if cost else None
+    sug_min = _ceil_to(mins["high"] * 1.5, 5) if mins else None
     return {
         "estimated_cost_usd": cost, "estimated_minutes": mins, "estimated_calls": calls,
         "basis": f"median/max of {len(units)} finished runs here" if units else "no finished runs here yet",
         "n_runs": len(units), "cost_configured": priced,
         "personas": n_personas, "rounds": rounds,
-        "suggested_max_cost_usd": max(1, sug_cost) if sug_cost is not None else None,
-        "suggested_max_minutes": max(5, sug_min) if sug_min is not None else None,
+        "suggested_max_cost_usd": max(0.5, sug_cost) if sug_cost is not None else None,
+        "suggested_max_minutes": int(max(5, sug_min)) if sug_min is not None else None,
     }  # fmt: skip
 
 
@@ -223,9 +246,9 @@ async def run_estimate(
             or not (n_rounds and n_pers)
         ):
             continue
-        if r["summary"].get("stop_reason"):  # stopped early by a cap: not a full-size sample
-            continue
+        # active time only: the time spent waiting for a human decision is taken out
         sec = (datetime.fromisoformat(r["ended_at"]) - datetime.fromisoformat(r["started_at"])).total_seconds()
+        sec = max(sec - await _human_wait_s(UUID(r["id"])), 0.0)
         usd = await row_cost_usd(r) if priced else None
         usage = await _run_usage(r)
         d = n_rounds * n_pers
