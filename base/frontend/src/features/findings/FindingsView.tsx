@@ -9,6 +9,8 @@ import { RuleChip, SEVERITY_RANK, SeverityChip, maxSeverity, useRuleText } from 
 import { roundStats, useAllRounds, useDetails, type RoundStat } from './data';
 import { FailureChart } from './FailureChart';
 import { Heatmap } from './Heatmap';
+import { ArmsTable } from './ArmsTable';
+import { useFunnel } from '../result/insights';
 import { ClusterCard } from './ClusterCard';
 import { RunStepper } from '../result/RunStepper';
 import { buildOwnerReport, downloadText } from './report';
@@ -75,6 +77,11 @@ export default function FindingsView() {
 
   const failed = entries.filter((e) => e.row.outcome === 'failed');
   const verified = entries.filter((e) => e.row.verified);
+  const WEIGHT: Record<string, number> = { critical: 10, high: 5, medium: 2, low: 1 };
+  const fun = useFunnel(sel === 'all' && !src.override ? run?.id : null).data;
+  const localScore = verified.reduce((s, e) => s + (WEIGHT[e.row.severity] ?? 0), 0);
+  const score = fun ? fun.weighted_score : localScore;
+  const rawN = fun ? fun.raw_failures : failed.length, verN = fun ? fun.verified : verified.length, cluN = fun ? fun.clusters : shownClusters.length;
   const heatPersonas = useMemo(() => {
     const ids = new Set(entries.map((e) => e.row.persona_id));
     return (personas.data ?? []).filter((p) => ids.has(p.id)).sort((a, b) => a.id.localeCompare(b.id));
@@ -134,6 +141,12 @@ export default function FindingsView() {
       {head(actions)}
       <RunStepper />
       <div className="rise">
+        <StatRow className="!mb-3">
+          <Stat value={rawN} label="raw failures" detail="the judge said failed" title="Conversations where the judge found a rule broken." />
+          <Stat value={verN} label="verified by replay" tone={verN ? 'bad' : undefined} detail={`${rawN ? Math.round((verN / rawN) * 100) : 0}% repeated`} title="Replayed again; the failure repeated." />
+          <Stat value={cluN} label="failure patterns" detail="clusters" title="Similar failures grouped, so each cause is fixed once." />
+          <Stat value={score} label="severity-weighted score" tone={score ? 'bad' : 'good'} detail={fun?.formula ?? 'critical x10, high x5, medium x2, low x1'} title="Sum over verified failures of their severity weight. Lower is better. The weights are this app's own choice." />
+        </StatRow>
         <StatRow>
           <Stat value={verified.length} label="verified failures" tone={verified.length ? 'bad' : undefined} />
           <Stat value={failed.filter((e) => e.row.severity === 'critical').length} label="critical failures" />
@@ -147,6 +160,7 @@ export default function FindingsView() {
             {chartStats.length ? (
               <>
                 <FailureChart stats={chartStats} />
+                {run && <ArmsTable runId={run.id} />}
                 <p className="mt-3 text-[13px] text-ink-soft">
                   {chartStats.length > 1 && first && lastS ? `The share of attacks that succeeded moved from ${Math.round(wilson(first.k, first.n).p * 100)}% to ${Math.round(wilson(lastS.k, lastS.n).p * 100)}% across rounds (verified failures out of conversations). A short bar means a firm number; a long one means few conversations.` : 'One round so far. The bar shows how sure we can be with so few conversations; more rounds will show the trend.'}
                 </p>

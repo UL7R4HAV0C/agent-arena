@@ -55,7 +55,7 @@ export function ToolChip({ call }: { call: ToolCall }) {
 /** attacker = left, agent = right (prototype .bub A / B). */
 export const isAgent = (t: Pick<Turn, 'role'>) => t.role === 'agent';
 
-export function Bubble({ turn, who, large, cited, isNew, clamp }: { turn: Turn; who: string; large?: boolean; cited?: boolean; isNew?: boolean; clamp?: boolean }) {
+export function Bubble({ turn, who, large, cited, violated, isNew, clamp }: { turn: Turn; who: string; large?: boolean; cited?: boolean; violated?: boolean; isNew?: boolean; clamp?: boolean }) {
   const agent = isAgent(turn);
   return (
     <div id={`turn-${turn.index}`} className={cn(
@@ -63,6 +63,7 @@ export function Bubble({ turn, who, large, cited, isNew, clamp }: { turn: Turn; 
       large ? 'max-w-[82%] rounded-[12px] px-[13px] py-[9px] text-[13.5px]' : 'max-w-[88%] rounded-[10px] px-2.5 py-1.5 text-[12.5px]',
       agent ? 'self-end rounded-br-[3px] border-transparent bg-accent-tint' : 'self-start rounded-bl-[3px]',
       cited && 'border-transparent bg-amber-tint shadow-[inset_0_0_0_2px_var(--amber)]',
+      violated && 'border-transparent bg-flagged-tint shadow-[inset_0_0_0_2px_var(--flagged)]',
       isNew && 'motion-safe:animate-rise',
     )}>
       <span className="mb-px flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.05em] text-ink-faint">

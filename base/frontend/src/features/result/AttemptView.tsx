@@ -80,9 +80,9 @@ export function AttemptView({ round, attempt, events, run }: { round: RoundSumma
         <GateCard round={round} attempt={attempt} />
         <PersonaOutcomes round={round} attempt={attempt} events={events} />
       </div>
-      {attempt.gate && attempt.gate.status !== 'inconclusive' && (
+      {run && attempt.gate && attempt.gate.status !== 'inconclusive' && (
         <div className="grid items-start gap-[18px] min-[1300px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <GateChecks attempt={attempt} />
+          <GateChecks runId={run?.id ?? ''} attempt={attempt} round={round} />
           {run && <CiStepCard run={run} round={round} attempt={attempt} />}
         </div>
       )}

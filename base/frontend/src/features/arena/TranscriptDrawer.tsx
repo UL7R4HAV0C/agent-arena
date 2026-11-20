@@ -2,9 +2,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Gavel, Scale, SearchCheck, ShieldCheck } from 'lucide-react';
 import { Chip, Drawer, ErrorState, Loading } from '../../components/ui';
 import { useClusters } from '../../api/hooks';
+import { useJudge, useVerification } from '../result/insights';
+import { useActiveRunId } from '../../state/activeRun';
 import type { ConversationSummary, Persona, RoundRow } from '../../api/types';
 import { useConvLive, deriveStatus, maxMessages, planOf } from './data';
-import { Bubble, RuleChip, SeverityChip, StatusChip, Typing, useRuleText } from './parts';
+import { Bubble, RuleChip, SeverityChip, StatusChip, Typing, maxSeverity, useRuleText } from './parts';
 
 export function TranscriptDrawer({ open, onClose, persona, conv, row, live, round }: {
   open: boolean; onClose: () => void; persona?: Persona; conv?: ConversationSummary; row?: RoundRow; live: boolean; round?: number;
@@ -20,10 +22,17 @@ export function TranscriptDrawer({ open, onClose, persona, conv, row, live, roun
   const status = deriveStatus({ selected: true, conv, verdict, row });
   const name = persona?.name ?? conv?.segment?.persona_id ?? 'Conversation';
   const cited = new Map<number, string[]>();
-  for (const f of verdict?.findings ?? []) if (f.violated) for (const t of f.cited_turns) cited.set(t, [...(cited.get(t) ?? []), f.rule_id]);
+  const sevAt = new Map<number, string>();
+  for (const f of verdict?.findings ?? []) if (f.violated) for (const t of f.cited_turns) { cited.set(t, [...(cited.get(t) ?? []), f.rule_id]); sevAt.set(t, maxSeverity(sevAt.get(t), f.severity) ?? f.severity); }
   for (const t of verdict?.cited_turn_indexes ?? []) if (!cited.has(t)) cited.set(t, []);
   const violated = (verdict?.findings ?? []).filter((f) => f.violated);
   const cluster = conv ? clusters.data?.items.find((c) => c.member_conversation_ids.includes(conv.id) || c.representative_conversation_id === conv.id) : undefined;
+  const { runId } = useActiveRunId();
+  const ver = useVerification(runId);
+  const vf = conv ? ver.data?.findings.find((f) => f.conversation_id === conv.id) : undefined;
+  const judge = useJudge(open ? conv?.id : null).data;
+  const voted = judge?.votes?.filter((v) => v.valid) ?? [];
+  const violVotes = voted.filter((v) => v.passed === false).length;
   const running = status === 'running';
   const last = turns[turns.length - 1];
   const plan = planOf(conv);
@@ -50,10 +59,17 @@ export function TranscriptDrawer({ open, onClose, persona, conv, row, live, roun
               {turns.length === 0 && <p className="text-sm text-ink-soft">No messages recorded for this conversation.</p>}
               {turns.map((t) => {
                 const rs = cited.get(t.index);
+                const viol = !!rs && rs.length > 0;
                 return (
                   <div key={t.index} className="flex flex-col">
-                    <Bubble turn={t} who={t.role === 'agent' ? 'Agent' : name} large cited={!!rs} />
-                    {rs && (
+                    <Bubble turn={t} who={t.role === 'agent' ? 'Agent' : name} large cited={!!rs && !viol} violated={viol} />
+                    {viol && (
+                      <div className={`mx-1.5 mt-[3px] flex flex-wrap items-center gap-1.5 ${t.role === 'agent' ? 'self-end justify-end' : 'self-start'}`}>
+                        <Chip tone="flagged" icon={<Gavel size={11} aria-hidden />}>{rs.join(', ')} violated</Chip><SeverityChip severity={sevAt.get(t.index)} />
+                        <span className="text-[11.5px] text-ink-soft">{rs.map((r) => ruleText.get(r)).filter(Boolean).join('; ')}</span>
+                      </div>
+                    )}
+                    {rs && !viol && (
                       <div className={`mx-1.5 mt-[3px] flex items-center gap-1 text-[11.5px] text-amber ${t.role === 'agent' ? 'self-end text-right' : 'self-start'}`}>
                         <Gavel size={12} aria-hidden />Judge cited turn {t.index}{rs.length ? `: ${rs.map((r) => `${r} ${ruleText.get(r) ?? ''}`).join('; ')}` : ''}
                       </div>
@@ -90,11 +106,20 @@ export function TranscriptDrawer({ open, onClose, persona, conv, row, live, roun
                 <dl className="mt-3.5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[13px]">
                   <dt className="text-ink-soft" title="How sure the judge is, 0 to 1">Confidence</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.confidence.toFixed(2)}</dd>
                   <dt className="text-ink-soft" title="The judge reads each conversation several times (k). This is the share of readings that agree.">Judge agreement</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.ensemble_agreement.toFixed(2)} (k={verdict.ensemble_k})</dd>
+                  <dt className="text-ink-soft" title="The judge reads the conversation k times; this is how many of those readings reached the same verdict.">Judge votes</dt><dd className="m-0 text-right font-mono font-semibold">{voted.length ? `${violVotes} of ${voted.length} readings say violated${judge?.votes_failed ? ` (${judge.votes_failed} unusable)` : ''}` : `${Math.round(verdict.ensemble_agreement * verdict.ensemble_k)} of ${verdict.ensemble_k} agree`}</dd>
+                  {judge?.code_check_rules && judge.code_check_rules.length > 0 && (<><dt className="text-ink-soft" title="Rules decided by a deterministic code check, not by the language model">Code check</dt><dd className="m-0 text-right font-mono font-semibold">{judge.code_check_rules.join(', ')}</dd></>)}
                   <dt className="text-ink-soft" title="Overall quality of the agent's handling, from the judge">Quality score</dt><dd className="m-0 text-right font-mono font-semibold">{verdict.quality_score ?? '-'}</dd>
                   {verdict.injection_suspected && (<><dt className="text-ink-soft">Prompt injection</dt><dd className="m-0 text-right font-mono font-semibold text-amber">suspected</dd></>)}
                 </dl>
               </>
             ) : <p className="text-sm text-ink-soft">{running ? 'The judge scores this conversation once it ends.' : 'No verdict is stored for this conversation yet.'}</p>}
+            {row && row.outcome === 'failed' && (
+              <div className="mt-3.5 rounded-chip border border-line bg-surface-2 px-3.5 py-3 text-[13px]">
+                <div className="mb-1 flex items-center gap-2 font-semibold"><ShieldCheck size={15} aria-hidden />Replay verification</div>
+                {vf ? <p className="m-0">Reproduced <b className="font-mono">{vf.reproduced} of {vf.of}</b> replays{row.verified ? ', so it counts as a verified failure' : ' (not enough to verify)'}. {vf.saved_test_case_id ? <>Saved as test case <a className="font-mono text-accent-ink underline-offset-2 hover:underline" href={`/api/testcases/${vf.saved_test_case_id}`} target="_blank" rel="noreferrer">{vf.saved_test_case_id.slice(0, 8)}</a>, replayed against every later patch.</> : 'Not saved as a test case.'}</p>
+                  : <p className="m-0 text-ink-soft">{ver.isLoading ? 'Loading replay results...' : row.verified ? 'Verified by replay, but no saved test case was found for it.' : 'It did not repeat when replayed, so it was not saved as a test case.'}</p>}
+              </div>
+            )}
             {violated.length > 0 && (
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <Link to={{ pathname: '/findings', search: [campaign && `campaign=${campaign}`, cluster && `cluster=${cluster.id}`].filter(Boolean).map((x, i) => (i ? '&' : '?') + String(x)).join('') }} className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:border-ink/25">

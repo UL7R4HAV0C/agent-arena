@@ -12,6 +12,7 @@ import { duration, num } from '../lib/format';
 import { ARENA_CAP_TIP, callSplit } from '../lib/calls';
 import { NO_PRICE_TEXT, NO_PRICE_TIP } from '../lib/cost';
 import { RunStepper } from '../features/result/RunStepper';
+import { BudgetBinding } from '../features/settings/BudgetBinding';
 import { ArenaStrip } from '../features/live/ArenaStrip';
 import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
@@ -122,6 +123,7 @@ export default function LivePage() {
         </div>
       </div>
       {r.lastError && run.status !== 'completed' && <p role="alert" className="mb-[18px] rounded-chip border border-line bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged"><b>Last error:</b> {r.lastError}</p>}
+      {!r.replaying && <div className="mb-[18px]"><BudgetBinding runId={run.id} /></div>}
       <EventLog events={r.events} />
     </Page>
   );

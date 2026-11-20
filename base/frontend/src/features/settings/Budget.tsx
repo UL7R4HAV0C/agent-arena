@@ -1,3 +1,4 @@
+import { BudgetBinding } from './BudgetBinding';
 import { Info } from 'lucide-react';
 import { Bar, Card, Chip, Empty, ErrorState, Loading } from '../../components/ui';
 import { useBudgetActivities } from '../../api/hooks';
@@ -11,6 +12,8 @@ export function Budget() {
   const acts = Object.entries(q.data?.activities ?? {}).sort((a, b) => (b[1].percent_of_cap ?? -1) - (a[1].percent_of_cap ?? -1) || Object.values(b[1].calls).reduce((s, n) => s + n, 0) - Object.values(a[1].calls).reduce((s, n) => s + n, 0));
   const priced = acts.some(([, u]) => u.usd > 0); // all prices 0 means pricing.yaml was never filled in: a $0.00 would read as free
   return (
+    <div className="flex flex-col gap-[18px]">
+    <BudgetBinding />
     <Card tag="Budget caps per activity" label="calls per provider" flush className="rise-item">
       {q.isLoading ? <Loading /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !acts.length ? <Empty title="No activity recorded yet">Usage appears here after the first LLM call.</Empty> : (
         <div className="overflow-x-auto">
@@ -43,5 +46,6 @@ export function Budget() {
       )}
       <p className="flex items-start gap-2 border-t border-line bg-surface-2 px-[18px] py-3 text-[12.5px] text-ink-soft"><Info size={14} className="mt-0.5 shrink-0" aria-hidden /><span>{!priced && acts.length > 0 && <><b className="text-ink">Cost is not configured:</b> the prices in <code className="font-mono text-[12px] text-ink">config/pricing.yaml</code> are 0, so tokens are shown but no dollar amount. </>}Read-only. The caps live in <code className="font-mono text-[12px] text-ink">config/budget.yaml</code> and are loaded when the arena starts: edit the file and restart the arena to change them. When an activity reaches its cap its LLM calls are refused.</span></p>
     </Card>
+    </div>
   );
 }
