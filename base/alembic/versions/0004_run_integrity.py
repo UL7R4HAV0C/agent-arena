@@ -28,7 +28,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_arena_runs_status",
         "arena_runs",
-        "status IN ('queued','running','paused','awaiting_decision','completed','stopped','failed','killed','interrupted')",
+        "status IN ('queued','running','paused','awaiting_decision','completed','stopped','failed','killed','interrupted')",  # noqa: E501
     )
     op.create_check_constraint(
         "ck_arena_run_decisions_kind", "arena_run_decisions", "kind IN ('patch','baseline_low')"

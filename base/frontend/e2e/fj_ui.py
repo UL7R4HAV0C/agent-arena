@@ -21,7 +21,7 @@ with sync_playwright() as p:
         page.goto(f"{BASE}/#/overview"); page.wait_for_selector("main h1"); page.wait_for_timeout(1200)
         # palette
         page.keyboard.press("Control+k")
-        page.wait_for_selector("[role=combobox]")
+        page.wait_for_selector("[role=combobox]"); page.wait_for_timeout(300)
         check(page.evaluate("document.activeElement.getAttribute('role')") == "combobox", "palette input focused")
         page.screenshot(path=str(OUT / f"palette-{w}.png"))
         n_opts = page.locator("[role=option]").count(); check(n_opts > 12, f"palette lists pages+actions ({n_opts})")
