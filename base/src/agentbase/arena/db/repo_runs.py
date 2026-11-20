@@ -198,6 +198,33 @@ async def run_llm_usage(run: dict[str, Any]) -> dict[str, Any]:
     return await repo._run(fn)
 
 
+async def run_llm_cost_rows(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """Tokens per (activity, model) over the run's attributable ledger rows (same attribution as run_llm_usage)."""
+    cond = run_scope_filter(run)
+    if cond is None:
+        return []
+    cids_s = {str(v) for v in (run.get("campaign_ids") or {}).values() if v}
+
+    def fn(s: Session) -> list[dict[str, Any]]:
+        c = m.ArenaLlmCall
+        q = (
+            select(c.scope_id, c.model, func.coalesce(func.sum(c.input_tokens), 0),
+                   func.coalesce(func.sum(c.output_tokens), 0))
+            .where(cond)
+            .group_by(c.scope_id, c.model)
+        )  # fmt: skip
+        acc: dict[tuple[str, str], list[int]] = {}
+        for scope, model, tin, tout in s.execute(q):
+            prefix = "redteam" if scope in cids_s else scope.split(":", 1)[0]
+            key = (_ACTIVITY_NAME.get(prefix, prefix), model)
+            cur = acc.setdefault(key, [0, 0])
+            cur[0] += int(tin)
+            cur[1] += int(tout)
+        return [{"activity": a, "model": mo, "tokens_in": v[0], "tokens_out": v[1]} for (a, mo), v in acc.items()]
+
+    return await repo._run(fn)
+
+
 async def active_runs() -> list[dict[str, Any]]:
     def fn(s: Session) -> list[dict[str, Any]]:
         q = select(m.ArenaRun).where(m.ArenaRun.status.in_(ACTIVE_STATUSES))

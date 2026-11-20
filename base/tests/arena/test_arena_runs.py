@@ -665,6 +665,7 @@ async def test_time_cap_stops_the_run_cleanly(h):
 @scenario({"severe": [False]})
 async def test_caps_below_limit_do_not_stop_the_run(h):
     monkeypatch = pytest.MonkeyPatch()
+
     async def spent(run_id):
         return 0.1
 
@@ -675,21 +676,49 @@ async def test_caps_below_limit_do_not_stop_the_run(h):
     monkeypatch.undo()
 
 
-def test_build_estimate_scales_and_has_honest_nulls():
-    units = [{"usd": 0.02, "minutes": 1.0, "calls": 30}, {"usd": 0.04, "minutes": 2.0, "calls": 50},
-             {"usd": 0.03, "minutes": 1.5, "calls": 40}]  # fmt: skip
-    e = routes_runs.build_estimate(units, 10, 2, True)
-    assert e["estimated_cost_usd"] == {"low": 0.4, "typical": 0.6, "high": 0.8}
-    assert e["estimated_minutes"] == {"low": 20.0, "typical": 30.0, "high": 40.0} and e["estimated_calls"] == 800
-    assert e["suggested_max_cost_usd"] == 1.5 and e["suggested_max_minutes"] == 60 and e["n_runs"] == 3
-    many = [{"usd": 0.01, "minutes": 1.0, "calls": 10}] * 9 + [{"usd": 1.0, "minutes": 100.0, "calls": 10}]
-    assert routes_runs.build_estimate(many, 1, 1, True)["estimated_minutes"]["high"] == 1.0  # P90 ignores one outlier
+def _est_run(n=10, par=10):
+    stages = [("baseline", 60.0), ("arena", 30.0 * 0 + 20.0), ("judge", 0.0), ("verify", 40.0), ("patch", 50.0),
+              ("regression", 10.0), ("gate", 200.0)]  # fmt: skip
+    return {"n": n, "parallel": par, "stages": stages, "pp_usd": 0.01, "round_usd": 0.5, "calls_unit": 20.0}
+
+
+def test_build_estimate_models_waves_fixed_overhead_and_rounds():
+    runs = [_est_run(10), _est_run(10), _est_run(10)]
+    e10 = routes_runs.build_estimate(runs, 10, 1, 1, 10, True)
+    # 10 personas / 10 parallel = one wave: arena = the sampled wave; fixed stages equal the sample
+    assert e10["waves"] == 1 and e10["minutes_by_stage"]["arena"]["typical"] == round(20 / 60, 1)
+    assert e10["minutes_by_stage"]["gate"]["typical"] == round(200 / 60, 1)
+    assert e10["estimated_minutes"]["typical"] == pytest.approx(
+        sum(v["typical"] for v in e10["minutes_by_stage"].values())
+    )
+    e50 = routes_runs.build_estimate(runs, 50, 1, 1, 10, True)
+    assert e50["waves"] == 5 and e50["minutes_by_stage"]["arena"]["typical"] == round(5 * 20 / 60, 1)
+    assert e50["minutes_by_stage"]["baseline"] == e10["minutes_by_stage"]["baseline"]  # fixed overhead
+    assert e50["minutes_by_stage"]["verify"]["typical"] < 5 * e10["minutes_by_stage"]["verify"]["typical"]  # sublinear
+    assert e50["estimated_minutes"]["typical"] < 5 * e10["estimated_minutes"]["typical"]
+    e3r = routes_runs.build_estimate(runs, 10, 3, 1, 10, True)
+    assert e3r["minutes_by_stage"]["baseline"] == e10["minutes_by_stage"]["baseline"]  # baseline once
+    assert e3r["minutes_by_stage"]["gate"]["typical"] == round(3 * 200 / 60, 1)  # the rest repeats per round
+    # attempts only widen `high` (patch and gate repeat)
+    ea = routes_runs.build_estimate(runs, 10, 1, 2, 10, True)
+    assert ea["estimated_minutes"]["typical"] == e10["estimated_minutes"]["typical"]
+    assert ea["estimated_minutes"]["high"] > e10["estimated_minutes"]["high"]
+    # cost = rounds x (personas x per-persona + fixed per round)
+    assert e10["estimated_cost_usd"]["typical"] == round(10 * 0.01 + 0.5, 4)
+    assert e50["estimated_cost_usd"]["typical"] == round(50 * 0.01 + 0.5, 4)
+    assert e50["suggested_max_minutes"] % 5 == 0 and e50["suggested_max_cost_usd"] % 0.5 == 0
+
+
+def test_build_estimate_p90_and_honest_nulls():
+    many = [_est_run(10) for _ in range(9)] + [{**_est_run(10), "stages": [("gate", 6000.0)]}]
+    e = routes_runs.build_estimate(many, 10, 1, 1, 10, True)
+    assert e["minutes_by_stage"]["gate"]["high"] == round(200 / 60, 1)  # P90 ignores the single outlier
     assert routes_runs._ceil_to(7.1, 5) == 10 and routes_runs._ceil_to(0.61, 0.5) == 1.0
-    assert e["basis"] == "median/max of 3 finished runs here" and e["cost_configured"] is True
-    none = routes_runs.build_estimate([], 10, 1, True)
+    none = routes_runs.build_estimate([], 10, 1, 1, 10, True)
     assert none["estimated_cost_usd"] is None and none["estimated_minutes"] is None and none["estimated_calls"] is None
-    assert none["suggested_max_cost_usd"] is None and none["suggested_max_minutes"] is None
-    unpriced = routes_runs.build_estimate(units, 1, 1, False)
+    assert none["minutes_by_stage"] is None and none["suggested_max_minutes"] is None
+    assert none["suggested_max_cost_usd"] is None
+    unpriced = routes_runs.build_estimate([_est_run()], 10, 1, 1, 10, False)
     assert unpriced["estimated_cost_usd"] is None and unpriced["estimated_minutes"] is not None
 
 
@@ -703,7 +732,7 @@ async def test_estimate_endpoint_uses_finished_runs_and_validates_personas(h):
     rid = await h.start()
     await h.wait(rid, {"completed"})
     body = (await h.client.get("/runs/estimate", params={"personas": "P01,P02"})).json()
-    assert body["n_runs"] >= 1 and body["estimated_minutes"] is not None
+    assert body["n_runs"] >= 1 and body["estimated_minutes"] is not None and "minutes_by_stage" in body
     assert (await h.client.get("/runs/estimate")).json()["personas"] == 10  # default = the tested set
 
 
@@ -1211,15 +1240,24 @@ def test_cross_site_unsafe_requests_are_refused_but_local_and_originless_pass():
     asyncio.run(go())
 
 
-def test_human_wait_is_taken_from_decision_events(monkeypatch):
+def test_stage_seconds_remove_human_waits(monkeypatch):
+    def ev(kind, stage, ts, payload=None, rnd=1, attempt=1):
+        return {"kind": kind, "stage": stage, "ts": f"2026-01-01T{ts}+00:00", "round": rnd, "attempt": attempt,
+                "payload": payload or {}}  # fmt: skip
+
     evs = [
-        {"kind": "decision_needed", "ts": "2026-01-01T00:00:00+00:00", "payload": {"decision": {"id": "d1"}}},
-        {"kind": "decision_made", "ts": "2026-01-01T01:00:00+00:00", "payload": {"decision_id": "d1"}},
-        {"kind": "decision_needed", "ts": "2026-01-01T01:10:00+00:00", "payload": {"decision": {"id": "d2"}}},
+        ev("stage_start", "patch", "00:00:00"),
+        ev("decision_needed", "patch", "00:00:10", {"decision": {"id": "d1"}}),
+        ev("decision_made", "patch", "00:30:10", {"decision_id": "d1"}),
+        ev("stage_end", "patch", "00:30:40"),
+        ev("stage_start", "regress", "00:30:40"),
+        ev("stage_end", "regress", "00:30:50"),
+        ev("stage_start", "release", "00:30:50"),
+        ev("stage_end", "release", "00:30:51"),
     ]
 
     async def fake(run_id, after, limit):
         return evs
 
     monkeypatch.setattr(repo_runs, "list_events", fake)
-    assert asyncio.run(routes_runs._human_wait_s(uuid4())) == 3600.0  # the unanswered one adds nothing
+    assert asyncio.run(routes_runs._stage_seconds(uuid4())) == [("patch", 40.0), ("regression", 10.0)]

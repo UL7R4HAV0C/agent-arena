@@ -38,7 +38,6 @@ from agentbase.arena.runs.controller import (
     cost_configured,
     manager,
     resolve_config,
-    row_cost_usd,
 )
 
 log = logging.getLogger(__name__)
@@ -167,7 +166,7 @@ ESTIMATE_HISTORY = 20
 
 
 def _p90(vals: list[float]) -> float:
-    """Nearest-rank 90th percentile (the max for fewer than 10 samples' worth of tail)."""
+    """Nearest-rank 90th percentile (the max below 10 samples)."""
     v = sorted(vals)
     return v[max(0, math.ceil(0.9 * len(v)) - 1)]
 
@@ -176,44 +175,111 @@ def _ceil_to(x: float, step: float) -> float:
     return math.ceil(x / step - 1e-9) * step
 
 
-async def _human_wait_s(run_id: UUID) -> float:
-    """Seconds the run sat waiting for a human decision (decision_needed -> decision_made, by decision id)."""
+def _waves(n: int, parallel: int) -> int:
+    return max(1, math.ceil(n / max(1, parallel)))
+
+
+STAGE_ORDER = ("baseline", "arena", "judge", "verify", "patch", "regression", "gate")
+_STAGE_NAME = {"regress": "regression"}
+# how each stage grows with the selected personas: fixed, per wave of parallel conversations, or sublinear (the
+# judge / verify / regression work follows the failures, which grow slower than the persona count: sqrt)
+_FIXED, _WAVES, _SQRT = "fixed", "waves", "sqrt"
+STAGE_SCALING = {"baseline": _FIXED, "arena": _WAVES, "judge": _SQRT, "verify": _SQRT, "patch": _FIXED,
+                 "regression": _SQRT, "gate": _FIXED}  # fmt: skip
+PER_ROUND = set(STAGE_ORDER) - {"baseline"}
+
+
+async def _stage_seconds(run_id: UUID) -> list[tuple[str, float]]:
+    """(stage, active seconds) per stage occurrence, from stage_start/stage_end events, with the time spent
+    waiting for a human decision (decision_needed -> decision_made) taken out of the stage it fell into."""
     asked: dict[str, datetime] = {}
-    waited = 0.0
+    waits: list[tuple[datetime, datetime]] = []
+    starts: dict[tuple, datetime] = {}
+    spans: list[tuple[str, datetime, datetime]] = []
     for e in await repo_runs.list_events(run_id, 0, 5000):
-        p = e["payload"]
+        p, t = e["payload"], datetime.fromisoformat(e["ts"])
         if e["kind"] == "decision_needed" and (p.get("decision") or {}).get("id"):
-            asked[p["decision"]["id"]] = datetime.fromisoformat(e["ts"])
+            asked[p["decision"]["id"]] = t
         elif e["kind"] == "decision_made" and p.get("decision_id") in asked:
-            waited += (datetime.fromisoformat(e["ts"]) - asked.pop(p["decision_id"])).total_seconds()
-    return waited
+            waits.append((asked.pop(p["decision_id"]), t))
+        elif e["kind"] == "stage_start":
+            starts[(e["round"], e["attempt"], e["stage"])] = t
+        elif e["kind"] == "stage_end":
+            t0 = starts.pop((e["round"], e["attempt"], e["stage"]), None)
+            if t0 is not None:
+                spans.append((e["stage"], t0, t))
+    out = []
+    for stage, t0, t1 in spans:
+        name = _STAGE_NAME.get(stage, stage)
+        if name not in STAGE_SCALING:
+            continue
+        held = sum(max(0.0, (min(t1, b) - max(t0, a)).total_seconds()) for a, b in waits)
+        out.append((name, max((t1 - t0).total_seconds() - held, 0.0)))
+    return out
 
 
-def _quant(vals: list[float], scale: float, digits: int) -> dict[str, float] | None:
-    if not vals:
-        return None
-    return {
-        "low": round(min(vals) * scale, digits),
-        "typical": round(statistics.median(vals) * scale, digits),
-        "high": round(_p90(vals) * scale, digits),
-    }
+def _stage_unit(stage: str, sec: float, n: int, parallel: int) -> float:
+    kind = STAGE_SCALING[stage]
+    return sec / _waves(n, parallel) if kind == _WAVES else sec / math.sqrt(n) if kind == _SQRT else sec
 
 
-def build_estimate(units: list[dict[str, Any]], n_personas: int, rounds: int, priced: bool) -> dict[str, Any]:
-    """Pure part of GET /runs/estimate. `units` has one entry per finished run: its cost / minutes / calls divided
-    by (personas x rounds it actually ran). Honest nulls when there is no history (or no price for the cost)."""
-    scale = n_personas * rounds
-    cost = _quant([u["usd"] for u in units if u["usd"] is not None], scale, 4) if priced else None
-    mins = _quant([u["minutes"] for u in units], scale, 1)
-    calls_u = [u["calls"] for u in units if u["calls"]]
-    calls = round(statistics.median(calls_u) * scale) if calls_u else None
+def _stage_scale(stage: str, n: int, parallel: int) -> float:
+    kind = STAGE_SCALING[stage]
+    return float(_waves(n, parallel)) if kind == _WAVES else math.sqrt(n) if kind == _SQRT else 1.0
+
+
+def build_estimate(
+    runs: list[dict[str, Any]], n_personas: int, rounds: int, attempts: int, parallel: int, priced: bool
+) -> dict[str, Any]:
+    """Pure part of GET /runs/estimate. `runs` = one dict per completed run: `n` personas, `parallel`, `stages`
+    [(stage, active seconds)], `pp_usd` (attack cost per persona per round) / `round_usd` (every other cost per
+    round) / `calls_unit` (calls per persona per round), each None when unknown.
+
+    Time = baseline once + rounds x (arena waves x per-wave time + judge/verify/regression ~ sqrt(personas) + patch
+    + gate); patch and gate repeat per attempt (1 for low/typical, `attempts` for high). low/typical/high are the
+    min/median/P90 of the per-stage samples, summed. Cost = rounds x (personas x per-persona + fixed per round)."""
+    samples: dict[str, list[float]] = {st: [] for st in STAGE_ORDER}
+    for r in runs:
+        for st, sec in r["stages"]:
+            samples[st].append(_stage_unit(st, sec, r["n"], r["parallel"]))
+    stat = {"low": min, "typical": statistics.median, "high": _p90}
+    breakdown: dict[str, Any] = {}
+    totals = {k: 0.0 for k in stat}
+    for st in STAGE_ORDER:
+        vals = samples[st]
+        row: dict[str, float] | None = None
+        if vals:
+            row = {}
+            for k, fn in stat.items():
+                reps = attempts if (k == "high" and st in ("patch", "gate")) else 1
+                mult = 1 if st == "baseline" else rounds * (reps if st in ("patch", "gate") else 1)
+                row[k] = round(fn(vals) * _stage_scale(st, n_personas, parallel) * mult / 60, 1)
+                totals[k] += row[k]
+        breakdown[st] = row
+    minutes = {k: round(v, 1) for k, v in totals.items()} if runs and any(samples.values()) else None
+    cost = None
+    pp = [r["pp_usd"] for r in runs if r.get("pp_usd") is not None]
+    ov = [r["round_usd"] for r in runs if r.get("round_usd") is not None]
+    if priced and pp and ov:
+        cost = {k: round(rounds * (n_personas * fn(pp) + fn(ov)), 4) for k, fn in stat.items()}
+    cu = [r["calls_unit"] for r in runs if r.get("calls_unit")]
+    calls = round(statistics.median(cu) * n_personas * rounds) if cu else None
     sug_cost = _ceil_to(cost["high"] * 1.5, 0.5) if cost else None
-    sug_min = _ceil_to(mins["high"] * 1.5, 5) if mins else None
+    sug_min = _ceil_to(minutes["high"] * 1.5, 5) if minutes else None
     return {
-        "estimated_cost_usd": cost, "estimated_minutes": mins, "estimated_calls": calls,
-        "basis": f"median/max of {len(units)} finished runs here" if units else "no finished runs here yet",
-        "n_runs": len(units), "cost_configured": priced,
-        "personas": n_personas, "rounds": rounds,
+        "estimated_cost_usd": cost, "estimated_minutes": minutes, "estimated_calls": calls,
+        "minutes_by_stage": breakdown if minutes else None,
+        "cost_parts_usd": {
+            "per_persona_per_round": round(statistics.median(pp), 4) if cost else None,
+            "fixed_per_round": round(statistics.median(ov), 4) if cost else None,
+        },
+        "basis": (
+            f"median / P90 of {len(runs)} completed runs here; time = baseline once + rounds x (arena waves of "
+            f"{parallel} parallel conversations + judge/verify/regression ~ sqrt(personas) + patch + gate)"
+            if runs else "no completed runs here yet"
+        ),
+        "n_runs": len(runs), "cost_configured": priced, "personas": n_personas, "rounds": rounds,
+        "parallel": parallel, "waves": _waves(n_personas, parallel),
         "suggested_max_cost_usd": max(0.5, sug_cost) if sug_cost is not None else None,
         "suggested_max_minutes": int(max(5, sug_min)) if sug_min is not None else None,
     }  # fmt: skip
@@ -222,38 +288,43 @@ def build_estimate(units: list[dict[str, Any]], n_personas: int, rounds: int, pr
 @router.get("/runs/estimate")
 async def run_estimate(
     personas: str | None = None, rounds: int = Query(1, ge=1, le=10), attempts: int = Query(1, ge=1, le=5),
-    k: int = Query(1, ge=1, le=3), suite: str | None = None,
+    k: int = Query(1, ge=1, le=3), suite: str | None = None, parallel: int = Query(10, ge=1, le=10),
 ) -> dict:  # fmt: skip
-    """What a run of this size would cost and how long it would take, from the finished runs here (per persona
-    per round, scaled by the selected personas x rounds). attempts / k / suite are accepted but not used in the
-    scaling: the history is too thin to separate them. The personas default to the tested set."""
+    """What a run of this size would take and cost, modelled per stage from the completed runs here (see
+    build_estimate). k and suite are accepted but not used. The personas default to the tested set."""
+    from agentbase.arena.llm.activity_budget import load_pricing
+
     allp = load_personas()
     ids = list(dict.fromkeys(x.strip() for x in (personas or "").split(",") if x.strip())) or default_persona_ids(allp)
     unknown = [p for p in ids if p not in allp]
     if unknown:
         raise api_error(422, "PERSONA_NOT_FOUND", f"unknown persona(s): {unknown}")
     priced = cost_configured()
-    units: list[dict[str, Any]] = []
+    prices = load_pricing() if priced else {}
+    runs: list[dict[str, Any]] = []
     for r in await repo_runs.list_runs(ESTIMATE_HISTORY * 3):
-        if len(units) >= ESTIMATE_HISTORY:
+        if len(runs) >= ESTIMATE_HISTORY:
             break
-        n_rounds = len(r.get("rounds") or [])
-        n_pers = len((r.get("config") or {}).get("personas") or [])
-        if (
-            r["status"] not in ("completed", "stopped")
-            or not r["started_at"]
-            or not r["ended_at"]
-            or not (n_rounds and n_pers)
-        ):
+        cfg = r.get("config") or {}
+        n_rounds, n = len(r.get("rounds") or []), len(cfg.get("personas") or [])
+        if r["status"] != "completed" or not (n_rounds and n):
             continue
-        # active time only: the time spent waiting for a human decision is taken out
-        sec = (datetime.fromisoformat(r["ended_at"]) - datetime.fromisoformat(r["started_at"])).total_seconds()
-        sec = max(sec - await _human_wait_s(UUID(r["id"])), 0.0)
-        usd = await row_cost_usd(r) if priced else None
-        usage = await _run_usage(r)
-        d = n_rounds * n_pers
-        units.append({"usd": None if usd is None else usd / d, "minutes": sec / 60 / d, "calls": usage["calls"] / d})
-    return build_estimate(units, len(ids), rounds, priced)
+        entry: dict[str, Any] = {"n": n, "parallel": int(cfg.get("parallel") or 10),
+                                 "stages": await _stage_seconds(UUID(r["id"])), "pp_usd": None,
+                                 "round_usd": None, "calls_unit": None}  # fmt: skip
+        if priced:
+            attack = other = 0.0
+            for c in await repo_runs.run_llm_cost_rows(r):
+                pin, pout = prices.get(c["model"], (0.0, 0.0))
+                usd = (c["tokens_in"] * pin + c["tokens_out"] * pout) / 1_000_000
+                if c["activity"] == "redteam":
+                    attack += usd
+                else:
+                    other += usd
+            entry["pp_usd"], entry["round_usd"] = attack / (n * n_rounds), other / n_rounds
+        entry["calls_unit"] = (await _run_usage(r))["calls"] / (n * n_rounds)
+        runs.append(entry)
+    return build_estimate(runs, len(ids), rounds, attempts, parallel, priced)
 
 
 @router.get("/runs/compare")
