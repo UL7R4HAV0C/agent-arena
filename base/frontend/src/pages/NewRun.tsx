@@ -33,6 +33,9 @@ export default function NewRunPage() {
   const nPersonas = selectedPersonas(personas.data ?? [], cfg).length;
   const cfgOk = configProblems(cfg, nPersonas).length === 0;
 
+  const nextWhy = step === 0 && !agent ? 'Choose an agent version above to continue. A pasted prompt or a URL agent is selected once you press Create agent or Register and probe.'
+    : step === 1 && !cfgOk ? configProblems(cfg, nPersonas)[0] : null;
+
   useEffect(() => { cardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [step]);
 
   const go = (s: number) => { if (s === 0 || (s >= 1 && agent) ) { if (s === 2 && !cfgOk) return; setStep(s); } };
@@ -53,7 +56,7 @@ export default function NewRunPage() {
 
   return (
     <Page>
-      <PageHead kicker={<><Chip tone="amber" dot>Draft</Chip><span>New run · step {step + 1} of 3</span></>} title="Point the arena at an agent.">Choose any conversational agent, tune the test, and start. The loop then runs without you.</PageHead>
+      <PageHead kicker={<><Chip tone="amber" dot>Draft</Chip><span>New run · step {step + 1} of 3</span></>} title={['Point the arena at an agent.', 'Tune the test.', 'Check it, then start.'][step]}>Choose any conversational agent, tune the test, and start. The loop then runs without you.</PageHead>
       <div className="rise grid grid-cols-[210px_1fr] items-start gap-5 max-[900px]:grid-cols-1">
         <Card flush className="max-[900px]:overflow-x-auto">
           <nav role="tablist" aria-label="Run setup steps" className="relative flex flex-col max-[900px]:flex-row">
@@ -74,7 +77,8 @@ export default function NewRunPage() {
             {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} onBack={() => setStep(1)} starting={create.isPending || createAgent.isPending} startError={prepError ?? create.error} />}
             {step < 2 && <div className="mt-[22px] flex items-center justify-end gap-3 border-t border-line pt-[18px]">
               {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.kind === 'own' ? agent.edit ? `${agent.id} → ${agent.edit.newId}` : agent.id : agent.versionId}</b></span>}
-              <Button icon={<ArrowLeft size={15} />} disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
+              {nextWhy && <span className="mr-auto text-[13px] text-ink-soft" role="status" data-testid="next-why">{nextWhy}</span>}
+              {step > 0 && <Button icon={<ArrowLeft size={15} />} onClick={() => setStep(step - 1)}>Back</Button>}
               {step < 2 && <Button variant="primary" disabled={(step === 0 && !agent) || (step === 1 && !cfgOk)} onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}<ArrowRight size={15} /></Button>}
             </div>}
           </Card>

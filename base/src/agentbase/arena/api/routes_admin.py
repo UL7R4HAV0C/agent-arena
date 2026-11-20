@@ -56,6 +56,16 @@ async def admin_resume() -> dict:
     return {"killed": False}
 
 
+_ROLES = ("agent", "attacker", "simulator", "judge", "coach", "patcher")
+
+
+def _configured_roles(s) -> dict[str, dict[str, str]]:
+    """Provider and model each role really uses now (fake mode runs every role on the scripted fake provider)."""
+    if s.arena_llm_mode == "fake":
+        return {r: {"provider": "fake", "model": "fake-1"} for r in _ROLES}
+    return {r: {"provider": s.role_provider(r), "model": s.role_model(r)} for r in _ROLES}
+
+
 @router.get("/admin/status")
 async def admin_status() -> dict:
     s = get_arena_settings()
@@ -63,6 +73,7 @@ async def admin_status() -> dict:
         "killed": await is_killed(),
         "budget_calls_per_hour": s.arena_budget_calls_per_hour,
         "llm_mode": s.arena_llm_mode,
+        "roles": _configured_roles(s),
     }
 
 

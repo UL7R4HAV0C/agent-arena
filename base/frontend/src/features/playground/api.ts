@@ -11,7 +11,7 @@ export const useAccounts = (versionId: string) =>
 
 export const sendChat = (b: { version_id: string; session_id: string; message: string; account_id?: string }) => post<PgReply>('/playground/chat', b);
 export const deleteSession = (versionId: string, sessionId: string) =>
-  api<void>(`/playground/sessions/${encodeURIComponent(versionId)}/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }).catch(() => undefined);
+  api<void>(`/playground/sessions/${encodeURIComponent(versionId)}/${encodeURIComponent(sessionId)}`, { method: 'DELETE', json: {} }).catch(() => undefined);
 
 export function politeError(e: unknown): string {
   if (e instanceof ApiError) {

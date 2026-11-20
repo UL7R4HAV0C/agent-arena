@@ -7,16 +7,28 @@ import { num } from '../../lib/format';
 
 export function ModelRoles() {
   const status = useAdminStatus(), judge = useJudgeConfig(), ledger = useLedger(undefined, 500);
-  const roles = useMemo(() => {
-    const m = new Map<string, { role: string; provider: string; model: string; n: number }>();
-    for (const it of ledger.data?.items ?? []) {
-      const k = `${it.role}|${it.provider}|${it.model}`;
-      const cur = m.get(k);
-      if (cur) cur.n += 1; else m.set(k, { role: it.role, provider: it.provider, model: it.model, n: 1 });
-    }
-    return [...m.values()].sort((a, b) => b.n - a.n);
-  }, [ledger.data]);
+  type RoleInfo = { provider: string; model: string };
+  const configured = (status.data as { roles?: Record<string, RoleInfo> } | undefined)?.roles;
   const mode = status.data?.llm_mode;
+  // calls per role, counted only from ledger rows made by the configured provider (test-suite and old fake rows are not this setup)
+  const roles = useMemo(() => {
+    if (!configured) { // older server without `roles`: fall back to ledger rows of the current mode
+      const m = new Map<string, { role: string; provider: string; model: string; n: number }>();
+      for (const it of ledger.data?.items ?? []) {
+        if ((mode === 'live') === (it.provider === 'fake') || it.role === 'playground') continue;
+        const k = `${it.role}|${it.provider}|${it.model}`;
+        const cur = m.get(k);
+        if (cur) cur.n += 1; else m.set(k, { role: it.role, provider: it.provider, model: it.model, n: 1 });
+      }
+      return [...m.values()].sort((a, b) => b.n - a.n);
+    }
+    const seen = new Map<string, number>();
+    for (const it of ledger.data?.items ?? []) {
+      const c = configured?.[it.role];
+      if (c && c.provider === it.provider && c.model === it.model) seen.set(it.role, (seen.get(it.role) ?? 0) + 1);
+    }
+    return Object.entries(configured ?? {}).map(([role, c]) => ({ role, provider: c.provider, model: c.model, n: seen.get(role) ?? 0 }));
+  }, [ledger.data, configured, mode]);
   return (
     <Card tag="Model roles" label={mode ? `mode: ${mode}` : undefined} flush className="h-full">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-[18px] py-3.5 text-[13px]">
@@ -35,8 +47,8 @@ export function ModelRoles() {
           </div>
         )}
       </div>
-      <div className="px-[18px] pb-1 pt-4 text-[12px] text-ink-soft">Roles seen in the latest {ledger.data ? num(ledger.data.items.length) : '...'} ledger calls (the API has no static role-to-model table):</div>
-      {ledger.isLoading ? <Loading className="py-5" /> : ledger.error ? <ErrorState error={ledger.error} onRetry={() => void ledger.refetch()} className="py-5" /> : !roles.length ? <p className="px-[18px] pb-5 pt-2 text-sm text-ink-soft">No LLM call has been recorded yet.</p> : (
+      <div className="px-[18px] pb-1 pt-4 text-[12px] text-ink-soft">Provider and model each role is configured to use now. Calls count the latest {ledger.data ? num(ledger.data.items.length) : '...'} ledger rows made with that provider and model.</div>
+      {status.isLoading ? <Loading className="py-5" /> : status.error ? <ErrorState error={status.error} onRetry={() => void status.refetch()} className="py-5" /> : !roles.length ? <p className="px-[18px] pb-5 pt-2 text-sm text-ink-soft">The server did not report its role configuration.</p> : (
         <div className="overflow-x-auto">
           <table className={TABLE}>
             <thead><tr><th className={TH}>Role</th><th className={TH}>Provider</th><th className={TH}>Model</th><th className={cn(TH, NUM)}>Calls</th></tr></thead>

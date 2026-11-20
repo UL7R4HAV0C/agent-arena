@@ -46,8 +46,9 @@ export function ConnectUrl({ value, onConnected }: { value: AgentChoice | null; 
     try { const v = JSON.parse(cfgText); if (v && typeof v === 'object' && !Array.isArray(v)) cfg = v; else cfgErr = 'adapter_config must be a JSON object.'; } catch { cfgErr = 'adapter_config is not valid JSON.'; }
   }
   let urlErr: string | null = null;
-  if (baseUrl) { try { const u = new URL(baseUrl); if (!/^https?:$/.test(u.protocol)) urlErr = 'Use an http or https URL.'; } catch { urlErr = 'Enter a full URL, for example https://bot.example.com'; } }
+  if (baseUrl) { try { const u = new URL(baseUrl); if (!/^https?:$/.test(u.protocol)) urlErr = 'Use an http or https URL.'; else if (/^(169\.254\.|metadata\.google\.internal$|\[?fe80:)/i.test(u.hostname)) urlErr = 'Link-local and cloud-metadata addresses are not allowed.'; } catch { urlErr = 'Enter a full URL, for example https://bot.example.com'; } }
   const ready = !!id && !idErr && !!name.trim() && !!owner.trim() && !!baseUrl && !urlErr && !cfgErr;
+  const why = ready && message.trim() ? null : !id ? 'Enter a target id.' : idErr ? 'Fix the target id first.' : !name.trim() ? 'Enter a name.' : !owner.trim() ? 'Enter an owner.' : !baseUrl ? 'Enter the base URL.' : urlErr ? 'Fix the base URL first.' : cfgErr ? 'Fix the adapter_config JSON first.' : 'Enter a probe message.';
   const connected = value?.kind === 'url' && value.targetId === id && !!probe;
 
   const run = async () => {
@@ -100,6 +101,7 @@ export function ConnectUrl({ value, onConnected }: { value: AgentChoice | null; 
       <Field label="Probe message">{(fid) => <input id={fid} value={message} onChange={edit(setMessage)} className={inputCls} />}</Field>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" icon={<Plug size={15} />} loading={busy} disabled={!ready || !message.trim()} onClick={() => void run()}>{registered ? 'Probe again' : 'Register and probe'}</Button>
+        {why && <span className="text-[13px] text-ink-soft" role="status" data-testid="connect-why">{why}</span>}
         {registered && !problem && !probe && <span className="text-[13px] text-ink-soft">Target registered.</span>}
         {registered && <span className="text-xs text-ink-faint">Registered fields are fixed. Change the id to register another target.</span>}
       </div>

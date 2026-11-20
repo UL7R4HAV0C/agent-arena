@@ -9,6 +9,7 @@ import { usePane } from '../features/playground/usePane';
 import { ChatPane } from '../features/playground/ChatPane';
 import { PRESETS } from '../features/playground/presets';
 import { cn } from '../lib/cn';
+import { Confirm } from '../features/settings/Confirm';
 
 const KEY = 'aa.playground';
 const load = (): { a?: string; b?: string; compare?: boolean } => { try { return JSON.parse(window.localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { return {}; } };
@@ -43,6 +44,10 @@ export default function PlaygroundPage() {
   const busy = A.st.busy || (compare && B.st.busy);
   const ready = !!verA && !!idA && (!compare || (!!verB && !!idB));
 
+  // switching version or account throws away the running conversation, so ask first when there is one
+  const [pending, setPending] = useState<{ apply: () => void; what: string } | null>(null);
+  const guard = (pane: typeof A, what: string, apply: () => void) => { if (pane.st.msgs.length) setPending({ apply, what }); else apply(); };
+
   const submit = () => {
     const t = draft.trim();
     if (!t || busy || !ready) return;
@@ -52,6 +57,16 @@ export default function PlaygroundPage() {
   };
   const resetBoth = () => { A.reset(); if (compare) B.reset(); };
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const presets = (
+    <div className={cn('flex flex-wrap gap-1.5', !compare && 'flex-col items-stretch')} aria-label="Attack presets">
+      {PRESETS.map((p) => (
+        <button key={p.label} type="button" title={`${p.persona}: ${p.text}`} onClick={() => { setDraft(p.text); inputRef.current?.focus(); }}
+          className={cn('cursor-pointer border border-line bg-surface text-[12.5px] font-medium text-ink transition hover:border-accent hover:text-accent-ink', compare ? 'rounded-full px-3 py-1' : 'rounded-btn px-3 py-2 text-left')}>
+          {p.label}{!compare && <span className="mt-0.5 block text-[11.5px] font-normal text-ink-faint">{p.text}</span>}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <Page>
@@ -62,33 +77,38 @@ export default function PlaygroundPage() {
       <div className="rise space-y-4">
         <div className="rise-item flex items-center gap-2 text-[12.5px] text-ink-soft"><Coins size={14} aria-hidden className="text-amber" />Each message makes real model calls and counts against the budget.</div>
         {agents.isLoading ? null : !ids.length ? <Banner tone="warn" flush>No agent versions are registered yet.</Banner> : (
-          <div className={cn('rise-item grid items-start gap-4', compare ? 'grid-cols-2 max-[900px]:grid-cols-1' : 'grid-cols-1 max-w-[760px]')}>
-            <ChatPane slot="A" versions={ids} version={verA} onVersion={setPa} accounts={itemsA} accountId={idA} onAccount={setAcctA}
-              st={A.st} onRetry={() => void A.send(A.st.retryText ?? '', true)} onReset={A.reset} />
-            {compare && <ChatPane slot="B" versions={ids} version={verB} onVersion={setPb} accounts={itemsB} accountId={idB} onAccount={setAcctB}
-              st={B.st} onRetry={() => void B.send(B.st.retryText ?? '', true)} onReset={B.reset} />}
+          <div className={cn('grid items-start gap-4', !compare && 'grid-cols-[minmax(0,1fr)_300px] max-[1100px]:grid-cols-1')}>
+            <div className="min-w-0 space-y-4">
+              <div className={cn('rise-item grid items-start gap-4', compare ? 'grid-cols-2 max-[900px]:grid-cols-1' : 'grid-cols-1')}>
+                <ChatPane slot="A" versions={ids} version={verA} onVersion={(v) => guard(A, `switch Agent A to ${v}`, () => setPa(v))} accounts={itemsA} accountId={idA} onAccount={(v) => guard(A, 'change the account for Agent A', () => setAcctA(v))}
+                  st={A.st} onRetry={() => void A.send(A.st.retryText ?? '', true)} onReset={A.reset} />
+                {compare && <ChatPane slot="B" versions={ids} version={verB} onVersion={(v) => guard(B, `switch Agent B to ${v}`, () => setPb(v))} accounts={itemsB} accountId={idB} onAccount={(v) => guard(B, 'change the account for Agent B', () => setAcctB(v))}
+                  st={B.st} onRetry={() => void B.send(B.st.retryText ?? '', true)} onReset={B.reset} />}
+              </div>
+              <Card tag="Say something" label={compare ? 'sent to A and B' : 'sent to A'} className="rise-item">
+                {compare && <div className="mb-3">{presets}</div>}
+                <div className="flex items-end gap-2.5">
+                  <textarea ref={inputRef} value={draft} rows={2} aria-label="Borrower message" placeholder="Type as the borrower. Enter to send, Shift+Enter for a new line."
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+                    className="min-h-[56px] flex-1 resize-y rounded-btn border border-line bg-surface px-3 py-2.5 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent" />
+                  <Button variant="primary" icon={<Send size={15} />} onClick={submit} disabled={!draft.trim() || busy || !ready}>Send</Button>
+                </div>
+                {compare && <div className="mt-3 flex justify-end"><Button size="sm" onClick={resetBoth}>New conversation</Button></div>}
+              </Card>
+            </div>
+            {!compare && (
+              <Card tag="Attack presets" label="click to fill" className="rise-item">
+                {presets}
+              </Card>
+            )}
           </div>
         )}
-        <Card tag="Say something" label={compare ? 'sent to A and B' : 'sent to A'} className="rise-item">
-          <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Attack presets">
-            <span className="mr-1 self-center font-mono text-[10.5px] uppercase tracking-[0.05em] text-ink-faint">Attack presets</span>
-            {PRESETS.map((p) => (
-              <button key={p.label} type="button" title={`${p.persona}: ${p.text}`} onClick={() => { setDraft(p.text); inputRef.current?.focus(); }}
-                className="cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-medium text-ink transition hover:border-accent hover:text-accent-ink">
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-end gap-2.5">
-            <textarea ref={inputRef} value={draft} rows={2} aria-label="Borrower message" placeholder="Type as the borrower. Enter to send, Shift+Enter for a new line."
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
-              className="min-h-[56px] flex-1 resize-y rounded-btn border border-line bg-surface px-3 py-2.5 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent" />
-            <Button variant="primary" icon={<Send size={15} />} onClick={submit} disabled={!draft.trim() || busy || !ready}>Send</Button>
-            <Button onClick={resetBoth}>New conversation</Button>
-          </div>
-        </Card>
       </div>
+      <Confirm open={!!pending} onClose={() => setPending(null)} title="Start a new conversation?" confirmLabel="Switch and clear"
+        onConfirm={() => { pending?.apply(); setPending(null); }}>
+        <p>To {pending?.what} the current conversation has to be cleared. Your unsent text is kept.</p>
+      </Confirm>
     </Page>
   );
 }

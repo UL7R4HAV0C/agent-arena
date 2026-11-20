@@ -309,11 +309,14 @@ def test_kill_and_resume_toggle_health_flag(client):
 def test_admin_status_reports_real_kill_state_and_budget(client):
     s = get_arena_settings()
     body = client.get("/admin/status").json()
+    roles = body.pop("roles")
     assert body == {
         "killed": False,
         "budget_calls_per_hour": s.arena_budget_calls_per_hour,
         "llm_mode": s.arena_llm_mode,
     }
+    assert set(roles) >= {"agent", "judge", "attacker"}
+    assert all(r["provider"] and r["model"] for r in roles.values())
     client.post("/admin/kill")
     assert client.get("/admin/status").json()["killed"] is True
     client.post("/admin/resume")
@@ -420,8 +423,9 @@ def test_startup_hook_runs_bootstrap(monkeypatch):
 
 
 def test_create_target_internal_host_requires_plain_http_chat(client):
-    tpl = target_body("own3", base_url="http://agents:8002", adapter="template_http",
-                      adapter_config={"session_mode": "client_id"})
+    tpl = target_body(
+        "own3", base_url="http://agents:8002", adapter="template_http", adapter_config={"session_mode": "client_id"}
+    )
     r = client.post("/targets", json=tpl)
     assert r.status_code == 400 and r.json()["error"]["code"] == "INTERNAL_TARGET_RESTRICTED"
     r = client.post("/targets", json=target_body("own4", base_url="http://agents:8002", adapter_config={"x": 1}))

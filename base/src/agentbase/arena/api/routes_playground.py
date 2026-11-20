@@ -94,8 +94,9 @@ async def _count_call(version_id: str, latency_ms: int) -> None:
     settings = get_arena_settings()
     try:
         resp = LLMResponse(
-            text="", input_tokens=0, output_tokens=0, provider="sarvam", model=settings.role_model("agent")
-        )
+            text="", input_tokens=0, output_tokens=0,
+            provider=settings.role_provider("agent"), model=settings.role_model("agent"),
+        )  # fmt: skip
         await guard.record(scope, "playground", resp, "ok", latency_ms)
     except Exception:  # accounting never breaks the chat
         log.exception("could not record the playground call")

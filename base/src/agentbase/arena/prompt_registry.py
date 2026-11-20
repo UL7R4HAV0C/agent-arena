@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -42,6 +43,8 @@ SUFFIXES = {".md", ".yaml", ".yml", ".txt"}
 
 _warned: set[str] = set()
 _disabled = False
+_disabled_at = 0.0  # monotonic time of the last transport failure
+RETRY_AFTER_S = 30.0  # an unreachable registry is retried after this long (it used to stay off until a restart)
 _known: dict[str, int] = {}  # prompt name -> latest registered version seen by this process
 _backend: Backend | None = None
 
@@ -163,9 +166,10 @@ class MemoryBackend:
 
 def set_backend(backend: Backend | None) -> None:
     """Install a backend (tests) or None to go back to the MLflow server; also re-enables after a failure."""
-    global _backend, _disabled
+    global _backend, _disabled, _disabled_at
     _backend = backend
     _disabled = False
+    _disabled_at = 0.0
     _known.clear()
     _warned.clear()
 
@@ -278,7 +282,9 @@ def list_registered(backend: Backend | None = None) -> list[dict]:
 
 def register_agent_version(version_id: str, backend: Backend | None = None) -> int | None:
     """Hook for the blue team: register agent_versions/<id>/system_prompt.md. Never raises; None on any failure."""
-    global _disabled
+    global _disabled, _disabled_at
+    if _disabled and time.monotonic() - _disabled_at >= RETRY_AFTER_S:
+        _disabled = False
     if _disabled and backend is None:
         return None
     try:
@@ -300,7 +306,7 @@ def register_agent_version(version_id: str, backend: Backend | None = None) -> i
         return v
     except Exception as exc:
         if isinstance(exc, httpx.TransportError):
-            _disabled = True  # unreachable server: do not retry (and wait) on every later call
+            _disabled, _disabled_at = True, time.monotonic()  # unreachable: back off for RETRY_AFTER_S
         _warn_once("register", exc)
         return None
 

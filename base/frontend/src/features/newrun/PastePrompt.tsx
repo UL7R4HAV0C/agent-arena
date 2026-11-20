@@ -26,6 +26,7 @@ export function PastePrompt({ onCreated }: { onCreated: (id: string) => void }) 
   const idTaken = !!id && !!agents.data?.some((a) => a.id === id);
   const promptErr = touched && words < 20 ? 'Paste at least 20 words so the personas have something real to attack.' : null;
   const canCreate = !!id && !idErr && !idTaken && words >= 20;
+  const why = canCreate ? null : !id ? 'Enter an agent id to create the agent.' : idErr ? 'Fix the agent id first.' : idTaken ? `The id ${id} is already taken, pick another.` : `The prompt needs ${20 - words} more ${20 - words === 1 ? 'word' : 'words'} (minimum 20).`;
 
   const submit = () => {
     setTouched(true);
@@ -74,7 +75,10 @@ export function PastePrompt({ onCreated }: { onCreated: (id: string) => void }) 
         </Banner>
       )}
       {done && <Banner tone="ok" flush icon={<CheckCircle2 size={16} className="text-good" />} className="mb-3.5"><b>{done}</b> created and selected. Continue to the test configuration.</Banner>}
-      <Button variant="primary" icon={<Sparkles size={15} />} loading={create.isPending} disabled={!canCreate} onClick={submit}>Create agent</Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="primary" icon={<Sparkles size={15} />} loading={create.isPending} disabled={!canCreate} onClick={submit}>Create agent</Button>
+        {why && <span className="text-[13px] text-ink-soft" role="status" data-testid="create-why">{why}</span>}
+      </div>
     </div>
   );
 }

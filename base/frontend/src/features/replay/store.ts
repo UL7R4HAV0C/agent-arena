@@ -190,6 +190,19 @@ export function restartReplay() { const d = s.data; if (!d) return; s.tReal = 0;
 export function setReplaySpeed(k: SpeedKey) { s = { ...s, speedKey: k }; emit(); syncReplayUrl(); }
 export function setReplayCompress(on: boolean) { s = { ...s, compress: on }; emit(); syncReplayUrl(); }
 
+// A replay link opened inside the loaded app (hash change, not a fresh load) re-initialises the replay.
+function onHashChange() {
+  const p = readParams();
+  const id = uuidOrNull(p.get('run'));
+  if (p.get('replay') !== '1' || !id) return;
+  if (s.wanted && s.runId === id && s.status !== 'idle' && s.status !== 'error') return;
+  const sp = p.get('speed');
+  s = { ...s, speedKey: SPEEDS.some((x) => x.key === sp) ? (sp as SpeedKey) : 'auto', compress: p.get('c') !== '0' };
+  const t = p.get('t') !== null && Number.isFinite(Number(p.get('t'))) ? Number(p.get('t')) : null;
+  startReplay(id, { t });
+}
+if (typeof window !== 'undefined') window.addEventListener('hashchange', onHashChange);
+
 // ---------- hooks ----------
 export const useReplayFrame = () => useSyncExternalStore(subscribe, () => frame);
 export const useReplayClock = () => useSyncExternalStore(subscribe, () => clock);
