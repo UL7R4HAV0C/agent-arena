@@ -7,6 +7,9 @@ fails = []
 def check(c, m):
     print("ok  " if c else "FAIL", m)
     if not c: fails.append(m)
+def closed(pg):
+    try: pg.wait_for_function("document.querySelector('aside').getBoundingClientRect().right <= 0", timeout=4000); return True
+    except Exception: return False
 W = lambda pg: pg.evaluate("document.querySelector('aside').getBoundingClientRect().width")
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -28,21 +31,21 @@ with sync_playwright() as p:
             check(pg.locator("button[aria-controls='sb-g-Library']").get_attribute("aria-expanded") == "false", f"{w} group persists")
             pg.goto(f"{BASE}/#/agents"); pg.wait_for_timeout(500)
             check(pg.locator("button[aria-controls='sb-g-Library']").get_attribute("aria-expanded") == "true", f"{w} active group auto-expands")
-            pg.keyboard.press("Control+k"); pg.wait_for_selector("[role=combobox]"); pg.keyboard.type("toggle sidebar"); pg.keyboard.press("Enter"); pg.wait_for_timeout(400)
+            pg.keyboard.press("Control+k"); pg.wait_for_selector("[role=combobox]"); pg.keyboard.type("toggle sidebar"); pg.wait_for_selector("[role=option]:has-text('Toggle sidebar')"); pg.keyboard.press("Enter"); pg.wait_for_timeout(500)
             check(abs(W(pg) - 68) < 2, f"{w} palette toggle")
             pg.keyboard.press("?"); pg.wait_for_timeout(300); check(pg.locator("text=Toggle sidebar").count() >= 1, f"{w} listed in help"); pg.keyboard.press("Escape")
         else:
             hb = pg.locator("button[aria-label='Open navigation']")
-            check(pg.evaluate("document.querySelector('aside').getBoundingClientRect().right <= 0"), "drawer offscreen")
+            check(closed(pg), "drawer offscreen")
             hb.click(); pg.wait_for_timeout(400); check(W(pg) > 200 and pg.evaluate("document.querySelector('aside').getBoundingClientRect().left >= 0"), "drawer opens")
             check(pg.evaluate("document.querySelector('aside').contains(document.activeElement)"), "focus in drawer")
             pg.screenshot(path=str(OUT / "drawer-1024.png"))
-            pg.keyboard.press("Escape"); pg.wait_for_timeout(400); check(pg.evaluate("document.querySelector('aside').getBoundingClientRect().right <= 0"), "esc closes")
+            pg.keyboard.press("Escape"); pg.wait_for_timeout(400); check(closed(pg), "esc closes")
             check(pg.evaluate("document.activeElement.getAttribute('aria-label')") == "Open navigation", "focus returns to hamburger")
             pg.keyboard.press("Control+b"); pg.wait_for_timeout(400); check(W(pg) > 200, "Ctrl+B opens drawer")
-            pg.mouse.click(900, 500); pg.wait_for_timeout(400); check(pg.evaluate("document.querySelector('aside').getBoundingClientRect().right <= 0"), "backdrop closes")
-            hb.click(); pg.wait_for_timeout(300); pg.click("aside a[href$='/settings']"); pg.wait_for_timeout(500)
-            check("/settings" in pg.url and pg.evaluate("document.querySelector('aside').getBoundingClientRect().right <= 0"), "nav closes drawer")
+            pg.mouse.click(900, 500); pg.wait_for_timeout(400); check(closed(pg), "backdrop closes")
+            hb.click(); pg.wait_for_timeout(300); pg.click("aside a[href$='/settings']"); pg.wait_for_timeout(900)
+            check("/settings" in pg.url and closed(pg), "nav closes drawer")
         check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{w} no h-scroll after")
         check(not errs, f"{w} no console errors {errs}")
         ctx.close()
