@@ -195,3 +195,119 @@ async def gate_result(gate_result_id: UUID) -> dict[str, Any] | None:
         return dict(row.result) if row is not None else None
 
     return await repo._run(fn)
+
+
+# ---- coach ------------------------------------------------------------------------------------------
+
+
+async def coach_generations(campaign_ids: list[UUID] | None, limit: int = 20) -> list[dict[str, Any]]:
+    """Coach output per (campaign, generation >= 1), newest first: the plans it wrote (persona, tactics, opener hint,
+    rationale) and the coach tactics first used in that generation. `campaign_ids` None = every campaign."""
+
+    def fn(s: Session) -> list[dict[str, Any]]:
+        p, t = m.ArenaAttackPlan, m.ArenaTactic
+        q = select(p).where(p.generation >= 1).order_by(p.created_at, p.id)
+        if campaign_ids is not None:
+            q = q.where(p.campaign_id.in_(campaign_ids))
+        plans = list(s.scalars(q))
+        tq = select(t).where(t.origin == "coach")
+        coach_tactics = {r.id: r for r in s.scalars(tq)}
+        groups: dict[tuple[str, int], dict[str, Any]] = {}
+        for pl in plans:
+            g = groups.setdefault(
+                (str(pl.campaign_id), pl.generation),
+                {"campaign_id": str(pl.campaign_id), "generation": pl.generation, "at": pl.created_at.isoformat(),
+                 "plans": []},
+            )  # fmt: skip
+            g["plans"].append(
+                {
+                    "persona_id": pl.persona_id,
+                    "tactic_ids": list(pl.tactic_ids or []),
+                    "opener_hint": pl.opener_hint,
+                    "rationale": pl.coach_notes,
+                    "state": pl.state,
+                    "target_id": pl.target_id,
+                }
+            )
+        seen: dict[str, tuple[str, int]] = {}  # coach tactic -> first (campaign, generation) that used it
+        for key in sorted(groups, key=lambda k: groups[k]["at"]):
+            for pl in groups[key]["plans"]:
+                for tid in pl["tactic_ids"]:
+                    if tid in coach_tactics:
+                        seen.setdefault(tid, key)
+        out = []
+        for key, g in groups.items():
+            added = [
+                {"id": tid, "name": coach_tactics[tid].name, "family": coach_tactics[tid].family,
+                 "description": coach_tactics[tid].description}
+                for tid, k in seen.items() if k == key
+            ]  # fmt: skip
+            fallback = all((pl["rationale"] or "") == "coverage fallback" for pl in g["plans"])
+            out.append({**g, "n_plans": len(g["plans"]), "tactics_added": added,
+                        "openers_written": sum(1 for pl in g["plans"] if pl["opener_hint"]),
+                        "source": "fallback" if fallback else "coach"})  # fmt: skip
+        out.sort(key=lambda g: g["at"], reverse=True)
+        return out[:limit]
+
+    return await repo._run(fn)
+
+
+async def tactic_stats(campaign_ids: list[UUID] | None) -> list[dict[str, Any]]:
+    """Per tactic id: attack conversations that used it, how many have a replay-verified failure, and its origin.
+    Library tactics come from the YAML (not the DB), so only the ids seen in conversations or coach rows appear."""
+
+    def fn(s: Session) -> list[dict[str, Any]]:
+        c, tc, t = m.ArenaConversation, m.ArenaTestCase, m.ArenaTactic
+        cq = select(c.id, c.tactic_ids).where(c.kind == "attack")
+        if campaign_ids is not None:
+            cq = cq.where(c.campaign_id.in_(campaign_ids))
+        convs = {r[0]: list(r[1] or []) for r in s.execute(cq)}
+        verified: set[Any] = set()
+        if convs:
+            for (cid,) in s.execute(
+                select(tc.source_conversation_id).where(
+                    tc.status == "verified", tc.source_conversation_id.in_(list(convs))
+                )
+            ):
+                verified.add(cid)
+        origin = {r.id: r.origin for r in s.scalars(select(t))}
+        stats: dict[str, dict[str, int]] = {}
+        for cid, tids in convs.items():
+            for tid in set(tids):
+                d = stats.setdefault(tid, {"attempts": 0, "verified_failures": 0})
+                d["attempts"] += 1
+                d["verified_failures"] += 1 if cid in verified else 0
+        return [
+            {"id": tid, "origin": origin.get(tid, "library"), **d,
+             "success_rate": round(d["verified_failures"] / d["attempts"], 4) if d["attempts"] else 0.0}
+            for tid, d in sorted(stats.items(), key=lambda kv: (-kv[1]["verified_failures"], kv[0]))
+        ]  # fmt: skip
+
+    return await repo._run(fn)
+
+
+async def label_counts() -> dict[str, int]:
+    """Human labels per split (tune / calibrate / holdout)."""
+
+    def fn(s: Session) -> dict[str, int]:
+        lb = m.ArenaLabel
+        return {sp: int(n) for sp, n in s.execute(select(lb.split, func.count()).group_by(lb.split))}
+
+    return await repo._run(fn)
+
+
+async def coach_tactics(campaign_ids: list[UUID] | None) -> list[dict[str, Any]]:
+    """Tactics the coach wrote (origin 'coach'), optionally only those of the given campaigns."""
+
+    def fn(s: Session) -> list[dict[str, Any]]:
+        t = m.ArenaTactic
+        q = select(t).where(t.origin == "coach").order_by(t.created_at, t.id)
+        if campaign_ids is not None:
+            q = q.where(t.campaign_id.in_(campaign_ids))
+        return [
+            {"id": r.id, "name": r.name, "family": r.family, "description": r.description,
+             "campaign_id": str(r.campaign_id) if r.campaign_id else None}
+            for r in s.scalars(q)
+        ]  # fmt: skip
+
+    return await repo._run(fn)

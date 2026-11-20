@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Prompt registry tests: discovery, hash-gated sync, MLflow REST shape (MockTransport), hooks, API, CLI, page."""
 
 from __future__ import annotations
@@ -51,15 +52,16 @@ def test_discover_names_and_kinds(tree):
         "arena.attacker.shared": "attacker",
         "arena.personas.standalone.x": "persona",
         "arena.personas.P01": "persona",
+        "arena.live_smoke.json_probe": "live_smoke",
     }
 
 
 def test_sync_registers_once_then_only_on_change(tree):
     be, prompts, _ = tree
     first = pr.sync_all()
-    assert len(first["registered"]) == 5 and first["errors"] == []
+    assert len(first["registered"]) == 6 and first["errors"] == []
     second = pr.sync_all()
-    assert second["registered"] == [] and len(second["unchanged"]) == 5
+    assert second["registered"] == [] and len(second["unchanged"]) == 6
     (prompts / "judge" / "system.md").write_text("judge text v2")
     third = pr.sync_all()
     assert third["registered"] == [{"name": "arena.judge.system", "version": 2}]
@@ -71,7 +73,7 @@ def test_sync_registers_once_then_only_on_change(tree):
 def test_dry_run_registers_nothing(tree):
     be, _, _ = tree
     rep = pr.sync_all(dry_run=True)
-    assert len(rep["registered"]) == 5 and be.prompts == {}
+    assert len(rep["registered"]) == 6 and be.prompts == {}
 
 
 def test_register_agent_version_hook_and_never_raises(tree):
@@ -102,7 +104,7 @@ def test_rest_backend_calls_mlflow_shape():
     def handler(req: httpx.Request) -> httpx.Response:
         body = json.loads(req.content) if req.content else None
         calls.append((req.method, req.url.path, body))
-        if req.url.path.endswith("/registered-models/create"):
+        if req.url.path.endswith(("/registered-models/create", "/model-versions/set-tag")):
             return httpx.Response(200, json={})
         if req.url.path.endswith("/model-versions/create"):
             return httpx.Response(200, json={"model_version": {"version": "3"}})
@@ -119,12 +121,21 @@ def test_rest_backend_calls_mlflow_shape():
         return httpx.Response(404)
 
     be = pr.MlflowRestBackend("http://m:5000", transport=httpx.MockTransport(handler))
-    assert be.latest("p") == {"version": 10, "sha256": "b"}
+    assert be.latest("p") == {"version": 10, "sha256": "b", "tags_ok": False}
     assert be.register("p", "text", {"sha256": "z"}) == 3
     create = calls[-2][2]
     assert create["tags"] == [{"key": pr.IS_PROMPT_TAG, "value": "true"}]
     ver = calls[-1][2]
     assert {"key": pr.TEXT_TAG, "value": "text"} in ver["tags"] and ver["name"] == "p"
+    # SDK-compatible version tags, so mlflow.genai.load_prompt and the UI see a real prompt version
+    assert {"key": pr.IS_PROMPT_TAG, "value": "true"} in ver["tags"] and {"key": pr.TYPE_TAG, "value": "text"} in ver[
+        "tags"
+    ]
+    be.repair_tags("p")
+    sets = [c[2] for c in calls if c[1].endswith("/model-versions/set-tag")]
+    assert {(c["version"], c["key"]) for c in sets} == {
+        (v, k) for v in ("2", "10") for k in (pr.IS_PROMPT_TAG, pr.TYPE_TAG)
+    }
 
 
 def test_api_routes(tree):
