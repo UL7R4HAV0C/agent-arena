@@ -24,6 +24,7 @@ logged.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -290,11 +291,11 @@ async def triage_open_clusters(
     found = await repo_clusters.list_clusters(scope=scope, target_id=target_id, status="open", eval_run_id=eval_run_id)
     todo = [c for c in found if not c.triage_note]
     todo.sort(key=lambda c: (-SEVERITY_WEIGHT[c.severity], -c.size))
-    done = 0
-    for c in todo[:limit]:
-        await write_triage(c)
-        done += 1
-    return done
+    chosen = todo[:limit]
+    # Clusters are independent (own prompt, own row): triage them concurrently. Measured on a live gate: 20 serial
+    # judge calls took ~28 s; the global RPM bucket and the provider's 429 backoff still bound the load.
+    await asyncio.gather(*(write_triage(c) for c in chosen))
+    return len(chosen)
 
 
 async def after_run(eval_run_id: UUID) -> int:

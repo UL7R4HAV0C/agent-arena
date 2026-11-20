@@ -387,6 +387,30 @@ def test_triage_open_clusters_limit_order_and_idempotence(db, monkeypatch):
     run(go())
 
 
+def test_triage_open_clusters_runs_clusters_concurrently(db, monkeypatch):
+    """Triage calls of independent clusters overlap (a live gate spent ~28 s on 20 serial calls)."""
+
+    async def go():
+        rid, _, _ = await seed_run()
+        await cl.cluster_eval_failures(rid)
+        live = 0
+        peak = 0
+
+        async def slow(cluster):
+            nonlocal live, peak
+            live += 1
+            peak = max(peak, live)
+            await asyncio.sleep(0.05)
+            live -= 1
+            return cluster
+
+        monkeypatch.setattr(cl, "write_triage", slow)
+        assert await cl.triage_open_clusters("eval", eval_run_id=rid) == 2
+        assert peak == 2
+
+    run(go())
+
+
 def test_fake_mode_run_has_labels_and_notes(db):
     """Real FakeLLM (its default judge reply is not a triage object): the report still gets label and note."""
 

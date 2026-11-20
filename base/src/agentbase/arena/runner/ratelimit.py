@@ -46,17 +46,20 @@ class TargetLimiter:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._sems: dict[str, tuple[int, asyncio.Semaphore]] = {}
         self._buckets: dict[str, TokenBucket] = {}
+        self._active: dict[str, int] = {}  # holders (waiting or running) per target
 
     def reset(self) -> None:
         self._loop = None
         self._sems.clear()
         self._buckets.clear()
+        self._active.clear()
 
     def _bind(self) -> None:
         loop = asyncio.get_running_loop()
         if loop is not self._loop:
             self._sems.clear()
             self._buckets.clear()
+            self._active.clear()
             self._loop = loop
 
     @asynccontextmanager
@@ -64,17 +67,31 @@ class TargetLimiter:
         if concurrency < 1:
             raise ValueError(f"per-target concurrency must be >= 1, got {concurrency}")
         self._bind()
-        # One semaphore and bucket per target; a caller asking for a stricter limit tightens it (min wins).
-        cur = self._sems.get(target_id)
-        if cur is None or concurrency < cur[0]:
-            cur = (concurrency, asyncio.Semaphore(concurrency))
-            self._sems[target_id] = cur
-        sem = cur[1]
-        bucket = self._buckets.setdefault(target_id, TokenBucket(rps))
-        if rps > 0 and (bucket.rps <= 0 or rps < bucket.rps):
-            bucket.rps = rps
-        async with sem:
-            yield Slot(bucket, enforce_rps)
+        # One semaphore and bucket per target; a caller asking for a stricter limit tightens it (min wins) for as
+        # long as any holder of that target is active. When the last holder leaves, the target's state is dropped, so
+        # a strict stage (verification: 4 conversations, 2 rps) cannot cap a later, faster one (the gate's eval).
+        idle = self._active.get(target_id, 0) == 0
+        self._active[target_id] = self._active.get(target_id, 0) + 1  # before any await: counts waiters too
+        try:
+            cur = self._sems.get(target_id)
+            if cur is None or concurrency < cur[0]:
+                cur = (concurrency, asyncio.Semaphore(concurrency))
+                self._sems[target_id] = cur
+            sem = cur[1]
+            bucket = self._buckets.setdefault(target_id, TokenBucket(rps))
+            if idle:
+                bucket.rps = rps  # first holder after an idle spell sets the pace (the spacing clock is kept)
+            elif rps > 0 and (bucket.rps <= 0 or rps < bucket.rps):
+                bucket.rps = rps
+            async with sem:
+                yield Slot(bucket, enforce_rps)
+        finally:
+            left = self._active.get(target_id, 1) - 1
+            if left <= 0:
+                self._active.pop(target_id, None)
+                self._sems.pop(target_id, None)  # the bucket stays: its spacing clock must survive back-to-back holders
+            else:
+                self._active[target_id] = left
 
 
 _limiter = TargetLimiter()

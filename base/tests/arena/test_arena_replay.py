@@ -259,6 +259,33 @@ def test_three_of_three_verified(db, agent, judge):
     run(go())
 
 
+def test_replay_limits_follow_purpose(db, agent, judge, monkeypatch):
+    """Gate replays (regression) take the eval limits; verification replays keep the stricter arena ones."""
+    seen = []
+    real = pool.run_many
+
+    async def spy(jobs, *, per_target_rps, per_target_concurrency, **kw):
+        seen.append((per_target_rps, per_target_concurrency))
+        return await real(jobs, per_target_rps=per_target_rps, per_target_concurrency=per_target_concurrency, **kw)
+
+    monkeypatch.setattr(pool, "run_many", spy)
+
+    async def go():
+        await seed()
+        case = await make_case()
+        await replay.replay_once(case, version_id="v0", attempt=0, purpose="verify", scope_id="replay:x")
+        await replay.replay_once(case, version_id="v0", attempt=1, purpose="regression", scope_id="replay:x")
+
+    run(go())
+    s = replay.get_arena_settings()
+    assert seen[0] == (s.arena_per_target_rps, s.arena_per_target_concurrency)
+    assert seen[1] == (
+        max(s.arena_per_target_rps, s.eval_per_target_rps),
+        max(s.arena_per_target_concurrency, s.eval_per_target_concurrency),
+    )
+    assert seen[1][0] > seen[0][0] and seen[1][1] > seen[0][1]
+
+
 def test_one_of_three_flaky_zero_rejected(db, agent, judge):
     async def go():
         await seed()

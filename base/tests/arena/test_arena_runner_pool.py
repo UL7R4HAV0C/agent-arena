@@ -343,17 +343,52 @@ async def _save(spec, status, reason=None):
     return c
 
 
-def test_limiter_keys_by_target_and_takes_stricter_limit():
+def test_limiter_keys_by_target_and_takes_stricter_limit_while_held():
     async def go():
         lim = TargetLimiter()
+        seen = {}
         async with lim.slot("t", 10.0, 4):
+            async with lim.slot("t", 2.0, 2):
+                async with lim.slot("t", 50.0, 8):
+                    seen["rps"], seen["conc"] = lim._buckets["t"].rps, lim._sems["t"][0]
+            async with lim.slot("u", 7.0, 3):
+                seen["other"] = (lim._buckets["u"].rps, lim._sems["u"][0])
+        return lim, seen
+
+    lim, seen = asyncio.run(go())
+    assert seen["rps"] == 2.0 and seen["conc"] == 2
+    assert seen["other"] == (7.0, 3)  # keyed by target
+    assert not lim._sems and not lim._active
+
+
+def test_limiter_stricter_limit_does_not_outlive_its_holders():
+    """A strict stage (verification: 4 / 2 rps) must not cap a later faster one (the gate's eval: 8 / 6 rps)."""
+
+    async def go():
+        lim = TargetLimiter()
+        async with lim.slot("t", 2.0, 4):
             pass
-        async with lim.slot("t", 2.0, 2):
-            pass
-        async with lim.slot("t", 50.0, 8):
-            pass
+        async with lim.slot("t", 6.0, 8):
+            return lim._buckets["t"].rps, lim._sems["t"][0]
+
+    assert asyncio.run(go()) == (6.0, 8)
+
+
+def test_limiter_state_is_dropped_when_a_waiter_is_cancelled():
+    async def go():
+        lim = TargetLimiter()
+
+        async def hold():
+            async with lim.slot("t", 0.0, 1):
+                await asyncio.sleep(0.2)
+
+        a = asyncio.create_task(hold())
+        await asyncio.sleep(0)
+        b = asyncio.create_task(hold())  # waits on the semaphore
+        await asyncio.sleep(0.01)
+        b.cancel()
+        await asyncio.gather(a, b, return_exceptions=True)
         return lim
 
     lim = asyncio.run(go())
-    # asyncio.run ended the loop, but the state we inspect was built in it
-    assert lim._buckets["t"].rps == 2.0 and lim._sems["t"][0] == 2
+    assert not lim._active and not lim._sems

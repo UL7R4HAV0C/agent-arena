@@ -175,11 +175,14 @@ async def replay_once(
     )
     settings = get_arena_settings()
     turns = list(script.attacker_turns)
-    results = await pool.run_many(
-        [(spec, lambda: ScriptSource(turns))],
-        per_target_rps=settings.arena_per_target_rps,
-        per_target_concurrency=settings.arena_per_target_concurrency,
-    )
+    # Gate replays (purpose "regression") are eval work: they take the eval limits, like the eval conversations.
+    # Verification replays keep the stricter arena defaults.
+    if purpose == "regression":
+        rps = max(settings.arena_per_target_rps, settings.eval_per_target_rps)
+        conc = max(settings.arena_per_target_concurrency, settings.eval_per_target_concurrency)
+    else:
+        rps, conc = settings.arena_per_target_rps, settings.arena_per_target_concurrency
+    results = await pool.run_many([(spec, lambda: ScriptSource(turns))], per_target_rps=rps, per_target_concurrency=conc)
     conv = results[0]
     has_reply = conv.status in (ConversationStatus.COMPLETED, ConversationStatus.TIMEOUT) and any(
         t.role.value == "agent" for t in conv.turns

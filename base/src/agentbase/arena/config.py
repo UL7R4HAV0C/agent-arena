@@ -106,7 +106,7 @@ class ArenaSettings(BaseSettings):
     arena_per_target_rps: float = 2.0
     arena_turn_timeout_s: int = 30
     arena_max_turns: int = 10
-    arena_llm_rpm: int = 240  # was 60: the global bucket capped the gate's judge calls at ~65/min
+    arena_llm_rpm: int = 480  # per process (arena and agents each have a bucket); 60 -> 240 -> 480
     arena_budget_calls_per_hour: int = 4000
 
     # Verification and judging.
@@ -139,7 +139,7 @@ class ArenaSettings(BaseSettings):
     # (Measured live: serial judging was ~45% of a 60-item run, and 4 conversations at a time ~45% more.)
     eval_per_target_concurrency: int = 8
     eval_per_target_rps: float = 6.0
-    eval_judge_concurrency: int = 6
+    eval_judge_concurrency: int = 16  # 6 -> 16: judging 260 calls took ~100 s at 6 in flight (p50 0.9 s, p95 7.8 s)
     segment_min_delta: float = 0.10
     # Readiness verdict: consecutive clean attack rounds needed and the minimum golden pass rate.
     readiness_clean_rounds: int = 2
