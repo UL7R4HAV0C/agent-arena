@@ -36,7 +36,7 @@ export default function ComparePage() {
   let body;
   if (runs.isLoading) body = <Card><Loading label="Loading runs" /></Card>;
   else if (count < 2 && !ok) body = <Card><Empty icon={<GitCompareArrows size={20} />} title="You need two runs to compare">{count === 0 ? 'No run has been started yet.' : 'Only one run exists so far.'} Start another run, then pick the two here.</Empty></Card>;
-  else if (!a || !b) body = <Card><Empty icon={<GitCompareArrows size={20} />} title="Pick two runs">Run A is the baseline and run B is the one you want to judge against it. Typical use: a run on the original prompt against a run on the patched version.</Empty></Card>;
+  else if (!a || !b) body = <Card><Empty compact icon={<GitCompareArrows size={20} />} title="Pick two runs">Run A is the baseline and run B is the one you want to judge against it. Typical use: a run on the original prompt against a run on the patched version.</Empty></Card>;
   else if (!ok) body = <Card><ErrorState title="Not a valid run id" error="The a and b values in the address must be run ids. Pick the runs from the lists above." /></Card>;
   else if (q.isLoading) body = <Card><Loading label="Comparing the two runs" /></Card>;
   else if (q.error) body = <Card><ErrorState error={q.error} onRetry={() => void q.refetch()} title="Could not compare these runs" /></Card>;

@@ -104,7 +104,7 @@ export default function LivePage() {
         </div>
       )}
 
-      {!r.replaying && <div className="mb-[18px]"><RunControls run={run} refresh={r.refresh} /></div>}
+      {!r.replaying && !TERMINAL_RUN_STATUSES.includes(run.status) && <div className="mb-[18px]"><RunControls run={run} refresh={r.refresh} /></div>}
 
       <div className="rise mb-[18px] flex flex-col gap-[18px]">
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">

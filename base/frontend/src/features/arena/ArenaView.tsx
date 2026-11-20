@@ -127,7 +127,7 @@ export default function ArenaView() {
         </div>
         {err ? <ErrorState error={err} onRetry={() => { void campaign.refetch(); void convs.refetch(); }} /> : (
           <>
-            <div className={`grid gap-4 ${selected.size >= 3 ? 'grid-cols-[repeat(auto-fill,minmax(330px,1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(330px,1fr))]'}`}>
+            <div className={`grid gap-4 ${selected.size >= 3 ? 'grid-cols-[repeat(auto-fill,minmax(400px,1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(330px,1fr))]'}`}>
               {all.filter((p) => selected.has(p.id)).map((p) => (
                 <PersonaCard key={p.id} persona={p} conv={byPersona.get(p.id)} row={rowOf.get(p.id)} selected live={live} ruleText={ruleText}
                   onOpen={() => { const c = byPersona.get(p.id); if (c) setOpenId(c.id); else setOpenId(null); }} />

@@ -4,9 +4,18 @@ import { ApiError } from '../../api/client';
 import { Button } from './Button';
 import { cn } from '../../lib/cn';
 
-export function Empty({ icon, title, children, action, className }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
+export function Empty({ icon, title, children, action, className, compact }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string; compact?: boolean }) {
+  if (compact) {
+    return (
+      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3', className)}>
+        <div className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-accent-ink">{icon ?? <Inbox size={17} />}</div>
+        <div className="min-w-0 flex-1 basis-[220px]"><h2 className="mb-0.5 text-[15px]">{title}</h2>{children && <p className="m-0 max-w-[62ch] text-[13px] text-ink-soft">{children}</p>}</div>
+        {action && <div className="ml-auto shrink-0">{action}</div>}
+      </div>
+    );
+  }
   return (
-    <div className={cn('px-6 py-12 text-center', className)}>
+    <div className={cn(className?.includes('py-') ? 'px-6 text-center' : 'px-6 py-9 text-center', className)}>
       <div className="mb-3.5 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-accent-tint text-accent-ink">{icon ?? <Inbox size={20} />}</div>
       <h2 className="mb-1.5 text-[17px]">{title}</h2>
       {children && <p className="mx-auto mb-4 max-w-[46ch] text-sm text-ink-soft">{children}</p>}

@@ -19,7 +19,7 @@ function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; atte
   return (
     <Card tag="Persona outcomes" label={version ? `the saved attacks replayed on ${version}` : 'the saved attacks replayed on the patch'}>
       {!fromEvents.rows && stored.isLoading ? <Loading label="Loading regression" /> : !rows.length ? (
-        <Empty title="No per-persona rows" className="py-6">{attempt.regression ? `The server counted ${attempt.regression.fixed} fixed, ${attempt.regression.still_failing} still failing, ${attempt.regression.newly_broken} newly broken${attempt.regression.review ? `, ${attempt.regression.review} needing review` : ''} but kept no per-persona rows.` : 'The regression has not produced rows for this attempt.'}</Empty>
+        <Empty compact title="No per-persona rows">{attempt.regression ? `The server counted ${attempt.regression.fixed} fixed, ${attempt.regression.still_failing} still failing, ${attempt.regression.newly_broken} newly broken${attempt.regression.review ? `, ${attempt.regression.review} needing review` : ''} but kept no per-persona rows.` : 'The regression has not produced rows for this attempt.'}</Empty>
       ) : (
         <>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">
@@ -48,7 +48,7 @@ function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; atte
 function GateCard({ round, attempt }: { round: RoundSummary; attempt: AttemptSummary }) {
   const g = attempt.gate;
   const [all, setAll] = useState(false);
-  if (!g) return <Card tag="gate" label={`${attempt.patch_version ?? 'no patch'} · round ${round.round}`}><Empty title="No gate result for this attempt" className="py-6">{DECISION_TEXT[attempt.decision ?? ''] ?? (attempt.promoted ? 'Promoted.' : 'The gate has not run for this attempt yet.')}</Empty></Card>;
+  if (!g) return <Card tag="gate" label={`${attempt.patch_version ?? 'no patch'} · round ${round.round}`}><Empty compact title="No gate result for this attempt">{DECISION_TEXT[attempt.decision ?? ''] ?? (attempt.promoted ? 'Promoted.' : 'The gate has not run for this attempt yet.')}</Empty></Card>;
   const tone = g.status === 'pass' ? 'good' : g.status === 'fail' ? 'flagged' : 'amber';
   const reasons = normalizeReasons(g.reasons);
   const groups = groupGateReasons(reasons);
@@ -75,15 +75,17 @@ export function AttemptView({ round, attempt, events }: { round: RoundSummary; a
   const evalRunId = attempt.gate?.eval_run_id ?? null;
   return (
     <>
-      <GateCard round={round} attempt={attempt} />
-      <PersonaOutcomes round={round} attempt={attempt} events={events} />
+      <div className="grid items-start gap-[18px] min-[1280px]:grid-cols-2">
+        <GateCard round={round} attempt={attempt} />
+        <PersonaOutcomes round={round} attempt={attempt} events={events} />
+      </div>
       {evalRunId ? (
         <>
           <PassRateStory evalRunId={evalRunId} events={events} round={round.round} />
           <div className="grid items-start gap-[18px] min-[1500px]:grid-cols-[minmax(280px,340px)_1fr]"><GoldenGauge evalRunId={evalRunId} /><BootstrapTable evalRunId={evalRunId} /></div>
           <SegmentTests evalRunId={evalRunId} />
         </>
-      ) : <Card tag="Evaluation" label="patched vs original, by group"><Empty title="No evaluation for this attempt" className="py-6">The gate did not reference an evaluation run, so there are no statistics to show.</Empty></Card>}
+      ) : <Card tag="Evaluation" label="patched vs original, by group"><Empty compact title="No evaluation for this attempt">The gate did not reference an evaluation run, so there are no statistics to show.</Empty></Card>}
     </>
   );
 }

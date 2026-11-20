@@ -52,7 +52,7 @@ export function Card({ tag, tagTone = 'neutral', label, actions, children, class
 /** Stat chip: big mono number + label (+ small detail). */
 export function Stat({ value, label, detail, tone, className, title }: { value: ReactNode; label: ReactNode; detail?: ReactNode; tone?: 'accent' | 'good' | 'bad'; className?: string; title?: string }) {
   return (
-    <div title={title} className={cn('flex items-baseline gap-[9px] rounded-chip border border-line bg-surface px-[18px] py-3 shadow-chip transition duration-200 ease-ease hover:-translate-y-0.5 hover:shadow-lift', className)}>
+    <div title={title} className={cn('flex flex-wrap items-baseline gap-x-[9px] gap-y-0.5 rounded-chip border border-line bg-surface px-[18px] py-3 shadow-chip transition duration-200 ease-ease hover:-translate-y-0.5 hover:shadow-lift', className)}>
       <span className={cn('font-mono text-[19px] font-semibold tracking-tight', tone === 'accent' && 'text-accent-ink', tone === 'good' && 'text-good', tone === 'bad' && 'text-flagged')}>{value}</span>
       <span className="text-[12.5px] text-ink-soft">{label}</span>
       {detail && <span className="ml-0.5 font-mono text-[11.5px] text-ink-faint">{detail}</span>}
@@ -60,4 +60,4 @@ export function Stat({ value, label, detail, tone, className, title }: { value: 
   );
 }
 
-export const StatRow = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('mb-6 flex flex-wrap gap-3', className)}>{children}</div>;
+export const StatRow = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('mb-6 grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3', className)}>{children}</div>;

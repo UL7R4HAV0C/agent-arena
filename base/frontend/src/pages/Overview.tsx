@@ -52,8 +52,10 @@ export default function OverviewPage() {
       <div className="rise flex flex-col gap-[18px]">
         {chartCard}
         <AgentsSummary />
-        {recapId && <LatestRecap runId={recapId} onOpen={select} />}
-        <RecentRuns activeId={runId} onSelect={select} />
+        <div className="grid items-start gap-[18px] min-[1280px]:grid-cols-[7fr_5fr]">
+          {recapId && <LatestRecap runId={recapId} onOpen={select} />}
+          <RecentRuns activeId={runId} onSelect={select} />
+        </div>
         <HowItWorks />
       </div>
     </Page>

@@ -27,7 +27,7 @@ function KillIndicator() {
   if (!s.data) return null;
   return s.data.killed
     ? <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch engaged: open settings"><Chip tone="crit" icon={<OctagonX size={12} />}>KILL ON</Chip></Link>
-    : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1500px]:hidden"><span className="text-good">LLM live</span></Chip></Link>;
+    : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1700px]:hidden"><span className="text-good">LLM live</span></Chip></Link>;
 }
 
 /** Run total (all activities) next to the arena-only cap. Red only when the arena count itself is above the cap. */
@@ -79,7 +79,7 @@ export function AppShell() {
       <a href="#main-content" className="absolute -left-[999px] top-2 z-[100] rounded-lg bg-accent px-3.5 py-2 text-white focus:left-2">Skip to content</a>
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><div className="ambient-blob absolute -right-[18vw] -top-[20vw] h-[46vw] w-[46vw] rounded-full blur-[70px]" style={{ background: 'radial-gradient(circle, rgba(0,113,227,0.08), transparent 70%)' }} /></div>
 
-      <header className="sticky top-0 z-[12] flex h-16 items-center gap-4 border-b border-line bg-surface px-7 max-[900px]:gap-3 max-[900px]:px-3.5">
+      <header className="sticky top-0 z-[12] flex h-16 items-center gap-4 border-b border-line bg-surface px-7 min-[1280px]:px-12 max-[900px]:gap-3 max-[900px]:px-3.5">
         <Link to="/overview" aria-label="Agent Arena home" className="flex shrink-0 items-center gap-2.5 text-ink no-underline">
           <div aria-hidden className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-accent text-white"><Swords size={15} /></div>
           <div className="font-display text-[16.5px] font-bold tracking-tight">Agent Arena</div>
@@ -97,7 +97,7 @@ export function AppShell() {
       <div className="sticky top-16 z-[11]">
         <ReplayBar />
         {run && (
-          <div className="flex min-h-[46px] flex-wrap items-center gap-3.5 border-b border-line bg-surface px-7 py-2 text-[12.5px] max-[900px]:px-3.5">
+          <div className="flex min-h-[46px] flex-wrap items-center gap-3.5 border-b border-line bg-surface px-7 py-2 text-[12.5px] min-[1280px]:px-12 max-[900px]:px-3.5">
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
@@ -133,7 +133,7 @@ export function AppShell() {
           The run ends at its current point. Findings and versions created so far are kept, but no further rounds will start. A stopped run cannot be resumed.
         </ConfirmModal>
       )}
-      <main id="main-content" className="relative mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
+      <main id="main-content" className="relative mx-auto w-full max-w-[1600px] px-8 pb-[90px] min-[1280px]:px-12 pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
     </GlobalUiProvider>
   );
 }

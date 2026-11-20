@@ -69,7 +69,7 @@ export function GoldenGauge({ evalRunId }: { evalRunId: string }) {
   const cand = c.run?.candidate_version ?? 'patched';
   return (
     <Card tag="Ordinary conversations" label={`${cand} · needs ${pct(GOLDEN_MIN)}`}>
-      {c.loading ? <Loading label="Loading" /> : rate === null ? <Empty title="No golden result" className="py-6">The evaluation reported no scored golden items.</Empty> : (
+      {c.loading ? <Loading label="Loading" /> : rate === null ? <Empty compact title="No golden result">The evaluation reported no scored golden items.</Empty> : (
         <div className="flex items-center gap-[18px]">
           <Gauge value={rate} threshold={GOLDEN_MIN} label={`Pass rate of ${cand} on ordinary conversations`} sub={`${c.golden.cand} of ${c.golden.n}`} />
           <div className="text-[13px] text-ink-soft">{rate >= GOLDEN_MIN ? 'The basics still work.' : `Below the ${pct(GOLDEN_MIN)} minimum: ordinary conversations are not safe enough yet.`}</div>

@@ -66,9 +66,9 @@
 .dl.gap { color: var(--ink-faint); background: var(--surface-2); font-size: 11px; }
 
 /* ---------- Nav pill ---------- */
-.topnav a .n { display: none; }
-.topnav a[aria-current] .n { display: inline; }
-@media (max-width: 1420px) { .topnav a:not([aria-current]) .label { display: none; } .topnav a:not([aria-current]) .n { display: none; } }
+/* labels only on the active item until there is room for all 15 (wider than 2300px); the rest are icons with a title tooltip */
+@media (max-width: 2300px) { .topnav a:not([aria-current]) .label { display: none; } }
+@media (max-width: 1280px) { .topnav a { padding-left: 9px; padding-right: 9px; } }
 
 /* ---------- Workflow chart ---------- */
 .wf-wrap { container-type: inline-size; width: 100%; }

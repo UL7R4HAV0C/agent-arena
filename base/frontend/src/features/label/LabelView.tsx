@@ -100,19 +100,13 @@ export function LabelView() {
 
       <div className="rise-item grid items-start gap-5 [grid-template-columns:minmax(0,5fr)_minmax(0,6fr)] max-[1100px]:grid-cols-1">
         <div className="min-w-0 space-y-4 min-[1101px]:sticky min-[1101px]:top-4">
-          {!name ? <Card><Empty icon={<UserRound size={20} />} title="Enter your name to start">Your queue is kept per labeller. The name is saved in this browser.</Empty></Card>
+          {!name ? <Card><Empty compact icon={<UserRound size={20} />} title="Enter your name to start">Your queue is kept per labeller. The name is saved in this browser.</Empty></Card>
             : queue.isLoading ? <Card><Loading label="Loading your queue" /></Card>
             : queue.error ? <Card><ErrorState error={queue.error} onRetry={() => void queue.refetch()} /></Card>
             : entry ? <Transcript item={entry.item} />
             : <Card><Empty icon={<ClipboardCheck size={20} />} title={mine ? 'Your queue is empty' : 'Nothing is assigned to you'}>
                 {mine ? 'Every conversation assigned to you is labelled. Thank you.' : `No conversations are assigned to "${name}". Use "Seed the queue" below to assign unlabelled conversations, or pick a name from the suggestions.`}
               </Empty></Card>}
-          <Card tag="Shortcuts" tagTone="neutral" label={<span className="inline-flex items-center gap-1"><Keyboard size={12} aria-hidden />keyboard</span>}>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
-              {LEGEND.map(([k, d]) => <Fragment key={k}><dt><kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">{k}</kbd></dt><dd className="m-0 text-ink-soft">{d}</dd></Fragment>)}
-            </dl>
-            {history.length > 0 && <p className="mt-3 text-[12px] text-ink-faint">This session: {history.length} labelled{review !== null ? `, viewing #${review + 1}` : ''}. J/K steps through them; submitted labels are read-only.</p>}
-          </Card>
         </div>
         <div className="min-w-0">
           {entry ? <LabelForm entry={entry} locked={locked} saving={save.isPending} error={save.error} onChange={onNote} onSubmit={submit} activeRule={activeRule} setActiveRule={setActiveRule} onVerdict={onVerdict} />
@@ -120,6 +114,14 @@ export function LabelView() {
           {locked && review !== null && (
             <div className="mt-4 flex justify-end"><Button variant="primary" onClick={() => setReview(review + 1 >= history.length ? null : review + 1)}>{review + 1 >= history.length ? (live ? 'Next conversation' : 'Back to queue') : 'Next'} <kbd className="ml-1 rounded bg-white/20 px-1.5 font-mono text-[10.5px]">J</kbd></Button></div>
           )}
+          <div className="mt-4">
+            <Card tag="Shortcuts" tagTone="neutral" label={<span className="inline-flex items-center gap-1"><Keyboard size={12} aria-hidden />keyboard</span>}>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
+                {LEGEND.map(([k, d]) => <Fragment key={k}><dt><kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]">{k}</kbd></dt><dd className="m-0 text-ink-soft">{d}</dd></Fragment>)}
+              </dl>
+              {history.length > 0 && <p className="mt-3 text-[12px] text-ink-faint">This session: {history.length} labelled{review !== null ? `, viewing #${review + 1}` : ''}. J/K steps through them; submitted labels are read-only.</p>}
+            </Card>
+          </div>
         </div>
       </div>
 
