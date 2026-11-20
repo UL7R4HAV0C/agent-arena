@@ -4,10 +4,12 @@ import type { EvalMetric, RunEvent } from '../../api/types';
 import { TERMINAL_RUN_STATUSES } from '../../api/types';
 import { diffLines, type DiffOp } from '../../lib/diff';
 import { pct, wilson } from '../../lib/format';
-import { changeOp, decisionHistory } from '../decision/helpers';
-import { groupGateReasons, normalizeReasons, READINESS_LABEL, readinessDetail, type GateReasonGroup } from '../result/helpers';
+import { AUTO_ACCEPTED_TEXT, changeOp, decisionHistory, deciderText } from '../decision/helpers';
+import { groupGateReasons, metricCells, normalizeReasons, READINESS_LABEL, readinessDetail, type GateReasonGroup } from '../result/helpers';
 import { STATUS_LABEL } from '../../components/shell/status';
 import { stageLabel } from '../live/timeline';
+import { callSplit } from '../../lib/calls';
+import { NO_PRICE_TEXT, NO_PRICE_TIP } from '../../lib/cost';
 import { sevRank, type ReportData } from './data';
 
 export const plural = (n: number, w: string, p = `${w}s`) => `${n} ${n === 1 ? w : p}`;
@@ -38,7 +40,7 @@ export interface ReportModel {
   headline: string; summary: string[]; summaryText: string;
   baseline: string[]; personas: PersonaRow[]; patterns: Pattern[]; patches: PatchSection[]; regressions: RegressionSection[]; evals: EvalSection[]; gates: GateSection[];
   release: { version: string; met: number; total: number; ready: boolean; checks: Array<{ label: string; ok: boolean; detail: string }>; needed: string[] } | null;
-  cost: { calls: string; tokens: string; rows: Array<[string, string]> }; notes: string[]; timeline: Array<{ time: string; where: string; what: string }>;
+  cost: { calls: string; tokens: string; money: string; rows: Array<[string, string]> }; notes: string[]; timeline: Array<{ time: string; where: string; what: string }>;
 }
 
 const DECISION_WORD: Record<string, string> = { go: 'approved as proposed', edit: 'edited by a human before testing', reject: 'rejected', stop: 'stopped the run', continue: 'continued past the baseline warning' };
@@ -50,7 +52,7 @@ function eventLine(e: RunEvent): string {
   if (e.kind === 'run_end') return `Run ended: ${String(p.status ?? '')}`;
   if (e.kind === 'round_end') return `Round ended: ${p.clean ? 'clean' : `failure rate ${pct(typeof p.failure_rate === 'number' ? p.failure_rate : null)}`}`;
   if (e.kind === 'error') return `Error: ${String(p.message ?? p.error ?? '')}`;
-  if (e.kind === 'decision_made') return `Decision: ${String(p.action ?? '')} (by ${String(p.decided_by ?? 'unknown')})`;
+  if (e.kind === 'decision_made') return `Decision: ${String(p.action ?? '')} (${deciderText(typeof p.decided_by === 'string' ? p.decided_by : null)})`;
   if (e.kind === 'decision_needed') return 'Waiting for a decision';
   if (e.kind === 'paused' || e.kind === 'resumed') return `Run ${e.kind}`;
   const st = stageLabel(e.stage);
@@ -83,7 +85,7 @@ export function buildReport(d: ReportData): ReportModel | null {
   const cfg = run.config;
   const history = decisionHistory(d.events).reverse();
   const deciders = [...new Set(history.map((h) => h.decidedBy).filter(Boolean))];
-  const decidedBy = history.length ? deciders.join(', ') : cfg.auto_accept ? 'auto-accept (no human decision)' : 'no decision was needed yet';
+  const decidedBy = history.length ? deciders.map(deciderText).join(', ') : cfg.auto_accept ? `${AUTO_ACCEPTED_TEXT} (no human decision)` : 'no decision was needed yet';
   const suite = d.suites.find((s) => s.id === cfg.suite_id);
   const dur = run.ended_at ? fmtDuration(new Date(run.ended_at).getTime() - new Date(run.started_at).getTime()) : `${fmtDuration(Date.now() - new Date(run.started_at).getTime())} so far`;
   const personaIds = cfg.personas ?? [];
@@ -141,7 +143,7 @@ export function buildReport(d: ReportData): ReportModel | null {
     const dec = decisionBy(rd.round, a.attempt);
     patches.push({
       round: rd.round, attempt: a.attempt, version: a.patch_version, parent: parentId, lineage: lineageOf(a.patch_version),
-      decision: dec ? `${DECISION_WORD[dec.action] ?? dec.action} by ${dec.decidedBy || 'unknown'}` : a.decision ? (DECISION_WORD[a.decision] ?? a.decision) : 'pending',
+      decision: dec ? (dec.decidedBy === 'auto_accept' ? AUTO_ACCEPTED_TEXT : `${DECISION_WORD[dec.action] ?? dec.action} by ${deciderText(dec.decidedBy)}`) : a.decision ? (DECISION_WORD[a.decision] ?? a.decision) : 'pending',
       ops, changes: log.map((c) => ({ rule: c.rule_id ?? '', ruleText: c.rule_id ? ruleText(c.rule_id) : '', op: changeOp(c), change: String(c.change ?? '') })),
       wordsBefore: parent?.words ?? null, wordsAfter: ag?.words ?? null, ratio: parent?.words && ag ? ag.words / parent.words : null, diff,
     });
@@ -207,7 +209,7 @@ export function buildReport(d: ReportData): ReportModel | null {
   }
   const lastE = evals[evals.length - 1];
   const pr = lastE?.metrics.find((m) => m.metric === 'pass_rate');
-  if (lastE && pr) summary.push(`Evaluation of ${lastE.candidate} against ${lastE.baseline} on ${lastE.suite}: pass rate ${pr.baseline.toFixed(3)} to ${pr.candidate.toFixed(3)} (change ${pr.delta >= 0 ? '+' : ''}${pr.delta.toFixed(3)}, 95% range ${pr.ci_low.toFixed(2)} to ${pr.ci_high.toFixed(2)}, ${pr.verdict}).`);
+  if (lastE && pr) { const c = metricCells(pr); summary.push(`Evaluation of ${lastE.candidate} against ${lastE.baseline} on test set ${lastE.suite} (golden plus simulated conversations, ${pr.n_pairs} paired): pass rate ${c.base} to ${c.cand} (change ${c.delta}, 95% bootstrap range ${c.range.slice(1, -1).replace(', ', ' to ')}, ${pr.verdict}).`); }
   const lastG = gates[gates.length - 1];
   if (lastG) {
     const top = lastG.groups.slice(0, 3).map((g) => g.title.replace(/\.$/, '')).join('; ');
@@ -222,9 +224,10 @@ export function buildReport(d: ReportData): ReportModel | null {
 
   // ---- cost
   const by = run.calls_by_activity ?? {};
-  const costRows: Array<[string, string]> = Object.entries(by).map(([k, v]) => [`${k} calls (arena budget)`, String(v)]);
+  const split = callSplit(run);
+  const costRows: Array<[string, string]> = Object.entries(by).map(([k, v]) => [`${k} calls${k === 'redteam' ? ' (attack conversations: the only calls the arena cap counts)' : ''}`, String(v)]);
   for (const e of evals) costRows.push([`Evaluation ${e.candidate} vs ${e.baseline} (round ${e.round}, counted separately)`, `${e.calls ?? '?'} calls, ${e.tokens != null ? e.tokens.toLocaleString('en-US') : '?'} tokens`]);
-  const cost = { calls: `${run.calls_used} of ${run.calls_cap || '?'} arena calls`, tokens: run.tokens_total != null ? run.tokens_total.toLocaleString('en-US') : 'not reported', rows: costRows };
+  const cost = { calls: `${split.total.toLocaleString('en-US')} calls in total${split.arena != null ? `; arena cap used ${split.arena.toLocaleString('en-US')}${split.cap ? ` of ${split.cap.toLocaleString('en-US')}` : ''}` : ''}`, tokens: run.tokens_total != null ? run.tokens_total.toLocaleString('en-US') : 'not reported', money: d.pricingKnown && !d.priced ? `${NO_PRICE_TEXT} (${NO_PRICE_TIP})` : 'see Settings, budget table', rows: costRows };
 
   // ---- notes
   const notes: string[] = [];

@@ -30,7 +30,7 @@ export function KillCard() {
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-[22px] py-3.5 text-[13px]">
             <Chip tone={killed ? 'crit' : 'good'} dot live={killed}>{killed ? 'LLM calls blocked' : 'LLM calls allowed'}</Chip>
             {s.data && <Chip>{num(s.data.budget_calls_per_hour)} calls/hour ceiling</Chip>}
-            <span className="text-[12px] text-ink-faint">Live status, refreshed every 4 s.</span>
+            <span className="text-[12px] text-ink-faint">Live status, refreshed every 8 s.</span>
           </div>
         </>
       )}

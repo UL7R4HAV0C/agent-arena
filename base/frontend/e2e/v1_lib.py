@@ -6,7 +6,8 @@ BASE = "http://127.0.0.1:8080"
 API = "http://127.0.0.1:8000"
 OUT = pathlib.Path("/tmp/arena/v1")
 OUT.mkdir(parents=True, exist_ok=True)
-ALLOWED_404 = ("/api/calibration",)
+# No allow-list: GET /calibration is no longer called while the judge is not calibrated, so every console error and every 4xx/5xx counts.
+ALLOWED_404 = ()
 
 
 def api(path, method="GET", body=None, timeout=20):
@@ -26,7 +27,7 @@ class Watch:
     def __init__(self, page, label=""):
         self.items = []
         self.label = label
-        page.on("console", lambda m: self.items.append(f"console.{m.type}: {m.text}") if m.type == "error" and "Failed to load resource" not in m.text else None)
+        page.on("console", lambda m: self.items.append(f"console.{m.type}: {m.text}") if m.type == "error" or "Content Security Policy" in m.text else None)
         page.on("pageerror", lambda e: self.items.append(f"pageerror: {e}"))
         def resp(r):
             if "/api/" in r.url and r.status >= 400 and not any(a in r.url for a in ALLOWED_404):

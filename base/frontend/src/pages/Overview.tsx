@@ -41,7 +41,7 @@ export default function OverviewPage() {
 
       <div className="rise flex flex-col gap-[18px]">
         <Card tag="Live workflow" tagTone="accent" label={run ? `run ${run.id.slice(0, 8)} · click a step to see what happens inside` : 'click any step to see what happens inside'}>
-          <WorkflowChart idle={!run} stageStates={run ? settleStageStates(r.stageStates) : undefined} activeStage={r.activeStage} round={r.round} attempt={r.attempt} runStatus={run?.status} />
+          <WorkflowChart idle={!run} stageStates={run ? settleStageStates(r.stageStates) : undefined} activeStage={r.activeStage} round={r.round} attempt={r.attempt || (run?.rounds?.[run.rounds.length - 1]?.attempts.at(-1)?.attempt ?? null)} runStatus={run?.status} />
           <div role="status" className="mt-3 flex min-h-[42px] items-center gap-2.5 rounded-[10px] border border-line bg-surface-2 px-3.5 py-2.5 text-[13px]">
             {run && <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>}
             <span className="min-w-0 flex-1 text-ink-soft">{ticker}</span>

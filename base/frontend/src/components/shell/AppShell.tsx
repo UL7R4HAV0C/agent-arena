@@ -4,12 +4,17 @@ import { GitCompare, OctagonX, Pause, Play, Square, Swords, TriangleAlert, WifiO
 import { useActiveRunId } from '../../state/activeRun';
 import { useRun } from '../../api/runStore';
 import { useAdminStatus, usePauseRun, useResumeRun, useStopRun, useUnkill } from '../../api/hooks';
-import { TERMINAL_RUN_STATUSES } from '../../api/types';
+import { TERMINAL_RUN_STATUSES, type Run } from '../../api/types';
 import { Banner, Button, Chip, ConfirmModal, useToast } from '../ui';
 import { NavPill } from './NavPill';
+import { NAV } from '../../routes';
 import { STATUS_LABEL, STATUS_TONE, tickerText } from './status';
 import { ApiError } from '../../api/client';
 import { ReplayBar } from '../../features/replay/ReplayBar';
+import { callSplit, ARENA_CAP_TIP } from '../../lib/calls';
+import { cn } from '../../lib/cn';
+import { num } from '../../lib/format';
+import { clock } from '../../features/live/useNow';
 import { bindReplayRun, syncReplayUrl, useReplayFrame } from '../../features/replay/store';
 
 function KillIndicator() {
@@ -24,6 +29,18 @@ function KillIndicator() {
     : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1500px]:hidden"><span className="text-good">LLM live</span></Chip></Link>;
 }
 
+/** Run total (all activities) next to the arena-only cap. Red only when the arena count itself is above the cap. */
+function CallsChip({ run, replayingEvents }: { run: Run; replayingEvents: number | null }) {
+  if (replayingEvents != null) return <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{replayingEvents} recorded events</span>;
+  const c = callSplit(run);
+  return (
+    <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft" title={ARENA_CAP_TIP}>
+      <b className="font-semibold text-ink">{num(c.total)}</b> calls
+      {c.arena != null && <> · arena <b className={cn('font-semibold', c.over ? 'text-flagged' : 'text-ink')}>{num(c.arena)}</b>{c.cap ? `/${num(c.cap)}` : ''}</>}
+    </span>
+  );
+}
+
 export function AppShell() {
   const { runId, selected, select } = useActiveRunId();
   const r = useRun(runId, { replay: true });
@@ -35,6 +52,13 @@ export function AppShell() {
   const pause = usePauseRun(), resume = useResumeRun(), stop = useStopRun(), unkill = useUnkill();
   const run = r.run;
   const [askStop, setAskStop] = useState(false);
+
+  // every route gets its own tab title (the Report sets its own, with the run id)
+  useEffect(() => {
+    if (loc.pathname.startsWith('/report')) return;
+    const item = NAV.find((n) => loc.pathname.startsWith(n.path));
+    document.title = item ? `${item.label} · Agent Arena` : 'Agent Arena';
+  }, [loc.pathname]);
 
   // a stale stored id (db wiped, unknown id) must not stick forever
   useEffect(() => { if (r.notFound && selected) select(null); }, [r.notFound, selected, select]);
@@ -75,7 +99,7 @@ export function AppShell() {
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
-            <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft">{r.replaying ? `${r.events.length} recorded events` : `${run.calls_used}/${run.calls_cap || '?'} arena calls`}</span>
+            <CallsChip run={run} replayingEvents={r.replaying ? r.events.length : null} />
             {live && (
               <>
                 {run.status === 'paused'
@@ -94,8 +118,8 @@ export function AppShell() {
         {decision && (
           <Banner tone="warn" icon={<GitCompare size={16} />} actions={r.replaying ? undefined : <Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : 'Review diff'}</Button>}>
             {decision.kind === 'baseline_low'
-              ? <><b>Baseline pass rate is low.</b> {r.replaying ? 'In the recording the run waited here for a decision.' : 'The run is waiting for you to continue or stop.'}</>
-              : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> {r.replaying ? 'In the recording the run waited here; the recorded decision is applied automatically.' : 'The run is waiting for your decision.'}</>}
+              ? <><b>Baseline pass rate is low.</b> {r.replaying ? 'In the recording the run waited here for a decision.' : `The run is waiting for you to continue or stop (since ${clock(decision.created_at)}).`}</>
+              : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> {r.replaying ? 'In the recording the run waited here; the recorded decision is applied automatically.' : `The run is waiting for your decision (since ${clock(decision.created_at)}).`}</>}
           </Banner>
         )}
         {r.error && !r.notFound && runId && <Banner tone="warn" icon={<TriangleAlert size={16} />}>Cannot reach run {runId.slice(0, 8)}: {r.error.message}. Retrying.</Banner>}

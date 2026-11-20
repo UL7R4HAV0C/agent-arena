@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useRegression, usePersonas } from '../../api/hooks';
 import type { AttemptSummary, RegressionRow, RoundSummary, RunEvent } from '../../api/types';
 import { Card, Chip, Empty, Loading } from '../../components/ui';
-import { BootstrapTable, GoldenGauge, SegmentTests } from './EvalPanels';
+import { BootstrapTable, GoldenGauge, PassRateStory, SegmentTests } from './EvalPanels';
 import { GATE_TEXT, groupGateReasons, normalizeReasons, OUTCOME_META, outcomeOf, regressionFromEvents, type Outcome } from './helpers';
 
 const DECISION_TEXT: Record<string, string> = { reject: 'You rejected this patch, so it was never tested.', stop: 'The run was stopped at this decision.' };
@@ -11,7 +11,7 @@ function PersonaOutcomes({ round, attempt, events }: { round: RoundSummary; atte
   const personas = usePersonas();
   const fromEvents = regressionFromEvents(events, round.round, attempt.attempt);
   const version = fromEvents.candidate ?? attempt.patch_version;
-  const stored = useRegression(fromEvents.rows ? null : round.campaign_id, version);
+  const stored = useRegression(fromEvents.rows || !attempt.regression ? null : round.campaign_id, version);
   const raw = fromEvents.rows ?? (stored.data as { table?: RegressionRow[]; rows?: RegressionRow[] } | null)?.table ?? stored.data?.rows ?? null;
   const name = (id?: string) => personas.data?.find((p) => p.id === id)?.name;
   const rows = raw ?? [];
@@ -79,6 +79,7 @@ export function AttemptView({ round, attempt, events }: { round: RoundSummary; a
       <PersonaOutcomes round={round} attempt={attempt} events={events} />
       {evalRunId ? (
         <>
+          <PassRateStory evalRunId={evalRunId} events={events} round={round.round} />
           <div className="grid items-start gap-[18px] min-[1500px]:grid-cols-[minmax(280px,340px)_1fr]"><GoldenGauge evalRunId={evalRunId} /><BootstrapTable evalRunId={evalRunId} /></div>
           <SegmentTests evalRunId={evalRunId} />
         </>

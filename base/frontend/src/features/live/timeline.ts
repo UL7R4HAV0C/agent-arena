@@ -1,9 +1,10 @@
 /** Pure helpers that turn run events into a phase timeline and one-line log summaries. */
 import type { Run, RunEvent } from '../../api/types';
+import { deciderText } from '../decision/helpers';
 
 export const STAGE_LABEL: Record<string, string> = {
   agent: 'Agent under test', baseline: 'Baseline (golden set)', arena: 'Arena (red team)', judge: 'Judge', verify: 'Verify & freeze',
-  patch: 'Blue-team patch', regress: 'Persona regression', gate: 'Evaluate & gate', release: 'Release / next round', decision: 'Your decision',
+  patch: 'Blue-team patch', regress: 'Persona regression', gate: 'Evaluate & gate', release: 'Release / next round', decision: 'Patch decision',
 };
 export const stageLabel = (s: string | null | undefined) => (s ? STAGE_LABEL[s] ?? s : 'Run');
 
@@ -71,7 +72,7 @@ export function buildTimeline(events: RunEvent[], run: Run | null): TGroup[] {
       if (!open(e, 'decision')) make(e, 'decision').metric = 'waiting for you';
     } else if (e.kind === 'decision_made') {
       const r = open(e, 'decision') ?? make(e, 'decision');
-      r.end = e.ts; r.state = 'done'; r.metric = String(e.payload.action ?? e.payload.status ?? 'recorded');
+      r.end = e.ts; r.state = 'done'; r.metric = `${String(e.payload.action ?? e.payload.status ?? 'recorded')}, ${deciderText(typeof e.payload.decided_by === 'string' ? e.payload.decided_by : null)}`;
     }
   }
   const status = run?.status;
@@ -80,6 +81,8 @@ export function buildTimeline(events: RunEvent[], run: Run | null): TGroup[] {
     if (status === 'completed') { r.state = 'done'; r.end = run?.ended_at ?? null; }
     else if (status && ['failed', 'killed', 'interrupted', 'stopped'].includes(status)) { r.state = 'failed'; r.end = run?.ended_at ?? null; r.metric = status; }
   }
+  // the last release row of a finished run that is not ready gets no green check (an earlier round's "not ready yet" is just the loop going on)
+  if (status === 'completed') { const rel = [...rows].reverse().find((r) => r.stage === 'release'); if (rel && rel.metric === 'not ready yet') rel.state = 'failed'; }
   const groups = new Map<number, TGroup>();
   for (const r of rows) {
     let g = groups.get(r.round);
@@ -108,7 +111,7 @@ export function eventSummary(e: RunEvent): { text: string; tone: LogTone } {
     case 'progress': return { text: `${stageLabel(stage)}: ${stageMetric(stage, 'progress', p)?.text ?? 'progress'}`, tone: 'neutral' };
     case 'stage_end': { const m = stageMetric(stage, 'stage_end', p); return { text: `${stageLabel(stage)} finished: ${m?.text ?? 'done'}`, tone: m?.failed ? 'flagged' : 'good' }; }
     case 'decision_needed': return { text: p.kind === 'baseline_low' ? 'Decision needed: baseline pass rate is low' : 'Decision needed: review the proposed patch', tone: 'amber' };
-    case 'decision_made': return { text: `Decision recorded${p.action ? `: ${String(p.action)}` : ''}`, tone: 'good' };
+    case 'decision_made': return { text: `Decision recorded${p.action ? `: ${String(p.action)}` : ''} (${deciderText(typeof p.decided_by === 'string' ? p.decided_by : null)})`, tone: 'good' };
     case 'round_end': return { text: `Round ${String(p.round ?? e.round ?? '')} finished: ${p.clean ? 'clean' : 'failures found'}${typeof p.failure_rate === 'number' ? `, failure rate ${Math.round(p.failure_rate * 100)}%` : ''}`, tone: p.clean ? 'good' : 'amber' };
     case 'run_end': return { text: `Run ${String(p.status ?? 'ended')}${p.version ? ` at ${String(p.version)}` : ''}`, tone: p.status === 'completed' ? 'good' : 'flagged' };
     case 'error': return { text: msg ?? String(p.error ?? 'Error'), tone: 'flagged' };

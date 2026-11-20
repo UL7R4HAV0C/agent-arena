@@ -1,5 +1,6 @@
 /** Owner report: Markdown built in the browser from the real findings (nothing invented). */
 import { wilson } from '../../lib/format';
+import { callsLine } from '../../lib/calls';
 import type { Cluster, ConversationDetail, Persona, Run, TestCase } from '../../api/types';
 import type { Entry, RoundStat } from './data';
 
@@ -23,7 +24,7 @@ export function buildOwnerReport(x: ReportInput): string {
   const verified = failed.filter((e) => e.row.verified);
   const L: string[] = ['# Agent Arena owner report', ''];
   L.push(`Agent version${versions.length === 1 ? '' : 's'}: ${versions.join(', ') || (x.run ? x.run.current_version : 'unknown')}`);
-  if (x.run) L.push(`Run: ${x.run.id} (${x.run.status}) | calls: ${x.run.calls_used}/${x.run.calls_cap}`);
+  if (x.run) L.push(`Run: ${x.run.id} (${x.run.status}) | ${callsLine(x.run)}`);
   L.push(`Scope: ${x.filterLabel} | conversations: ${x.entries.length} | failures: ${failed.length} | verified (replayed 3x): ${verified.length}`, '');
   if (x.stats.length) {
     L.push('## Failure-rate trend (verified failures / conversations, 95% Wilson interval)', '');

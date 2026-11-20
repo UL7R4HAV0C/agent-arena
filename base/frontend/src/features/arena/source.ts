@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useActiveRunId } from '../../state/activeRun';
+import { isUuid } from '../../lib/ids';
 import { useRun, type UseRun } from '../../api/runStore';
 import type { Run } from '../../api/types';
 
@@ -30,7 +31,7 @@ export function useRoundSource(opts: { replay?: boolean } = {}): RoundSource {
   const rs = useRun(override ? null : runId, { replay: opts.replay });
   const run = override ? null : rs.run;
   const rounds = useMemo<RoundRef[]>(() => {
-    if (override) return override.split(',').map((s) => s.trim()).filter(Boolean).map((campaignId, i) => ({ round: i + 1, campaignId, frozen: true }));
+    if (override) return override.split(',').map((s) => s.trim()).filter(isUuid).map((campaignId, i) => ({ round: i + 1, campaignId, frozen: true }));
     if (!run) return [];
     const m = new Map<number, string>();
     for (const [k, v] of Object.entries(run.campaign_ids ?? {})) if (v) m.set(Number(k), v);

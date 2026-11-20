@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { FlaskConical, Lock, Scissors } from 'lucide-react';
 import { Button, Card, Chip, ErrorState, Loading, Stat, useToast } from '../../components/ui';
-import { useJudgeConfig } from '../../api/hooks';
 import { Confirm } from '../settings/Confirm';
 import { cn } from '../../lib/cn';
 import { NUM, TABLE, TD, TH } from '../../lib/tbl';
@@ -12,14 +11,15 @@ const RECOMMENDED = 70; // spec: ~70 holdout items keeps the kappa interval near
 export const MIN_LABELS = 1;
 
 export function CalibrationPanel() {
-  const q = useCalibrationStatus(), judge = useJudgeConfig(), progress = useProgress();
+  const q = useCalibrationStatus(), progress = useProgress();
+  const judge = { data: q.judge };
   const run = useRunCalibration(), splits = useAssignSplits();
   const { toast } = useToast();
   const [ask, setAsk] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [counts, setCounts] = useState<SplitCounts | null>(null);
   const labelled = Object.values(progress.data ?? {}).reduce((a, p) => a + p.done, 0);
-  const r = q.data?.report ?? null;
+  const r = q.report;
   const ok = r ? r.kappa_binary >= KAPPA_MIN : false;
   const state: 'running' | 'done' | 'blocked' | 'ready' = run.isPending ? 'running' : r ? 'done' : labelled < MIN_LABELS ? 'blocked' : 'ready';
   const tag = { running: 'Running', done: ok ? 'Judge calibrated' : 'Below the bar', blocked: 'Not enough labels', ready: 'Ready to run' }[state];
@@ -69,8 +69,11 @@ export function CalibrationPanel() {
           ) : (
             <p className="mb-3 text-[14px]"><b>Ready.</b> {labelled} human label{labelled === 1 ? '' : 's'} exist{labelled === 1 ? 's' : ''}{labelled < RECOMMENDED ? `; fewer than the ~${RECOMMENDED} recommended, so the kappa interval will be wide` : ''}. Assign splits once labelling is done, then run the holdout.</p>
           )}
-          <p className="mb-3 rounded-xl bg-surface-2 px-3.5 py-3 font-mono text-[12px] text-ink-soft">API says: {q.data?.reason ?? 'no holdout calibration run exists yet'}</p>
+          {q.checked
+            ? <p className="mb-3 rounded-xl bg-surface-2 px-3.5 py-3 font-mono text-[12px] text-ink-soft">API says: {q.reason ?? 'no holdout calibration run exists yet'}</p>
+            : <p className="mb-3 text-[12.5px] text-ink-faint">The judge-config endpoint reports no passing calibration. "Check status" asks the server whether a holdout run exists that did not reach the bar.</p>}
           <div className="flex flex-wrap items-center gap-2.5">
+            {q.canCheck && <Button size="sm" onClick={q.check}>Check status</Button>}
             <Button size="sm" icon={<Scissors size={13} />} onClick={onSplits} loading={splits.isPending} disabled={labelled < MIN_LABELS}>Assign train / dev / holdout splits</Button>
             {counts && <span className="font-mono text-[12px] text-ink-soft">{Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(' · ')}</span>}
           </div>

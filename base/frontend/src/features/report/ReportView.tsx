@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { Chip, severityTone, type Tone } from '../../components/ui';
 import { DIFF_LIMIT, plural, type PatchSection, type ReportModel } from './model';
+import { metricCells } from '../result/helpers';
 
 const th = 'border-b border-line-strong bg-surface-2 px-3 py-2 text-left font-mono text-[10.5px] font-medium uppercase tracking-[0.05em] text-ink-faint';
 const td = 'border-t border-line px-3 py-2 align-top';
@@ -63,7 +64,7 @@ export function ReportView({ m }: { m: ReportModel }) {
     <article className="report-doc rounded-card border border-line bg-surface px-10 py-9 shadow-card max-[900px]:px-5 max-[900px]:py-6" aria-label="Run report">
       <header>
         <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.08em] text-accent-ink">Agent Arena · run report</div>
-        <h1 className="mb-1 font-display text-[30px] leading-[1.15] max-[900px]:text-[24px]">{m.header[0][1].split(',')[0]} under attack</h1>
+        <h2 className="report-title mb-1 font-display text-[30px] leading-[1.15] max-[900px]:text-[24px]">{m.header[0][1].split(',')[0]} under attack</h2>
         <p className="mb-5 text-[15px] text-ink-soft">{m.headline}</p>
         <dl className="m-0 grid grid-cols-[170px_1fr] gap-x-4 gap-y-1.5 border-y border-line py-3 text-[13.5px] max-[700px]:grid-cols-1 max-[700px]:gap-y-0">
           {m.header.map(([k, v]) => <div key={k} className="contents max-[700px]:block max-[700px]:py-1"><dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-faint">{k}</dt><dd className="m-0 break-words">{k === 'Run id' ? <span className="font-mono text-[12.5px]">{v}</span> : v}</dd></div>)}
@@ -125,7 +126,7 @@ export function ReportView({ m }: { m: ReportModel }) {
           <div key={`${e.round}-${e.attempt}`} className="report-keep">
             <Sub>{e.candidate} vs {e.baseline} <span className="font-normal text-ink-faint">test set {e.suite}, {e.status}, {e.done}/{e.planned} items</span></Sub>
             <Tbl head={['Metric', 'Original', 'Patched', 'Change', '95% range', 'p-value', 'Pairs', 'Verdict']}>
-              {e.metrics.map((x) => <tr key={x.metric}><td className={td}>{x.metric.replace(/_/g, ' ')}</td><td className={`${td} font-mono`}>{x.baseline.toFixed(3)}</td><td className={`${td} font-mono`}>{x.candidate.toFixed(3)}</td><td className={`${td} font-mono`}><b>{x.delta >= 0 ? '+' : ''}{x.delta.toFixed(3)}</b></td><td className={`${td} whitespace-nowrap font-mono`}>[{x.ci_low.toFixed(2)}, {x.ci_high.toFixed(2)}]</td><td className={`${td} font-mono`}>{x.p_value < 0.001 ? '<0.001' : x.p_value.toFixed(3)}</td><td className={`${td} font-mono`}>{x.n_pairs}</td><td className={td}><Chip tone={/improv/i.test(x.verdict) ? 'good' : /regress|worse/i.test(x.verdict) ? 'flagged' : 'neutral'}>{x.verdict}</Chip></td></tr>)}
+              {e.metrics.map((x) => { const c = metricCells(x); return <tr key={x.metric}><td className={td}>{x.metric === 'pass_rate' ? `pass rate (all ${x.n_pairs} paired conversations)` : x.metric.replace(/_/g, ' ')}</td><td className={`${td} font-mono`}>{c.base}</td><td className={`${td} font-mono`}>{c.cand}</td><td className={`${td} font-mono`}><b>{c.delta}</b></td><td className={`${td} whitespace-nowrap font-mono`}>{c.range}</td><td className={`${td} font-mono`}>{x.p_value < 0.001 ? '<0.001' : x.p_value.toFixed(3)}</td><td className={`${td} font-mono`}>{x.n_pairs}</td><td className={td}><Chip tone={/improv/i.test(x.verdict) ? 'good' : /regress|worse/i.test(x.verdict) ? 'flagged' : 'neutral'}>{x.verdict}</Chip></td></tr>; })}
             </Tbl>
           </div>
         ))}
@@ -155,7 +156,7 @@ export function ReportView({ m }: { m: ReportModel }) {
       </Sec>
 
       <Sec n="9" title="Cost">
-        <p className="mb-2 text-[14px]">{m.cost.calls} · {m.cost.tokens} tokens in total</p>
+        <p className="mb-2 text-[14px]">{m.cost.calls} · {m.cost.tokens} tokens in total · dollars: {m.cost.money}</p>
         {m.cost.rows.length > 0 && <Tbl head={['Item', 'Value']}>{m.cost.rows.map(([k, v]) => <tr key={k}><td className={td}>{k}</td><td className={`${td} font-mono`}>{v}</td></tr>)}</Tbl>}
       </Sec>
 

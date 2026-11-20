@@ -193,7 +193,7 @@ export default function FindingsView() {
                         <td className={td}>
                           <div className="flex items-center gap-2">
                             <Link className="inline-flex items-center rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold hover:border-ink/25" to={arenaLink({ campaign: src.override ? e.campaignId : null, round: e.round, tx: e.row.conversation_id })}>Transcript</Link>
-                            {tc && <a className="inline-block py-1.5 font-mono text-[11.5px] text-accent-ink underline-offset-2 hover:underline" href={`/api/testcases/${tc.id}`} target="_blank" rel="noreferrer" title={`Saved test case ${tc.id}`}>Test case {tc.id.slice(0, 6)}</a>}
+                            {tc && <a className="inline-block py-1.5 font-mono text-[11.5px] text-accent-ink underline-offset-2 hover:underline" href={`/api/testcases/${tc.id}`} target="_blank" rel="noreferrer" title={`Saved test case ${tc.id}`}>Test case {tc.id.slice(0, 6)} (raw JSON)</a>}
                           </div>
                         </td>
                       </tr>

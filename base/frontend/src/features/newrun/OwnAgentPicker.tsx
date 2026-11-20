@@ -64,16 +64,21 @@ function PromptPreview({ id }: { id: string }) {
 
 export function OwnAgentPicker({ value, onSelect }: { value: string | null; onSelect: (id: string) => void }) {
   const q = useAgents();
+  const [all, setAll] = useState(false);
   if (q.isLoading) return <Loading label="Loading agents" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const agents = q.data ?? [];
-  if (!agents.length) return <Empty title="No agents registered yet">Paste a prompt to create the first one, or connect a URL.</Empty>;
+  // legacy rows without a prompt on disk cannot be run, so they are not offered; the newest few show first
+  const usable = (q.data ?? []).filter((a) => a.has_prompt !== false);
+  const sorted = [...usable].sort((x, y) => (y.created_at ?? '').localeCompare(x.created_at ?? ''));
+  const LIMIT = 8;
+  const agents = all || sorted.length <= LIMIT ? sorted : [...sorted.slice(0, LIMIT), ...sorted.slice(LIMIT).filter((a) => a.id === value || !a.parent_id)];
+  if (!usable.length) return <Empty title="No agents registered yet">Paste a prompt to create the first one, or connect a URL.</Empty>;
   return (
     <>
       <ScrollBox className="grid max-h-[520px] grid-cols-2 gap-3.5 p-1 max-[700px]:grid-cols-1" role="group" aria-label="Agents in the database">
         {agents.map((a) => <AgentCard key={a.id} a={a} selected={value === a.id} onSelect={() => onSelect(a.id)} />)}
       </ScrollBox>
-      <p className="mt-3 text-xs text-ink-faint">{agents.length} agent versions, read live from the registry. The selected version becomes v0 of this run; the patcher edits copies of it.</p>
+      <p className="mt-3 text-xs text-ink-faint">{usable.length} agent versions with a prompt, read live from the registry. {sorted.length > LIMIT && <button type="button" onClick={() => setAll((v) => !v)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent-ink">{all ? 'Show the newest 8 only' : `Show all ${sorted.length}`}</button>} The selected version becomes v0 of this run; the patcher edits copies of it.</p>
       {value && <PromptPreview id={value} />}
     </>
   );

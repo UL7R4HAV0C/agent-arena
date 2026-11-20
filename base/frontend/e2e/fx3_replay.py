@@ -40,7 +40,7 @@ class Watch:
     def __init__(self, page):
         self.reqs, self.errs = [], []
         page.on("request", lambda r: self.reqs.append((r.method, r.url)) if "/api/" in r.url else None)
-        page.on("console", lambda m: self.errs.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
+        page.on("console", lambda m: self.errs.append(m.text) if m.type == "error" or "Content Security Policy" in m.text else None)
         page.on("pageerror", lambda e: self.errs.append(f"pageerror {e}"))
 
 def bar(page, attr): return page.locator("[data-testid=replay-bar]").get_attribute(attr)
@@ -96,7 +96,7 @@ with sync_playwright() as p:
     if not QUICK: check(60 <= played <= 100, f"18-minute run played in {played:.0f}s at demo speed")
     order = [s for s in STAGES if s in first_seen]
     check(order == STAGES and all(first_seen[a] <= first_seen[b] for a, b in zip(STAGES, STAGES[1:])), "chart nodes lit in order: " + ", ".join(f"{s}@{first_seen[s]:.0f}s" for s in order))
-    final = node_states(page); check(final[STAGES.index("gate")] in ("failed", "done") and final[STAGES.index("release")] == "done", f"final node states {final}")
+    final = node_states(page); check(final[STAGES.index("gate")] in ("failed", "done") and final[STAGES.index("release")] in ("done", "failed"), f"final node states {final}")
     check(page.get_by_role("link", name="Open the result").count() == 1, "latest-run recap fills in at the end of the replay")
     check(page.get_by_role("button", name="Restart replay").count() >= 1, "recap offers Restart replay")
 

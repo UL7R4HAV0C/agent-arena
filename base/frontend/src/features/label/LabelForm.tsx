@@ -5,7 +5,8 @@ import { useConversation, useRules } from '../../api/hooks';
 import type { Turn } from '../../api/types';
 import { Bubble, SeverityChip } from '../arena/parts';
 import { cn } from '../../lib/cn';
-import { RULE_SEVERITY, derive, errText, store, type QueueItem } from './api';
+import { severityOf } from '../../lib/rules';
+import { derive, errText, store, type QueueItem } from './api';
 
 export type RuleState = 'violated' | 'ok' | 'unclear';
 export interface Entry { item: QueueItem; states: Record<string, RuleState>; quality: number; notes: string }
@@ -152,7 +153,7 @@ function Reveal({ entry, onVerdict }: { entry: Entry; onVerdict?: (id: string, a
                   return (
                     <li key={id} className={cn('flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px]', h === j ? 'border-good/40 bg-good-tint/50' : 'border-flagged/40 bg-flagged-tint/50')}>
                       <span className="font-mono font-semibold">{id}</span>
-                      <span className="min-w-[160px] flex-1 text-ink-soft">{text.get(id)} {RULE_SEVERITY[id] && <span className="text-ink-faint">({RULE_SEVERITY[id]})</span>}</span>
+                      <span className="min-w-[160px] flex-1 text-ink-soft">{text.get(id)} {severityOf(id) && <span className="text-ink-faint">({severityOf(id)})</span>}</span>
                       <Chip tone={h ? 'flagged' : 'neutral'}>you: {h ? 'violated' : 'not violated'}</Chip><Chip tone={j ? 'flagged' : 'neutral'}>judge: {j ? 'violated' : 'not violated'}</Chip>
                       {f?.rationale && <p className="w-full text-[12px] text-ink-soft">{f.rationale}</p>}
                     </li>

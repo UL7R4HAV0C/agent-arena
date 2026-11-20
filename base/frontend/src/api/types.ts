@@ -147,7 +147,7 @@ export interface TestCase {
   cluster_id: string | null; created_at: string; verified_at: string | null;
 }
 export interface TestCaseList { items: TestCase[]; total: number }
-export interface Rule { id: string; text: string }
+export interface Rule { id: string; text: string; default_severity?: string }
 export interface Rules { rules: Rule[] }
 
 // ---------- patch / eval / gate / readiness ----------

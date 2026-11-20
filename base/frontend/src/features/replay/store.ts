@@ -10,6 +10,7 @@
  * (on pause, seek, speed change, page change) so a replay can be bookmarked or shared.
  */
 import { useSyncExternalStore } from 'react';
+import { isUuid, uuidOrNull } from '../../lib/ids';
 import { get } from '../../api/client';
 import { TERMINAL_RUN_STATUSES, type Run, type RunEvent, type RunEventsPage } from '../../api/types';
 import { axisDur, axisToReal, buildReplay, countAt, realToAxis, speedFactor, SPEEDS, type ReplayData, type SpeedKey } from './model';
@@ -40,7 +41,7 @@ let pendingT: number | null = boot.get('t') !== null && Number.isFinite(Number(b
 const bootSpeed = boot.get('speed');
 
 let s: State = {
-  wanted: boot.get('replay') === '1', runId: boot.get('run'), status: 'idle', error: null, data: null,
+  wanted: boot.get('replay') === '1', runId: uuidOrNull(boot.get('run')), status: 'idle', error: null, data: null,
   playing: false, speedKey: SPEEDS.some((x) => x.key === bootSpeed) ? (bootSpeed as SpeedKey) : 'auto', compress: boot.get('c') !== '0', tReal: 0, n: 0,
 };
 
@@ -129,6 +130,7 @@ async function load(runId: string) {
 }
 
 export function startReplay(runId: string, o: { t?: number | null; play?: boolean } = {}) {
+  if (!isUuid(runId)) return;
   s = { ...s, wanted: true, runId, status: 'loading', error: null, data: null, playing: false, tReal: 0, n: 0 };
   emit(); ensureTimer(); syncReplayUrl();
   load(runId).then((d) => {

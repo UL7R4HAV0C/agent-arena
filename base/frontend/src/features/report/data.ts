@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { get, getOr } from '../../api/client';
-import { useAgents, useCalibration, useJudgeConfig, usePersonas, useReadiness, useRules, useSuites } from '../../api/hooks';
+import { useAgents, useBudgetActivities, useJudgeConfig, usePersonas, useReadiness, useRules, useSuites } from '../../api/hooks';
 import { useRun } from '../../api/runStore';
 import type { AgentDetail, ConversationDetail, EvalRun, Regression, RoundRow, RunEvent } from '../../api/types';
 import { regressionFromEvents } from '../result/helpers';
@@ -23,17 +23,20 @@ export function patternSeeds(rows: Array<{ round: number; row: RoundRow }>) {
     .slice(0, 5);
 }
 
+/** The version the regression really replayed (an edited patch is tested as `<patch>-edit`), from the regress stage_start event. */
+const testedVersion = (events: RunEvent[], round: number, a: { attempt: number; patch_version: string | null }) => regressionFromEvents(events, round, a.attempt).candidate ?? a.patch_version;
+
 export function useReportData(runId: string | null) {
   const r = useRun(runId, { sse: false });
   const run = r.run;
   const live = r.isLive;
   const rounds = useMemo(() => run?.rounds ?? [], [run?.rounds]);
 
-  const roundQ = useQueries({ queries: rounds.map((x) => ({ queryKey: ['rounds', x.campaign_id], queryFn: () => getOr<RoundRow[]>(`/rounds/${x.campaign_id}`, []), enabled: !!x.campaign_id, refetchInterval: live ? 6000 : false })) });
+  const roundQ = useQueries({ queries: rounds.map((x) => ({ queryKey: ['rounds', x.campaign_id], queryFn: () => getOr<RoundRow[]>(`/rounds/${x.campaign_id}`, []), enabled: !!x.campaign_id && x.conversations > 0, refetchInterval: live ? 6000 : false })) }); // a round with no conversations has no table (the API answers 404)
   const roundRows = useMemo(() => rounds.flatMap((x, i) => (roundQ[i]?.data ?? []).map((row) => ({ round: x.round, row }))), [rounds, roundQ]);
 
   const attemptsRef = useMemo(() => rounds.flatMap((x) => x.attempts.filter((a) => a.patch_version).map((a) => ({ round: x, a }))), [rounds]);
-  const regQ = useQueries({ queries: attemptsRef.map(({ round, a }) => ({ queryKey: ['rounds', round.campaign_id, 'regression', a.patch_version], queryFn: () => getOr<Regression | null>(`/rounds/${round.campaign_id}/regression`, null, { version_id: a.patch_version }), enabled: !!round.campaign_id && !!a.patch_version, refetchInterval: live ? 6000 : false })) });
+  const regQ = useQueries({ queries: attemptsRef.map(({ round, a }) => ({ queryKey: ['rounds', round.campaign_id, 'regression', testedVersion(r.events, round.round, a)], queryFn: () => getOr<Regression | null>(`/rounds/${round.campaign_id}/regression`, null, { version_id: testedVersion(r.events, round.round, a) }), enabled: !!round.campaign_id && !!a.patch_version && !!a.regression && !regressionFromEvents(r.events, round.round, a.attempt).rows, refetchInterval: live ? 6000 : false })) });
   const evalQ = useQueries({ queries: attemptsRef.map(({ a }) => ({ queryKey: ['eval', 'run', a.gate?.eval_run_id ?? null], queryFn: () => get<EvalRun>(`/eval/runs/${a.gate?.eval_run_id}`), enabled: !!a.gate?.eval_run_id })) });
 
   const attempts: AttemptData[] = useMemo(() => attemptsRef.map(({ round, a }, i) => {
@@ -70,7 +73,7 @@ export function useReportData(runId: string | null) {
   const convQ = useQueries({ queries: convIds.map((id) => ({ queryKey: ['conversation', id], queryFn: () => get<ConversationDetail>(`/conversations/${id}`), staleTime: 60_000 })) });
   const details = useMemo(() => new Map(convQ.flatMap((q) => (q.data ? [[q.data.conversation.id, q.data] as const] : []))), [convQ]);
 
-  const rules = useRules(), personas = usePersonas(), suites = useSuites(), judge = useJudgeConfig(), calibration = useCalibration();
+  const rules = useRules(), personas = usePersonas(), suites = useSuites(), judge = useJudgeConfig(), budget = useBudgetActivities();
   const baselineEvent: RunEvent | undefined = [...r.events].reverse().find((e) => e.stage === 'baseline' && e.kind === 'stage_end');
   const coreLoading = !!runId && (r.loading || (!run && !r.error)) || roundQ.some((q) => q.isLoading) || regQ.some((q) => q.isLoading) || evalQ.some((q) => q.isLoading);
 
@@ -78,7 +81,7 @@ export function useReportData(runId: string | null) {
     run, events: r.events, error: r.error, notFound: r.notFound, live, refresh: r.refresh, coreLoading,
     roundRows, attempts, agents, agentList: agentList.data ?? [], releaseVersion, readiness: readiness.data ?? null,
     seeds, details, rules: rules.data ?? [], personas: personas.data ?? [], suites: suites.data ?? [],
-    judge: judge.data ?? null, calibrated: calibration.data != null && (judge.data?.calibrated ?? false), baselineEvent,
+    judge: judge.data ?? null, priced: Object.values(budget.data?.activities ?? {}).some((u) => u.usd > 0), pricingKnown: !!budget.data, calibrated: judge.data?.calibrated ?? false, baselineEvent,
   };
 }
 export type ReportData = ReturnType<typeof useReportData>;

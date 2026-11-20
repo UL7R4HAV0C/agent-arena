@@ -10,11 +10,13 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { API_BASE, ApiError, get } from './client';
 import { STAGE_IDS, TERMINAL_RUN_STATUSES } from './types';
+import { onLivePage, uuidOrNull } from '../lib/ids';
 import { useReplayFrame } from '../features/replay/store';
 import { patchRun } from '../features/replay/patch';
 import type { ArenaProgress, Decision, Run, RunEvent, RunEventsPage, StageId, StageInfo, StageStates } from './types';
 
 const POLL_MS = 1500;
+const POLL_SLOW_MS = 5000; // a live run seen from a page that does not show it in detail (header only)
 const POLL_TERMINAL_MS = 8000;
 
 interface RunSnapshot {
@@ -42,7 +44,7 @@ class RunChannel {
     if (this.subs.size === 1) this.start();
     return () => {
       this.subs.delete(fn);
-      if (this.subs.size === 0) this.stop();
+      if (this.subs.size === 0) { this.stop(); channels.delete(this.runId); } // a channel nobody watches is dropped (events and polling state included)
     };
   };
   getSnapshot = () => this.snap;
@@ -138,7 +140,7 @@ class RunChannel {
     const terminal = this.snap.run && TERMINAL_RUN_STATUSES.includes(this.snap.run.status);
     if (terminal) { this.sseDone = true; this.closeSse(); }
     else if (this.snap.run && this.wantSse > 0 && !this.es && !this.sseGaveUp) this.openSse();
-    this.timer = setTimeout(() => void this.tick(), terminal ? POLL_TERMINAL_MS : POLL_MS);
+    this.timer = setTimeout(() => void this.tick(), terminal ? POLL_TERMINAL_MS : onLivePage() ? POLL_MS : POLL_SLOW_MS);
   }
 }
 
@@ -216,6 +218,7 @@ export function deriveStageStates(run: Run | null, events: RunEvent[]): StageSta
       st[target] = { state: 'active', metric: 'waiting for you' };
     } else if (run.status === 'completed') {
       if (st.release.state === 'idle') st.release = { state: 'done', metric: run.promoted_version ? `promoted ${run.promoted_version}` : 'finished' };
+      else if (st.release.metric === 'not ready yet') st.release = { state: 'failed', metric: 'not ready yet' }; // no green check on a release that did not happen
     } else if (['failed', 'killed', 'interrupted'].includes(run.status)) {
       const cur = run.stage as StageId | null;
       if (cur && (STAGE_IDS as readonly string[]).includes(cur) && st[cur].state === 'active') st[cur] = { state: 'failed', metric: run.status };
@@ -259,7 +262,8 @@ export interface UseRun {
 }
 
 /** `replay: true` makes this view follow an active replay of the same run (shell, Overview, Live, Arena); everything else keeps the real data. */
-export function useRun(runId?: string | null, opts: { sse?: boolean; replay?: boolean } = {}): UseRun {
+export function useRun(rawRunId?: string | null, opts: { sse?: boolean; replay?: boolean } = {}): UseRun {
+  const runId = uuidOrNull(rawRunId); // never build a request path from an id that is not a UUID
   const ch = runId ? channelFor(runId) : null;
   const snap = useSyncExternalStore(ch ? ch.subscribe : NONE_CHANNEL.subscribe, ch ? ch.getSnapshot : NONE_CHANNEL.getSnapshot);
   const sse = opts.sse !== false; // SSE by default, automatic polling fallback (see RunChannel)

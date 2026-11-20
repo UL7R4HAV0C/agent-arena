@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn';
 import { duration } from '../../lib/format';
 import { buildTimeline, stageLabel, type TRow } from './timeline';
 import { clock } from './useNow';
+import { tzLabel } from '../../lib/tz';
 
 function Row({ r, nested, now }: { r: TRow; nested?: boolean; now: number }) {
   const t0 = new Date(r.start).getTime(), t1 = r.end ? new Date(r.end).getTime() : now;
@@ -28,7 +29,7 @@ export function PhaseTimeline({ run, events, now }: { run: Run; events: RunEvent
   const groups = buildTimeline(events, run);
   const total = run.config?.rounds;
   return (
-    <Card tag="Phase timeline" label={groups.length ? `round ${Math.max(1, run.current_round)}${total ? ` of ${total}` : ''}` : 'waiting for the first event'} bodyClassName="!pt-3 !pb-3">
+    <Card tag="Phase timeline" label={groups.length ? `round ${Math.max(1, run.current_round)}${total ? ` of ${total}` : ''} · times in ${tzLabel()}` : 'waiting for the first event'} bodyClassName="!pt-3 !pb-3">
       {groups.length === 0 ? (
         <p className="py-6 text-center text-[13px] text-ink-soft">The run has not reported a stage yet. Stages appear here as they start, with their times and metrics.</p>
       ) : groups.map((g) => {

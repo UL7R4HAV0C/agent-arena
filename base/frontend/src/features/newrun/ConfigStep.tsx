@@ -1,5 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
-import { usePersonas, useSuites } from '../../api/hooks';
+import { usePersonas, useRuns, useSuites } from '../../api/hooks';
+import { ARENA_CAP_TIP, typicalUse } from '../../lib/calls';
 import { Banner, Bar, Button, Chip, Empty, ErrorState, Loading, Segmented, Switch } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { RuleChip } from '../decision/RuleChip';
@@ -43,6 +44,7 @@ function Personas({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => void
 export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Partial<Config>) => void; attackOnly: boolean }) {
   const personas = usePersonas();
   const suites = useSuites();
+  const typical = typicalUse(useRuns().data ?? []);
   const count = selectedPersonas(personas.data ?? [], cfg).length;
   const rounds = Number(cfg.rounds) || 0;
   const est = estimateCalls(count, rounds);
@@ -59,7 +61,7 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
         <NumField label="Rounds" min={1} max={10} value={cfg.rounds} onChange={(v) => set({ rounds: v })} hint="Attack, patch, retest cycles (1 to 10)." />
         <NumField label="Attempts per round" min={1} max={5} value={cfg.attempts} onChange={(v) => set({ attempts: v })} hint={attackOnly ? 'Not used: attack-only runs never patch.' : 'Patch tries before the round moves on.'} />
         <NumField label="Parallel conversations" min={1} max={10} value={cfg.parallel} onChange={(v) => set({ parallel: v })} />
-        <NumField label="LLM-call cap" min={1} max={1_000_000} step={100} optional value={cfg.maxCalls} placeholder={`auto (${count * rounds * CALLS_PER_CONVERSATION})`} onChange={(v) => set({ maxCalls: v })} hint="The run halts at this many calls. Empty lets the server size it." />
+        <NumField label="Arena call cap" min={1} max={1_000_000} step={100} optional value={cfg.maxCalls} placeholder={`auto (${count * rounds * CALLS_PER_CONVERSATION})`} onChange={(v) => set({ maxCalls: v })} hint="Caps the attack conversations only (the arena). Judge, test-set evaluation, patch and triage calls are not capped by it, so the whole run uses more. Empty lets the server size it." />
         <NumField label="Wall-clock cap (seconds)" min={30} max={86_400} step={60} optional value={cfg.maxWall} placeholder={`auto (${DEFAULT_WALL_SECONDS})`} onChange={(v) => set({ maxWall: v })} hint="Empty uses the server default." />
         {!attackOnly && (
           <Field label="Judge ensemble k" hint="Judges per conversation in evaluation. Higher is steadier and costs more.">
@@ -105,13 +107,14 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
 
       <div className="mt-[22px] rounded-xl border border-line bg-surface-2 px-[18px] py-3.5" aria-live="polite">
         <div className="grid grid-cols-[150px_1fr_auto] items-center gap-3.5 text-[13.5px] max-[700px]:grid-cols-1">
-          <span className="text-ink-soft">Estimated calls</span>
-          <Bar value={capNum ? est / capNum : 0} tone={over ? 'flagged' : 'accent'} label="Estimated calls against the cap" />
+          <span className="text-ink-soft" title={ARENA_CAP_TIP}>Arena calls, worst case</span>
+          <Bar value={capNum ? est / capNum : 0} tone={over ? 'flagged' : 'accent'} label="Worst-case arena calls against the arena cap" />
           <span className="text-right font-mono">{est.toLocaleString('en-US')} / {capNum.toLocaleString('en-US')}</span>
         </div>
         <div className={cn('mt-2 text-xs', over ? 'text-flagged' : 'text-ink-faint')}>
-          {over ? 'The estimate exceeds your cap: the run will halt when the cap is hit. ' : ''}
-          Estimate only: {count} personas x {rounds || '?'} rounds x about {CALLS_PER_CONVERSATION} calls per conversation (the server's own sizing rule). Patching, regression and evaluation add calls under their own budgets. Dollar cost is not shown because the server does not bill per call yet.
+          {over ? 'The worst case exceeds your cap: the arena stops when the cap is hit. ' : ''}
+          Worst case for the arena only: {count} personas x {rounds || '?'} rounds x {CALLS_PER_CONVERSATION} calls (the server's sizing rule, a ceiling).{typical.arenaPerPersonaRound != null && <> Finished runs here used about {typical.arenaPerPersonaRound} per persona per round.</>}
+          {typical.total != null ? <> <b className="text-ink-soft">The whole run costs more: typical total about {typical.total.toLocaleString('en-US')} calls</b> (median of {typical.runs} finished full run{typical.runs === 1 ? '' : 's'} here, {typical.rounds} round{typical.rounds === 1 ? '' : 's'} each, including the judge, test-set evaluation, patching and triage).</> : <> The whole run costs more: judge, test-set evaluation, patching and triage calls are on top (no finished full run here to estimate from yet).</>}
         </div>
       </div>
     </div>

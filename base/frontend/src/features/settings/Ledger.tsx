@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { tzLabel } from '../../lib/tz';
 import { Card, Chip, Empty, ErrorState, Loading, Button, ScrollBox } from '../../components/ui';
 import { useBudgetActivities, useLedger } from '../../api/hooks';
 import { cn } from '../../lib/cn';
@@ -33,7 +34,7 @@ export function Ledger() {
         <>
           <ScrollBox className="max-h-[440px] overflow-x-auto">
             <table className={TABLE}>
-              <thead className="sticky top-0"><tr><th className={TH}>Time</th><th className={TH}>Activity</th><th className={TH}>Role</th><th className={TH}>Provider</th><th className={TH}>Model</th><th className={cn(TH, NUM)}>In</th><th className={cn(TH, NUM)}>Out</th><th className={cn(TH, NUM)}>Latency</th></tr></thead>
+              <thead className="sticky top-0"><tr><th className={TH} title={tzLabel()}>Time (local)</th><th className={TH}>Activity</th><th className={TH}>Role</th><th className={TH}>Provider</th><th className={TH}>Model</th><th className={cn(TH, NUM)}>In</th><th className={cn(TH, NUM)}>Out</th><th className={cn(TH, NUM)}>Latency</th></tr></thead>
               <tbody>{items.map((it, i) => (
                 <tr key={`${it.ts}${i}`}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-[11.5px] text-ink-faint')}>{fmtTs(it.ts)}</td>

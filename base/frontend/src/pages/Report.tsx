@@ -10,12 +10,13 @@ import { downloadMarkdown, reportMarkdown } from '../features/report/markdown';
 import { buildReport } from '../features/report/model';
 import { ReportView } from '../features/report/ReportView';
 import { timeAgo } from '../lib/format';
+import { uuidOrNull } from '../lib/ids';
 
 export default function ReportPage() {
   const [sp, setSp] = useSearchParams();
   const { runId: activeId, loading: activeLoading } = useActiveRunId();
   const runs = useRuns();
-  const runId = sp.get('run') ?? activeId;
+  const runId = uuidOrNull(sp.get('run')) ?? activeId;
   const d = useReportData(runId);
   const { toast } = useToast();
   const model = useMemo(() => buildReport(d), [d]);

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
 interface ToastItem { id: number; message: string; tone: 'info' | 'bad'; action?: { label: string; onClick: () => void } }
@@ -9,10 +9,13 @@ export const useToast = () => useContext(Ctx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const seq = useRef(0);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => { const t = timers.current; return () => { t.forEach(clearTimeout); t.clear(); }; }, []);
   const toast = useCallback<ToastApi['toast']>((message, opts) => {
     const id = ++seq.current;
     setItems((x) => [...x, { id, message, tone: opts?.tone ?? 'info', action: opts?.action }]);
-    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), opts?.ms ?? 5200);
+    const h = setTimeout(() => { timers.current.delete(h); setItems((x) => x.filter((t) => t.id !== id)); }, opts?.ms ?? 5200);
+    timers.current.add(h);
   }, []);
   const api = useMemo(() => ({ toast }), [toast]);
   return (

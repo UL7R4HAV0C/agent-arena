@@ -9,12 +9,17 @@ import { TERMINAL_RUN_STATUSES } from '../api/types';
 import { startReplay, stopReplay, useReplayClock, useReplayFrame } from '../features/replay/store';
 import { useActiveRunId } from '../state/activeRun';
 import { duration, num } from '../lib/format';
+import { ARENA_CAP_TIP, callSplit } from '../lib/calls';
+import { NO_PRICE_TEXT, NO_PRICE_TIP } from '../lib/cost';
 import { ArenaStrip } from '../features/live/ArenaStrip';
 import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
 import { PhaseTimeline } from '../features/live/PhaseTimeline';
 import { RunControls } from '../features/live/RunControls';
 import { useNow } from '../features/live/useNow';
+
+/** current_attempt is reset to 0 when a run ends: show the last attempt that actually ran. */
+const lastAttempt = (run: { rounds?: Array<{ attempts: Array<{ attempt: number }> }> }) => run.rounds?.[run.rounds.length - 1]?.attempts.at(-1)?.attempt ?? null;
 
 export default function LivePage() {
   const nav = useNavigate();
@@ -58,7 +63,7 @@ export default function LivePage() {
   const elapsed = Number.isFinite(started) ? duration(end - started) : '-';
   const rounds = run.config?.rounds;
   const lineage = run.current_version !== run.start_version ? `${run.start_version} → ${run.current_version}` : run.start_version;
-  const cap = run.calls_cap || 0;
+  const calls = callSplit(run);
   const dec = r.pendingDecision;
 
   return (
@@ -76,7 +81,9 @@ export default function LivePage() {
         <Stat value={lineage} label="Version" />
         {r.replaying
           ? <Stat value={`${r.events.length}`} label="recorded events" detail={`of ${rf.data?.events.length ?? '?'} in the recording`} />
-          : <Stat tone={cap && run.calls_used > cap * 0.85 ? 'bad' : undefined} value={num(run.calls_used)} label="arena calls used" detail={cap ? `/ ${num(cap)} cap` : undefined} />}
+          : <Stat value={num(calls.total)} label="LLM calls, whole run" title={ARENA_CAP_TIP} detail="all activities" />}
+        {!r.replaying && run.tokens_total != null && <Stat value={num(run.tokens_total)} label="tokens, whole run" title={`Cost: ${NO_PRICE_TEXT} (${NO_PRICE_TIP}); tokens are what the run really used`} />}
+        {!r.replaying && calls.arena != null && <Stat tone={calls.over ? 'bad' : undefined} value={`${num(calls.arena)}${calls.cap ? ` / ${num(calls.cap)}` : ''}`} label="arena cap used" title={ARENA_CAP_TIP} detail={calls.cap ? 'attack conversations only' : 'attack conversations'} />}
         <Stat value={elapsed} label="elapsed" />
         <Stat tone={run.status === 'completed' ? 'good' : ['failed', 'killed'].includes(run.status) ? 'bad' : undefined} value={STATUS_LABEL[run.status]} label="status" />
       </StatRow>
@@ -101,7 +108,7 @@ export default function LivePage() {
 
       <div className="rise mb-[18px] flex flex-col gap-[18px]">
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">
-          <WorkflowChart stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt} runStatus={run.status} />
+          <WorkflowChart stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt || lastAttempt(run)} runStatus={run.status} />
         </Card>
         <div className="grid grid-cols-2 items-start gap-[18px] max-[980px]:grid-cols-1">
           <PhaseTimeline run={run} events={r.events} now={now} />

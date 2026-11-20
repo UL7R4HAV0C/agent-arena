@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ARENA_CAP_TIP, callSplit } from '../../lib/calls';
 import { CirclePlus, FlaskConical } from 'lucide-react';
 import { Banner, Card, Chip, Empty, ErrorState, Loading, Page, PageHead, Segmented, Stat, StatRow } from '../../components/ui';
 import { useCampaign, usePersonas } from '../../api/hooks';
@@ -56,7 +57,8 @@ export default function ArenaView() {
   const failed = (rows.data ?? []).filter((r) => r.outcome === 'failed');
   const severe = summary ? summary.severe_failures : failed.filter((r) => r.severity === 'critical' || r.severity === 'high').length;
   const failures = summary ? summary.verified_failures : failed.filter((r) => r.verified).length;
-  const calls = src.runState.replaying ? '-' : run && live ? `${run.calls_used}/${run.calls_cap}` : campaign.data?.budget?.used_llm_calls != null ? String(campaign.data.budget.used_llm_calls) : '-';
+  const split = run ? callSplit(run) : null;
+  const calls = src.runState.replaying ? '-' : split && split.arena != null ? `${split.arena}${split.cap ? `/${split.cap}` : ''}` : campaign.data?.budget?.used_llm_calls != null ? String(campaign.data.budget.used_llm_calls) : '-';
   const counts = useMemo(() => {
     const c = {} as Record<CardStatus, number>;
     for (const p of all) {
@@ -116,7 +118,7 @@ export default function ArenaView() {
           <Stat value={<>{finished}<span className="text-ink-faint">/{planned || '-'}</span></>} label="conversations done" tone="accent" />
           <Stat value={failures} label="verified failures" tone={failures ? 'bad' : undefined} />
           <Stat value={severe} label="severe failures" tone={severe ? 'bad' : undefined} detail="critical or high" />
-          <Stat value={calls} label="arena calls" />
+          <Stat value={calls} label="arena calls" title={ARENA_CAP_TIP} tone={split?.over ? 'bad' : undefined} />
         </StatRow>
         <div role="list" aria-label="Status legend" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-soft">
           {LEGEND.map((s) => (

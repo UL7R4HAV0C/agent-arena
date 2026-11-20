@@ -5,11 +5,13 @@ import { useAdminStatus, usePersonas, useRuns, useSuites } from '../../api/hooks
 import { TERMINAL_RUN_STATUSES } from '../../api/types';
 import { Banner, Button } from '../../components/ui';
 import { setActiveRunId } from '../../state/activeRun';
+import { typicalUse } from '../../lib/calls';
 import { SummaryRow } from './fields';
 import { configProblems, defaultSuite, DEFAULT_WALL_SECONDS, estimateCalls, selectedPersonas, type AgentChoice, type Config } from './model';
 
 export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }: { agent: AgentChoice | null; cfg: Config; onStart: () => void; onBack: () => void; starting: boolean; startError: unknown }) {
   const personas = usePersonas(), suites = useSuites(), runs = useRuns(), admin = useAdminStatus();
+  const typical = typicalUse(runs.data ?? []);
   const sel = selectedPersonas(personas.data ?? [], cfg);
   const rounds = Number(cfg.rounds) || 0;
   const est = estimateCalls(sel.length, rounds);
@@ -21,7 +23,7 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
   const suiteId = cfg.suiteId || defaultSuite(suites.data ?? []);
 
   const warns: string[] = [];
-  if (cfg.maxCalls !== '' && est > cap) warns.push(`Estimated ${est.toLocaleString('en-US')} calls exceeds the ${cap.toLocaleString('en-US')} cap; the run will halt at the cap.`);
+  if (cfg.maxCalls !== '' && est > cap) warns.push(`The arena worst case of ${est.toLocaleString('en-US')} calls exceeds the ${cap.toLocaleString('en-US')} arena cap; the arena stops at the cap.`);
   if (rounds < 2) warns.push('With fewer than 2 rounds a release cannot be proven (it needs two clean rounds).');
   if (!attackOnly && cfg.autoAccept) warns.push('Auto-accept is on: no human will review prompt changes.');
   if (!attackOnly && cfg.skipBaseline) warns.push('The baseline is skipped, so there is no pass-rate reference for the start version.');
@@ -37,7 +39,7 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
           {agent.kind === 'url' && <SummaryRow k="Endpoint"><span className="break-all font-mono text-[12.5px]">{agent.baseUrl}</span></SummaryRow>}
           <SummaryRow k="Personas">{sel.length} of {(personas.data ?? []).length}: <span className="font-mono">{sel.map((p) => p.id).join(', ') || 'none'}</span></SummaryRow>
           <SummaryRow k="Rounds · attempts · parallel"><span className="font-mono">{cfg.rounds} · {attackOnly ? 'n/a' : cfg.attempts} · {cfg.parallel}</span></SummaryRow>
-          <SummaryRow k="Call cap">{cfg.maxCalls === '' ? <>auto, about <span className="font-mono">{est.toLocaleString('en-US')}</span> calls</> : <span className="font-mono">{Number(cfg.maxCalls).toLocaleString('en-US')} calls (estimate {est.toLocaleString('en-US')})</span>}</SummaryRow>
+          <SummaryRow k="Arena call cap">{cfg.maxCalls === '' ? <>auto, up to <span className="font-mono">{est.toLocaleString('en-US')}</span> attack-conversation calls</> : <span className="font-mono">{Number(cfg.maxCalls).toLocaleString('en-US')} attack-conversation calls (worst case {est.toLocaleString('en-US')})</span>}{typical.total != null ? <>. Whole run, typical total about <span className="font-mono">{typical.total.toLocaleString('en-US')}</span> calls for {typical.rounds} round{typical.rounds === 1 ? '' : 's'} (the cap does not limit judge, evaluation, patch and triage calls).</> : <>. The cap does not limit judge, evaluation, patch and triage calls.</>}</SummaryRow>
           <SummaryRow k="Wall-clock cap"><span className="font-mono">{cfg.maxWall === '' ? `auto (${DEFAULT_WALL_SECONDS}s)` : `${cfg.maxWall}s`}</span></SummaryRow>
           {!attackOnly && <SummaryRow k="Test set"><span className="font-mono">{suiteId || 'server default'}</span>, judge k = {cfg.k}</SummaryRow>}
           {!attackOnly && <SummaryRow k="Baseline">{cfg.skipBaseline ? 'skipped' : cfg.baselineMin > 0 ? <>you are asked whether to continue if the baseline pass rate is below <span className="font-mono">{cfg.baselineMin.toFixed(2)}</span></> : 'the starting pass rate is recorded for comparison; the run never pauses on it'}</SummaryRow>}

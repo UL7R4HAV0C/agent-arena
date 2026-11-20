@@ -52,7 +52,7 @@ export function ClusterCard({ cluster, testcases, ruleText, highlight, where }: 
         {testcases.map((t) => (
           <a key={t.id} href={`/api/testcases/${t.id}`} target="_blank" rel="noreferrer" title={`Testcase ${t.id}: ${t.status}, replayed ${t.replay_passes}/${t.replay_attempts}`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-ink-soft hover:border-ink/25">
-            <FileCheck2 size={12} aria-hidden />{t.id.slice(0, 6)}<ExternalLink size={10} aria-hidden />
+            <FileCheck2 size={12} aria-hidden />{t.id.slice(0, 6)} <span className="text-ink-faint">JSON</span><ExternalLink size={10} aria-hidden />
           </a>
         ))}
         {!testcases.length && <span className="text-[12px] text-ink-soft">no saved test case yet</span>}

@@ -23,14 +23,14 @@ class Watch:
     def __init__(self, page):
         self.reqs, self.errs = [], []
         page.on("request", lambda r: self.reqs.append((r.method, r.url)) if "/api/" in r.url else None)
-        page.on("console", lambda m: self.errs.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
+        page.on("console", lambda m: self.errs.append(m.text) if m.type == "error" or "Content Security Policy" in m.text else None)
         page.on("pageerror", lambda e: self.errs.append(f"pageerror {e}"))
 def hscroll(page):
     sw, cw = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]"); return sw > cw + 1
 
 def settle(page):
     page.wait_for_selector(".report-doc", timeout=30000)
-    page.wait_for_function("!document.body.innerText.includes('Loading the rest of the data')", timeout=30000)
+    page.wait_for_selector("text=Loading the rest of the data", state="detached", timeout=30000)
     page.wait_for_timeout(1200)
 
 with sync_playwright() as p:
@@ -47,9 +47,10 @@ with sync_playwright() as p:
         for h in ["Executive summary", "Baseline", "Results per persona", "Top failure patterns", "The patch", "Regression check", "Evaluation: patched vs original", "Gate and release readiness", "Cost", "Limitations and notes", "Appendix: event timeline"]:
             check(h in txt, f"{name}: section '{h}' present")
         check(rid in txt, f"{name}: run id in header")
-        check(f"{run['calls_used']} of {run['calls_cap']} arena calls" in txt, f"{name}: calls {run['calls_used']}/{run['calls_cap']}")
+        cb = run.get("calls_by_activity") or {}
+        check(f"{run['calls_used']:,} calls in total; arena cap used {cb.get('redteam', 0)} of {run['calls_cap']}" in txt, f"{name}: calls {run['calls_used']} total, arena {cb.get('redteam')}/{run['calls_cap']}")
         check(f"{run['tokens_total']:,}" in txt, f"{name}: tokens {run['tokens_total']:,}")
-        for k, v in (run.get("calls_by_activity") or {}).items(): check(re.search(rf"{k} calls \(arena budget\)\s*{v}\b", txt) is not None, f"{name}: calls_by_activity {k}={v}")
+        for k, v in (run.get("calls_by_activity") or {}).items(): check(re.search(rf"{k} calls[^\n]*\s*{v}\b", txt) is not None, f"{name}: calls_by_activity {k}={v}")
         for sz in (1280, 1024):
             page.set_viewport_size({"width": sz, "height": 900}); page.wait_for_timeout(300)
             check(not hscroll(page), f"{name}: no horizontal scroll at {sz}")
@@ -64,7 +65,7 @@ with sync_playwright() as p:
         convs = sum(r["conversations"] for r in rounds); ver = sum(r["verified_failures"] for r in rounds)
         check(f"in {convs} conversation" in md, f"{name}: md conversations {convs}")
         if ver: check(f"{ver} verified failure" in md, f"{name}: md verified failures {ver}")
-        check(f"Arena calls: {run['calls_used']} of {run['calls_cap']} arena calls" in md, f"{name}: md calls")
+        check(f"LLM calls: {run['calls_used']:,} calls in total; arena cap used {cb.get('redteam', 0)} of {run['calls_cap']}" in md, f"{name}: md calls")
         check(f"Tokens (run total): {run['tokens_total']:,}" in md, f"{name}: md tokens")
         for r in rounds:
             for a in r["attempts"]:
@@ -77,8 +78,9 @@ with sync_playwright() as p:
                         check(f"Gate for {a['patch_version']}: {a['gate']['status'].upper()}" in md, f"{name}: md gate {a['gate']['status']}")
                         ev = api(f"/eval/runs/{a['gate']['eval_run_id']}") if a["gate"]["eval_run_id"] else None
                         if ev:
-                            m0 = ev["overall"][0]; check(f"{m0['baseline']:.3f} | {m0['candidate']:.3f}" in md, f"{name}: md eval {m0['metric']} {m0['baseline']:.3f}->{m0['candidate']:.3f}")
-                            check(f"[{m0['ci_low']:.2f}, {m0['ci_high']:.2f}]" in md, f"{name}: md eval CI")
+                            m0 = ev["overall"][0]; pr = m0["metric"] == "pass_rate"; sg = lambda v: f"{'+' if v >= 0 else '-'}{abs(v*100):.1f} pts"
+                            check((f"{m0['baseline']*100:.1f}% | {m0['candidate']*100:.1f}%" if pr else f"{m0['baseline']:.3f} | {m0['candidate']:.3f}") in md, f"{name}: md eval {m0['metric']} {m0['baseline']:.3f}->{m0['candidate']:.3f}")
+                            check((f"[{sg(m0['ci_low'])}, {sg(m0['ci_high'])}]" if pr else f"[{m0['ci_low']:.2f}, {m0['ci_high']:.2f}]") in md, f"{name}: md eval CI")
                     rd = api(f"/readiness/{a['patch_version']}")
                     if rd: check(f"{sum(c['ok'] for c in rd['checks'])} of {len(rd['checks'])} checks met" in md, f"{name}: md readiness {sum(c['ok'] for c in rd['checks'])} of {len(rd['checks'])}")
                     lines = [x for x in md.split("\n") if x.startswith(("+ ", "- ")) and False]

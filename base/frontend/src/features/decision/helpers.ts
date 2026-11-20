@@ -25,6 +25,23 @@ export function changeOp(e: ChangeLogEntry): 'Deleted' | 'Rewrote' | 'Added' | '
   return 'Edited';
 }
 
+/** Who closed a decision: `decided_by` is "human", "auto_accept" (the run settings did it) or "system" (restart). */
+export const AUTO_ACCEPTED_TEXT = 'auto-accepted by the run settings';
+export function deciderText(by: string | null | undefined): string {
+  if (by === 'auto_accept') return AUTO_ACCEPTED_TEXT;
+  if (by === 'human') return 'you';
+  if (by === 'system') return 'the system (run interrupted)';
+  return by ? by : 'unknown';
+}
+/** The `decided_by` of the patch decision of one attempt, read from the decision_made events (null when none was recorded). */
+export function patchDecider(events: RunEvent[], round: number | null | undefined, attempt: number): string | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.kind === 'decision_made' && e.round === round && e.attempt === attempt && e.payload.kind !== 'baseline_low') return typeof e.payload.decided_by === 'string' ? e.payload.decided_by : null;
+  }
+  return null;
+}
+
 export interface DecisionHistoryRow {
   id: string; ts: string; kind: string; round: number | null; attempt: number | null;
   action: string; decidedBy: string; patchVersion: string | null; editedVersion: string | null; note: string | null;

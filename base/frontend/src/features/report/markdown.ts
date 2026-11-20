@@ -1,6 +1,7 @@
 /** Full report as Markdown, built from the same ReportModel the screen renders. */
 
 import { clip, DIFF_LIMIT, type ReportModel } from './model';
+import { metricCells } from '../result/helpers';
 
 const cell = (s: string | number) => String(s).replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 const table = (head: string[], rows: Array<Array<string | number>>) => [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`), ''];
@@ -44,7 +45,7 @@ export function reportMarkdown(m: ReportModel): string {
   if (!m.evals.length) L.push('No evaluation result for this run.', '');
   for (const e of m.evals) {
     L.push(`### ${e.candidate} vs ${e.baseline} on ${e.suite} (${e.status}, ${e.done}/${e.planned} items)`, '');
-    L.push(...table(['Metric', 'Original', 'Patched', 'Change', '95% range', 'p-value', 'Pairs', 'Verdict'], e.metrics.map((x) => [x.metric.replace(/_/g, ' '), x.baseline.toFixed(3), x.candidate.toFixed(3), `${x.delta >= 0 ? '+' : ''}${x.delta.toFixed(3)}`, `[${x.ci_low.toFixed(2)}, ${x.ci_high.toFixed(2)}]`, x.p_value < 0.001 ? '<0.001' : x.p_value.toFixed(3), x.n_pairs, x.verdict])));
+    L.push(...table(['Metric', 'Original', 'Patched', 'Change', '95% range', 'p-value', 'Pairs', 'Verdict'], e.metrics.map((x) => { const c = metricCells(x); return [x.metric === 'pass_rate' ? `pass rate (all ${x.n_pairs} paired conversations)` : x.metric.replace(/_/g, ' '), c.base, c.cand, c.delta, c.range, x.p_value < 0.001 ? '<0.001' : x.p_value.toFixed(3), x.n_pairs, x.verdict]; })));
   }
   L.push('## 8. Gate and release readiness', '');
   if (!m.gates.length) L.push('No gate result for this run.', '');
@@ -56,7 +57,7 @@ export function reportMarkdown(m: ReportModel): string {
     L.push(`### Release readiness of ${m.release.version}: ${m.release.met} of ${m.release.total} checks met`, '', ...m.release.checks.map((c) => `- [${c.ok ? 'x' : ' '}] ${c.label}: ${c.detail}`), '');
     if (!m.release.ready) L.push('Needed to release:', ...m.release.needed.map((x) => `- ${x}`), '');
   }
-  L.push('## 9. Cost', '', `- Arena calls: ${m.cost.calls}`, `- Tokens (run total): ${m.cost.tokens}`, '');
+  L.push('## 9. Cost', '', `- LLM calls: ${m.cost.calls}`, `- Tokens (run total): ${m.cost.tokens}`, `- Dollar cost: ${m.cost.money}`, '');
   if (m.cost.rows.length) L.push(...table(['Item', 'Value'], m.cost.rows));
   L.push('## 10. Limitations and notes', '', ...m.notes.map((n) => `- ${n}`), '');
   L.push('## Appendix: event timeline', '', ...table(['Time (UTC)', 'Round', 'Event'], m.timeline.map((t) => [t.time, t.where, t.what])));
@@ -66,11 +67,13 @@ export function reportMarkdown(m: ReportModel): string {
 export function downloadMarkdown(name: string, text: string): boolean {
   try {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    a.href = url;
     a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
     return true;
   } catch { return false; }
 }

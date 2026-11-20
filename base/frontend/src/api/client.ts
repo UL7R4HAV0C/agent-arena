@@ -1,4 +1,6 @@
 /** Thin fetch wrapper. The browser only ever calls same-origin `/api/...` (nginx / vite proxy strip the prefix). */
+import { isSafePath } from '../lib/ids';
+
 export const API_BASE = '/api';
 
 export class ApiError extends Error {
@@ -49,6 +51,8 @@ export function qs(q?: Query): string {
 
 export async function api<T>(path: string, init?: RequestInit & { query?: Query; json?: unknown }): Promise<T> {
   const { query, json, ...rest } = init ?? {};
+  // ids from the URL / localStorage are interpolated into paths by the hooks: refuse anything that is not a plain path
+  if (!isSafePath(path)) throw new ApiError(0, 'BAD_PATH', 'Refused a request with an invalid id in its path');
   const headers = new Headers(rest.headers);
   let body = rest.body;
   if (json !== undefined) {

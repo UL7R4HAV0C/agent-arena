@@ -83,7 +83,7 @@ with sync_playwright() as p:
     check("signoff: button now disabled, name field gone", pg.get_by_role("button", name="Sign off and release").is_disabled() and pg.get_by_label("Signed off by").count() == 0)
     check("signoff: tag reads Released", pg.get_by_text("Released", exact=True).count() >= 1)
     md = pg.locator("pre[aria-label='Release report preview']").inner_text()
-    for needle, label in [(f"Version: {VERSION}", "version"), (f"Prompt hash: {HASH}", "prompt hash"), ("Rounds run: 3", "rounds"), ("Failure-rate trend: 100% -> 0% -> 0%", "trend"), ("LLM calls: 88 of 120", "calls"), ("Human sign-off: recorded", "signoff flag"), ("[x] human_signoff", "signoff check ticked"), ("Round 1 (", "per-round lines")]:
+    for needle, label in [(f"Version: {VERSION}", "version"), (f"Prompt hash: {HASH}", "prompt hash"), ("Rounds run: 3", "rounds"), ("Failure-rate trend: 100% -> 0% -> 0%", "trend"), ("LLM calls: 88 calls · arena 4/120", "calls"), ("Human sign-off: recorded", "signoff flag"), ("[x] human_signoff", "signoff check ticked"), ("Round 1 (", "per-round lines")]:
         check(f"markdown: {label}", needle in md, needle)
     card = pg.locator("section", has_text="prompt hash").first.inner_text()
     check("summary card: version, hash prefix, rounds, calls", VERSION in card and HASH[:10] in card and "100% → 0% → 0%" in card and "88" in card, card.replace("\n", " | ")[:200])

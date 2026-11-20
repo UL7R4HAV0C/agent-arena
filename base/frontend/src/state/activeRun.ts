@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useRuns } from '../api/hooks';
 import { TERMINAL_RUN_STATUSES } from '../api/types';
+import { uuidOrNull } from '../lib/ids';
 
 const KEY = 'aa.activeRun';
 const listeners = new Set<() => void>();
@@ -9,15 +10,16 @@ const listeners = new Set<() => void>();
 function readUrl(): string | null {
   try {
     const m = /[?&]run=([^&#]+)/.exec(window.location.href);
-    return m ? decodeURIComponent(m[1]) : null;
+    return m ? uuidOrNull(decodeURIComponent(m[1])) : null;
   } catch { return null; }
 }
 function readStored(): string | null {
-  try { return window.localStorage.getItem(KEY); } catch { return null; }
+  try { return uuidOrNull(window.localStorage.getItem(KEY)); } catch { return null; }
 }
 let current: string | null = readUrl() ?? readStored();
 
 export function setActiveRunId(id: string | null) {
+  id = uuidOrNull(id);
   current = id;
   try { if (id) window.localStorage.setItem(KEY, id); else window.localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
   listeners.forEach((l) => l());

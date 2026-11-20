@@ -39,6 +39,7 @@ export default function ResultPage() {
 
   const baseEv = [...r.events].reverse().find((e) => e.stage === 'baseline' && e.kind === 'stage_end');
   const basePass = typeof baseEv?.payload.pass_rate === 'number' ? baseEv.payload.pass_rate : null;
+  const baseDetail = typeof baseEv?.payload.n_judged === 'number' ? `${String(baseEv.payload.n_passed ?? 0)} of ${baseEv.payload.n_judged} before any patch` : 'before any patch';
   const live = r.isLive;
   let branch;
   if (!isLast) branch = <NextRoundCard round={round} nextRound={round.round + 1} />;
@@ -56,7 +57,7 @@ export default function ResultPage() {
           <Stat value={round.conversations} label="conversations" detail={`round ${round.round}`} />
           <Stat value={round.verified_failures} label="verified failures" tone={round.verified_failures ? 'bad' : 'good'} detail={round.severe_failures ? `${round.severe_failures} severe` : undefined} />
           <Stat value={pct(round.failure_rate)} label="attacks succeeded" tone={round.clean ? 'good' : undefined} />
-          {basePass !== null && <Stat value={pct(basePass)} label="golden pass rate" detail="before patch" />}
+          {basePass !== null && <Stat value={pct(basePass)} label={`${run.start_version} golden pass rate`} detail={baseDetail} title="Baseline check before any patch: golden (ordinary) conversations only. After-patch numbers are in the Pass rates card below." />}
           <Stat value={round.clean_streak} label="clean streak" title="Rounds in a row with no verified failure. Release needs several." detail={round.clean ? 'this round clean' : undefined} />
         </StatRow>
         {attempt ? <AttemptView key={`${round.round}-${attempt.attempt}`} round={round} attempt={attempt} events={r.events} /> : (

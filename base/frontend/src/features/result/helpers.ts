@@ -1,5 +1,6 @@
 import type { RegressionRow, Run, RunEvent } from '../../api/types';
 import { pct } from '../../lib/format';
+import { callsLine } from '../../lib/calls';
 
 export const GATE_TEXT: Record<string, string> = {
   JUDGE_UNCALIBRATED: 'The judge has not passed its holdout calibration yet, so its verdicts cannot be fully trusted.',
@@ -44,6 +45,15 @@ export function regressionFromEvents(events: RunEvent[], round: number, attempt:
   return { rows, candidate };
 }
 
+/** One evaluation metric as display strings. Pass rates are percentages (change in points); other metrics keep 3 decimals. */
+export function metricCells(x: { metric: string; baseline: number; candidate: number; delta: number; ci_low: number; ci_high: number }) {
+  if (x.metric === 'pass_rate') {
+    const pts = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v * 100).toFixed(1)} pts`;
+    return { base: `${(x.baseline * 100).toFixed(1)}%`, cand: `${(x.candidate * 100).toFixed(1)}%`, delta: pts(x.delta), range: `[${pts(x.ci_low)}, ${pts(x.ci_high)}]` };
+  }
+  return { base: x.baseline.toFixed(3), cand: x.candidate.toFixed(3), delta: `${x.delta >= 0 ? '+' : ''}${x.delta.toFixed(3)}`, range: `[${x.ci_low.toFixed(2)}, ${x.ci_high.toFixed(2)}]` };
+}
+
 export function humanEdits(events: RunEvent[]) {
   return events.filter((e) => e.kind === 'decision_made' && e.payload.action === 'edit').length;
 }
@@ -67,7 +77,7 @@ Started from: ${run.start_version}
 Rounds run: ${run.rounds.length}
 Failure-rate trend: ${a.trend.map((t) => pct(t)).join(' -> ') || 'n/a'}
 Human edits applied: ${a.edits}
-LLM calls: ${run.calls_used}${run.calls_cap ? ` of ${run.calls_cap}` : ''}
+LLM calls: ${callsLine(run)}
 Human sign-off: ${a.signedOff ? 'recorded' : 'not recorded'}
 Run: ${run.id} (${run.status})
 
@@ -106,8 +116,8 @@ export function readinessDetail(name: string, detail: string, ok: boolean): stri
     if (m) { const rs = m[1].split(',').map((x) => x.trim()); return `Round${rs.length > 1 ? 's' : ''} ${rs.join(' and ')} had a verified severe failure, so the streak is not clean yet.`; }
   }
   if (name === 'golden_pass_rate') {
-    const m = /pass rate ([\d.]+).*minimum ([\d.]+)/i.exec(d);
-    if (m) return `${(Number(m[1]) * 100).toFixed(1)}% of ordinary conversations pass; the minimum is ${(Number(m[2]) * 100).toFixed(0)}%.`;
+    const m = /pass rate ([\d.]+)(?: on eval run ([0-9a-f]{8})[0-9a-f-]*)?.*minimum ([\d.]+)/i.exec(d);
+    if (m) return `Pass rate ${(Number(m[1]) * 100).toFixed(1)}% on the latest evaluation${m[2] ? ` (run ${m[2]}, whole test set)` : ''}; the minimum is ${(Number(m[3]) * 100).toFixed(0)}%.`;
   }
   if (name === 'judge_calibrated' && /no passing calibration/i.test(d)) return 'The judge has not yet been checked against human labels.';
   if (name === 'human_signoff' && /no human sign-off/i.test(d)) return 'Nobody has signed off yet.';

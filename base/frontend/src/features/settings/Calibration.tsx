@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { FlaskConical } from 'lucide-react';
 import { Button, Card, Chip, ErrorState, Loading, Stat, useToast } from '../../components/ui';
-import { ApiError, get, post } from '../../api/client';
-import { useJudgeConfig } from '../../api/hooks';
+import { ApiError, post } from '../../api/client';
+import { useCalibrationStatus } from '../label/api';
 import { cn } from '../../lib/cn';
 import { NUM, TABLE, TD, TH } from '../../lib/tbl';
 import { Confirm } from './Confirm';
@@ -18,19 +18,8 @@ const SPLIT_HELP: Record<Split, string> = {
   holdout: 'Holdout: the final k=3 measurement. It can be used once; the API refuses a second run unless forced.',
 };
 
-/** 404 means "no run yet": keep the API's own reason so the card can state it. */
-function useCalibrationStatus() {
-  return useQuery({
-    queryKey: ['calibration', 'status'],
-    queryFn: async (): Promise<{ report: Report | null; reason: string | null }> => {
-      try { return { report: await get<Report>('/calibration'), reason: null }; }
-      catch (e) { if (e instanceof ApiError && e.status === 404) return { report: null, reason: e.message }; throw e; }
-    },
-  });
-}
-
 export function Calibration() {
-  const q = useCalibrationStatus(), judge = useJudgeConfig();
+  const q = useCalibrationStatus(); const judge = { data: q.judge };
   const qc = useQueryClient();
   const { toast } = useToast();
   const [ask, setAsk] = useState(false);
@@ -38,10 +27,10 @@ export function Calibration() {
   const [err, setErr] = useState<string | null>(null);
   const run = useMutation({
     mutationFn: () => post<Report>('/calibration/run', { split, force: false }),
-    onSuccess: (r) => { setAsk(false); setErr(null); toast(`Calibration finished: kappa ${r.kappa_binary.toFixed(2)} on ${r.n} labelled items`); void qc.invalidateQueries({ queryKey: ['calibration'] }); void qc.invalidateQueries({ queryKey: ['judge'] }); },
+    onSuccess: (r) => { setAsk(false); setErr(null); toast(`Calibration finished: kappa ${r.kappa_binary.toFixed(2)} on ${r.n} labelled items`); qc.setQueryData(['calibration', 'status'], { report: r, reason: null }); void qc.invalidateQueries({ queryKey: ['judge'] }); },
     onError: (e: unknown) => { setAsk(false); setErr(e instanceof ApiError ? `${e.message} (${e.code})` : e instanceof Error ? e.message : 'Calibration failed'); },
   });
-  const r = q.data?.report;
+  const r = q.report;
   const ok = r ? r.kappa_binary >= KAPPA_MIN : false;
   return (
     <Card tag={r ? (ok ? 'Judge calibrated' : 'Below the bar') : 'Not calibrated yet'} tagTone={r ? (ok ? 'good' : 'amber') : 'amber'} label="against human labels" className="h-full"
@@ -65,8 +54,11 @@ export function Calibration() {
       ) : (
         <div>
           <p className="mb-2 text-[14px]"><b>Not calibrated yet.</b> The judge has no measured agreement with human labels, so its verdicts are not trusted for release.</p>
-          <p className="mb-3 rounded-xl bg-surface-2 px-3.5 py-3 font-mono text-[12px] text-ink-soft">API says: {q.data?.reason ?? 'no holdout calibration run exists yet'}</p>
-          {judge.data && <p className="text-[12.5px] text-ink-faint">Judge config {judge.data.judge_config_hash.slice(0, 15)} is {judge.data.frozen ? 'frozen' : 'not frozen'} and {judge.data.calibrated ? 'marked calibrated' : 'not calibrated'}.</p>}
+          {q.checked
+            ? <p className="mb-3 rounded-xl bg-surface-2 px-3.5 py-3 font-mono text-[12px] text-ink-soft">API says: {q.reason ?? 'no holdout calibration run exists yet'}</p>
+            : <p className="mb-3 text-[12.5px] text-ink-faint">The judge-config endpoint reports no passing calibration. Press "Check status" to ask the server whether a holdout run exists that did not reach the bar.</p>}
+          {judge.data && <p className="mb-3 text-[12.5px] text-ink-faint">Judge config {judge.data.judge_config_hash.slice(0, 15)} is {judge.data.frozen ? 'frozen' : 'not frozen'} and {judge.data.calibrated ? 'marked calibrated' : 'not calibrated'}.</p>}
+          {q.canCheck && <Button size="sm" onClick={q.check}>Check status</Button>}
         </div>
       )}
       <p className="mt-3 text-[12.5px] text-ink-faint">Label conversations and run the holdout on the <Link to="/label" className="font-semibold text-accent-ink hover:underline">Label page</Link>.</p>

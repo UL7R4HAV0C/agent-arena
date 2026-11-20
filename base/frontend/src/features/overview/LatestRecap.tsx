@@ -1,7 +1,8 @@
 import { ArrowRight, FileText, History } from 'lucide-react';
 import { useReadiness } from '../../api/hooks';
 import { useRun } from '../../api/runStore';
-import { TERMINAL_RUN_STATUSES, type Run } from '../../api/types';
+import { TERMINAL_RUN_STATUSES, type Run, type RunEvent } from '../../api/types';
+import { AUTO_ACCEPTED_TEXT, patchDecider } from '../decision/helpers';
 import { Button, Card, Chip, LinkButton, type Tone } from '../../components/ui';
 import { restartReplay, startReplay } from '../replay/store';
 import { STATUS_LABEL, STATUS_TONE } from '../../components/shell/status';
@@ -13,7 +14,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Plain-words account of one run: what was found, what was patched, the gate result, readiness. All numbers come from the Run + readiness API. */
 export function LatestRecap({ runId, onOpen }: { runId: string; onOpen: (id: string) => void }) {
-  const { run, loading, notFound, replaying, realRun } = useRun(runId, { sse: false, replay: true });
+  const { run, loading, notFound, replaying, realRun, events } = useRun(runId, { sse: false, replay: true });
   const done = !!run && TERMINAL_RUN_STATUSES.includes(run.status);
   const rounds = run?.rounds ?? [];
   const last = rounds[rounds.length - 1];
@@ -22,7 +23,7 @@ export function LatestRecap({ runId, onOpen }: { runId: string; onOpen: (id: str
   if (notFound) return null;
   if (!run || loading) return <Card tag="Latest run recap" label="loading"><p className="py-6 text-center text-[13px] text-ink-soft">Reading the latest run...</p></Card>;
 
-  const rows = done ? recapRows(run, ready.data?.checks ?? null, ready.data?.ready ?? false) : null;
+  const rows = done ? recapRows(run, events, ready.data?.checks ?? null, ready.data?.ready ?? false) : null;
   const headline = !done ? progressText(run) : verdict(run, ready.data?.ready ?? false);
   return (
     <Card tag="Latest run recap" tagTone={headline.tone} label={`run ${run.id.slice(0, 8)} · ${run.start_version} · ${timeAgo(run.started_at)}`}>
@@ -77,7 +78,7 @@ function verdict(run: Run, ready: boolean): { title: string; tone: Tone; detail:
   return { title: 'Run finished with open issues', tone: 'amber', detail: '' };
 }
 
-function recapRows(run: Run, checks: Array<{ name: string; ok: boolean }> | null, ready: boolean): Array<[string, React.ReactNode]> {
+function recapRows(run: Run, events: RunEvent[], checks: Array<{ name: string; ok: boolean }> | null, ready: boolean): Array<[string, React.ReactNode]> {
   const rounds = run.rounds ?? [];
   const out: Array<[string, React.ReactNode]> = [];
   if (!rounds.length) {
@@ -91,12 +92,20 @@ function recapRows(run: Run, checks: Array<{ name: string; ok: boolean }> | null
   out.push(['Found', found === 0
     ? `${plural(convs, 'attack conversation')} across ${plural(rounds.length, 'round')}: none broke a rule.`
     : <>{plural(convs, 'attack conversation')} across {plural(rounds.length, 'round')}: <b>{plural(found, 'verified failure')}</b>{severe ? `, ${severe} severe` : ''}. A failure counts only if it repeats when replayed.</>]);
-  const att = rounds.flatMap((r) => r.attempts).filter((a) => a.patch_version);
+  const att = rounds.flatMap((r) => r.attempts.map((a) => ({ ...a, round: r.round }))).filter((a) => a.patch_version);
   const lastAtt = att[att.length - 1];
   if (!lastAtt) out.push(['Patched', found === 0 ? 'No patch was needed.' : 'No patch was produced or tested.']);
   else {
     const rg = lastAtt.regression;
-    const how = lastAtt.decision === 'edit' ? 'You edited it' : lastAtt.decision === 'reject' ? 'You rejected it' : lastAtt.decision === 'go' ? 'You approved it' : 'Decision pending';
+    // "you" only when a human decided; with auto-accept nobody reviewed the patch (decided_by comes from the decision_made event, config.auto_accept is the fallback)
+    const by = patchDecider(events, lastAtt.round, lastAtt.attempt) ?? (run.config?.auto_accept ? 'auto_accept' : null);
+    const auto = by === 'auto_accept';
+    const how = !lastAtt.decision || lastAtt.decision === 'pending' as string ? 'Decision pending'
+      : auto ? `It was ${AUTO_ACCEPTED_TEXT}: no human reviewed it`
+      : lastAtt.decision === 'edit' ? (by === 'human' ? 'You edited it' : 'It was edited before testing')
+      : lastAtt.decision === 'reject' ? (by === 'human' ? 'You rejected it' : 'It was rejected')
+      : lastAtt.decision === 'go' ? (by === 'human' ? 'You approved it' : 'It was approved')
+      : 'Decision recorded';
     out.push(['Patched', <><b className="font-mono text-[12.5px]">{lastAtt.patch_version}</b> rewrote the prompt. {how}.{rg ? ` Replaying the saved attacks: ${rg.fixed} fixed, ${rg.still_failing} still failing, ${rg.newly_broken} newly broken.` : ''}</>]);
   }
   const g = lastAtt?.gate;

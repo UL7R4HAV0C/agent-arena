@@ -12,7 +12,7 @@ export function Gauge({ value, label = 'pass rate', sub, threshold, size = 120, 
         <circle cx="60" cy="60" r="52" fill="none" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - v)} stroke={`var(--${t})`} style={{ transition: 'stroke-dashoffset 500ms var(--ease), stroke 300ms' }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center font-mono text-[22px] font-semibold">
-        {v.toFixed(2)}
+        {Math.round(v * 100)}%
         <small className="text-[10.5px] font-normal text-ink-faint">{sub ?? label}</small>
       </div>
     </div>

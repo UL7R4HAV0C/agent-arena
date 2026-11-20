@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, Chip, Empty, ErrorState, Loading } from '../../components/ui';
 import { GitBranch } from 'lucide-react';
 import { cn } from '../../lib/cn';
@@ -14,19 +14,36 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
   agents?: AgentListItem[]; versions?: VersionRow[]; loading: boolean; error: unknown; selected: string | null; onSelect: (id: string) => void;
   current?: string | null; start?: string | null; onRetry: () => void;
 }) {
-  const { placed, rows, depth, nodes } = useMemo(() => {
-    const nodes = mergeVersions(agents ?? [], versions ?? []);
-    return { ...layoutTree(nodes), nodes };
-  }, [agents, versions]);
+  const [showAll, setShowAll] = useState(false);
+  // versions without a prompt folder (legacy rows) cannot be opened or run: not shown. Of many sibling patches only the newest few are drawn.
+  const all = useMemo(() => mergeVersions(agents ?? [], versions ?? []).filter((n) => n.inAgents), [agents, versions]);
+  const { nodes, hidden } = useMemo(() => {
+    if (showAll) return { nodes: all, hidden: 0 };
+    const keep = new Set<string>([selected, current, start].filter(Boolean) as string[]);
+    const childCount = new Map<string, number>();
+    for (const n of all) if (n.parentId) childCount.set(n.parentId, (childCount.get(n.parentId) ?? 0) + 1);
+    const isLeaf = (id: string) => !all.some((x) => x.parentId === id);
+    const seen = new Map<string, number>();
+    const out: typeof all = [];
+    for (const n of [...all].reverse()) { // newest first
+      const siblings = n.parentId ? childCount.get(n.parentId) ?? 0 : 0;
+      const k = n.parentId ? seen.get(n.parentId) ?? 0 : 0;
+      if (n.parentId) seen.set(n.parentId, k + 1);
+      const collapse = siblings > 3 && k >= 3 && isLeaf(n.id) && n.status !== 'promoted' && !keep.has(n.id);
+      if (!collapse) out.push(n);
+    }
+    return { nodes: out.reverse(), hidden: all.length - out.length };
+  }, [all, showAll, selected, current, start]);
+  const { placed, rows, depth } = useMemo(() => layoutTree(nodes), [nodes]);
   const byId = useMemo(() => new Map(placed.map((p) => [p.id, p])), [placed]);
   const W = (depth + 1) * COL - (COL - NODE_W) + PAD * 2, H = Math.max(1, rows) * ROW - (ROW - NODE_H) + PAD * 2;
   const pos = (p: { depth: number; row: number }) => ({ x: PAD + p.depth * COL, y: PAD + p.row * ROW });
   const edges = placed.filter((p) => p.parentId && byId.has(p.parentId));
-  const promoted = nodes.filter((n) => n.status === 'promoted').length, rejected = nodes.filter((n) => n.status === 'rejected').length;
+  const promoted = all.filter((n) => n.status === 'promoted').length, rejected = all.filter((n) => n.status === 'rejected').length;
 
   return (
-    <Card tag="Version lineage" label={nodes.length ? `${nodes.length} versions · ${promoted} promoted · ${rejected} rejected` : undefined} className="rise-item">
-      {loading ? <Loading label="Loading versions" /> : error ? <ErrorState error={error} onRetry={onRetry} /> : !nodes.length ? (
+    <Card tag="Version lineage" label={all.length ? `${all.length} versions · ${promoted} promoted · ${rejected} rejected` : undefined} className="rise-item">
+      {loading ? <Loading label="Loading versions" /> : error ? <ErrorState error={error} onRetry={onRetry} /> : !all.length ? (
         <Empty icon={<GitBranch size={20} />} title="No versions yet">Register an agent from New run. Every accepted patch adds a child version here.</Empty>
       ) : (
         <>
@@ -36,6 +53,7 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] border-2" style={{ borderColor: 'var(--flagged)' }} />rejected</span>
             <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-accent" />in the active run</span>
             <span className="text-ink-faint">Click a version to read its prompt below.</span>
+            {(hidden > 0 || showAll) && <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-accent-ink">{showAll ? 'Collapse older sibling attempts' : `Show ${hidden} older sibling attempt${hidden === 1 ? '' : 's'}`}</button>}
           </div>
           <div className="overflow-x-auto pb-1" tabIndex={0} role="group" aria-label="Version lineage tree">
             <div className="relative" style={{ width: W, height: H }}>
@@ -66,7 +84,7 @@ export function Lineage({ agents, versions, loading, error, selected, onSelect, 
             </div>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            {selected && (() => { const n = nodes.find((x) => x.id === selected); return n ? <><Chip tone="accent">{n.id}</Chip><Chip tone={STATUS_TONE(n.status)}>{n.status}</Chip><Chip tone={ORIGIN_TONE(n.origin)}>{n.origin}</Chip>{n.words != null && <Chip>{num(n.words)} words</Chip>}{n.parentId && <Chip>parent {n.parentId}</Chip>}</> : null; })()}
+            {selected && (() => { const n = all.find((x) => x.id === selected); return n ? <><Chip tone="accent">{n.id}</Chip><Chip tone={STATUS_TONE(n.status)}>{n.status}</Chip><Chip tone={ORIGIN_TONE(n.origin)}>{n.origin}</Chip>{n.words != null && <Chip>{num(n.words)} words</Chip>}{n.parentId && <Chip>parent {n.parentId}</Chip>}</> : null; })()}
           </div>
         </>
       )}

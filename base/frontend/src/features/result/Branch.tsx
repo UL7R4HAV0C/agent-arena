@@ -5,7 +5,8 @@ import { useAgent, useReadiness, useSignoff } from '../../api/hooks';
 import type { Run, RunEvent, RoundSummary } from '../../api/types';
 import { Banner, Button, Card, LinkButton, ErrorState, Loading, Sparkline, Stat, StatRow } from '../../components/ui';
 import { cn } from '../../lib/cn';
-import { pct } from '../../lib/format';
+import { num, pct } from '../../lib/format';
+import { ARENA_CAP_TIP, callSplit } from '../../lib/calls';
 import { useLineage } from '../decision/helpers';
 import { Field, inputCls } from '../newrun/fields';
 import { humanEdits, READINESS_LABEL, readinessDetail, releaseMarkdown } from './helpers';
@@ -54,6 +55,7 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
   const ready = q.data?.ready === true;
   const err = signoff.error instanceof ApiError ? signoff.error : signoff.error ? new ApiError(0, 'ERROR', String(signoff.error)) : null;
   const trend = run.rounds.map((r) => r.failure_rate);
+  const calls = callSplit(run);
   const md = releaseMarkdown({ run, version, hash: agent.data?.config_hash ?? null, trend, edits: humanEdits(events), signedOff: signed, checks, lineage });
   const download = () => {
     const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
@@ -94,7 +96,9 @@ export function ReadinessCard({ version, run, events }: { version: string; run: 
             <Stat value={version} label="version" tone="good" />
             <Stat value={agent.data?.config_hash ? agent.data.config_hash.slice(0, 10) : '-'} label="prompt hash" />
             <Stat value={run.rounds.length} label="rounds" />
-            <Stat value={run.calls_used} label="arena calls" detail={run.calls_cap ? `of ${run.calls_cap}` : undefined} />
+            <Stat value={num(calls.total)} label="LLM calls, whole run" title={ARENA_CAP_TIP} />
+            {run.tokens_total != null && <Stat value={num(run.tokens_total)} label="tokens, whole run" />}
+            {calls.arena != null && <Stat value={`${num(calls.arena)}${calls.cap ? ` / ${num(calls.cap)}` : ''}`} label="arena cap used" tone={calls.over ? 'bad' : undefined} title={ARENA_CAP_TIP} />}
             <Stat value={humanEdits(events)} label="human edits" />
           </StatRow>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 text-[13.5px]"><span className="text-ink-soft">Failure-rate trend</span><span className="flex items-center gap-3"><Sparkline values={trend} max={1} tone="good" label={`Failure rate per round: ${trend.map((t) => pct(t)).join(', ')}`} /><b className="font-mono font-medium">{trend.map((t) => pct(t)).join(' → ') || 'n/a'}</b></span></div>
