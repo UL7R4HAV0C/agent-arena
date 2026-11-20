@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Copy, Lock, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Copy, GitBranch, Lock, ShieldCheck } from 'lucide-react';
 import { Chip, Empty, ErrorState, Loading, Tabs, useToast } from '../../components/ui';
 import { useAgent, useRules } from '../../api/hooks';
 import { cn } from '../../lib/cn';
@@ -123,7 +124,8 @@ export function AgentView({ id }: { id: string }) {
           <div>
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-soft">
               <span>{a.template_vars?.length ? <>Template variables filled at call time: {a.template_vars.map((v) => <mark key={v} className="mx-0.5 rounded bg-accent-tint px-1 font-mono text-[11.5px] font-semibold text-accent-ink">{`{{${v}}}`}</mark>)}</> : 'No template variables.'}</span>
-              <button type="button" onClick={copy} className="inline-flex cursor-pointer items-center gap-1.5 border-none bg-transparent text-[12.5px] font-semibold text-accent-ink hover:underline"><Copy size={13} aria-hidden />Copy</button>
+              <span className="flex items-center gap-4"><Link to={`/versions?agent=${encodeURIComponent(a.id)}`} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-ink no-underline hover:underline"><GitBranch size={13} aria-hidden />{a.parent_id ? `Diff vs ${a.parent_id} in Versions` : 'Versions'}</Link>
+              <button type="button" onClick={copy} className="inline-flex cursor-pointer items-center gap-1.5 border-none bg-transparent text-[12.5px] font-semibold text-accent-ink hover:underline"><Copy size={13} aria-hidden />Copy</button></span>
             </div>
             {a.system_prompt ? <PromptText text={a.system_prompt} /> : <Empty title="No prompt text">This version has no system_prompt.md on disk.</Empty>}
           </div>

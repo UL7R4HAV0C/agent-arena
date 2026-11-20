@@ -1,3 +1,4 @@
+import { CoachCard } from '../coach/CoachCard';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ARENA_CAP_TIP, callSplit } from '../../lib/calls';
@@ -122,6 +123,7 @@ export default function ArenaView() {
           <Stat value={severe} label="severe failures" tone={severe ? 'bad' : undefined} detail="critical or high" />
           <Stat value={calls} label="arena calls" title={ARENA_CAP_TIP} tone={split?.over ? 'bad' : undefined} />
         </StatRow>
+        {!src.override && <div className="mb-4"><CoachCard runId={run?.id} /></div>}
         <div role="list" aria-label="Status legend" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-ink-soft">
           {LEGEND.map((s) => (
             <span role="listitem" key={s} className="inline-flex items-center gap-1.5"><Chip tone={STATUS[s].tone} dot live={false}>{STATUS[s].label}</Chip>{counts[s] ? <span className="font-mono text-ink-faint">{counts[s]}</span> : null}</span>

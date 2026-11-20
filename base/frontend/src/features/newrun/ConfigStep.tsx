@@ -104,7 +104,7 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
       ) : (
         <>
           <Section title="Evaluation" desc="How the agent is measured before and after each patch.">
-            <Field label="Judge ensemble k" hint="How many independent judges score each conversation in the evaluation; the majority decides. Higher is steadier and costs more calls. Example: k = 3 means three judges per conversation, about three times the judge cost of k = 1.">
+            <Field label="Judge ensemble k" hint="How many judge votes each conversation gets in the evaluation (1 to 3). Votes are repeated samples of the same judge model, not different judges; a rule counts only when most valid votes list it. Higher is steadier and costs more calls: k = 3 is about three times the judge cost of k = 1. See the Judge page.">
               {() => <Segmented<string> label="Judge ensemble k" value={String(cfg.k)} onChange={(v) => set({ k: Number(v) })} items={[1, 2, 3].map((k) => ({ key: String(k), label: `k = ${k}` }))} />}
             </Field>
             <Field label="Test set" hint={<>The fixed list of conversations used to check that a patch did not break ordinary behaviour (the golden ones) and still blocks known attacks. {suite ? `This one: ${suite.golden} golden + ${suite.simulated} simulated, k = ${suite.k}${suite.saved_cases ? `, ${suite.saved_cases} saved cases` : ''}.` : ''} Example: a small set is quick for a demo, a large one is better for a release decision.</>}>

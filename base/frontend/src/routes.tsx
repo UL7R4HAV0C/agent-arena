@@ -1,7 +1,7 @@
 /** Router + nav config in one place. Each page lives in its own file under src/pages (one owner per file). */
 import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Activity, BarChart3, Bot, BookMarked, CirclePlus, FileText, Flag, GitBranch, GitCompare, GitCompareArrows, LayoutDashboard, MessageSquare, SearchCheck, Settings2, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Bot, BookMarked, CirclePlus, FileText, Flag, GitBranch, GitCompare, GitCompareArrows, GraduationCap, Gavel, LayoutDashboard, MessageSquare, SearchCheck, Settings2, Tags, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
 import { Loading } from './components/ui';
 const OverviewPage = lazy(() => import('./pages/Overview'));
@@ -19,6 +19,9 @@ const ComparePage = lazy(() => import('./pages/Compare'));
 const VersionsPage = lazy(() => import('./pages/Versions'));
 const AnalyticsPage = lazy(() => import('./pages/Analytics'));
 const AgentsPage = lazy(() => import('./pages/Agents'));
+const CoachPage = lazy(() => import('./pages/Coach'));
+const JudgePage = lazy(() => import('./pages/Judge'));
+const RolesPage = lazy(() => import('./pages/Roles'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 
 export interface NavItem { path: string; label: string; icon: LucideIcon; element: React.ReactElement }
@@ -28,12 +31,15 @@ export const NAV: NavItem[] = [
   { path: '/new', label: 'New run', icon: CirclePlus, element: <NewRunPage /> },
   { path: '/live', label: 'Live run', icon: Activity, element: <LivePage /> },
   { path: '/arena', label: 'Arena', icon: Users, element: <ArenaPage /> },
+  { path: '/coach', label: 'Coach', icon: GraduationCap, element: <CoachPage /> },
   { path: '/findings', label: 'Findings', icon: SearchCheck, element: <FindingsPage /> },
   { path: '/decision', label: 'Patch', icon: GitCompare, element: <DecisionPage /> },
   { path: '/result', label: 'Result', icon: Flag, element: <ResultPage /> },
   { path: '/report', label: 'Report', icon: FileText, element: <ReportPage /> },
   { path: '/label', label: 'Label', icon: Tags, element: <LabelPage /> },
   { path: '/agents', label: 'Agents', icon: Bot, element: <AgentsPage /> },
+  { path: '/roles', label: 'Roles', icon: UsersRound, element: <RolesPage /> },
+  { path: '/judge', label: 'Judge', icon: Gavel, element: <JudgePage /> },
   { path: '/prompts', label: 'Prompts', icon: BookMarked, element: <PromptsPage /> },
   { path: '/playground', label: 'Playground', icon: MessageSquare, element: <PlaygroundPage /> },
   { path: '/compare', label: 'Compare', icon: GitCompareArrows, element: <ComparePage /> },

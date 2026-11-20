@@ -17,6 +17,7 @@ import { NextCycleCard } from '../features/decision/NextCycleCard';
 import { ArenaStrip } from '../features/live/ArenaStrip';
 import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
+import { CoachCard } from '../features/coach/CoachCard';
 import { PhaseTimeline } from '../features/live/PhaseTimeline';
 import { RunControls } from '../features/live/RunControls';
 import { useNow } from '../features/live/useNow';
@@ -121,6 +122,7 @@ export default function LivePage() {
         <BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} />
         <ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} />
         <PhaseTimeline run={run} events={r.events} now={now} />
+        {!r.replaying && <CoachCard runId={run.id} />}
       </div>
       {r.lastError && run.status !== 'completed' && <p role="alert" className="mb-[18px] rounded-chip border border-line bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged"><b>Last error:</b> {r.lastError}</p>}
       {!r.replaying && <div className="mb-[18px]"><BudgetBinding runId={run.id} /></div>}

@@ -5,8 +5,8 @@ import { NAV } from '../../routes';
 import { cn } from '../../lib/cn';
 
 const GROUPS: Array<{ title: string; paths: string[] }> = [
-  { title: 'Run', paths: ['/overview', '/new', '/live', '/arena', '/findings', '/decision', '/result', '/report'] },
-  { title: 'Library', paths: ['/agents', '/prompts', '/playground', '/versions', '/compare', '/analytics', '/label'] },
+  { title: 'Run', paths: ['/overview', '/new', '/live', '/arena', '/coach', '/findings', '/decision', '/result', '/report'] },
+  { title: 'Library', paths: ['/agents', '/roles', '/judge', '/prompts', '/playground', '/versions', '/compare', '/analytics', '/label'] },
   { title: 'System', paths: ['/settings'] },
 ];
 const KEY = 'arena.sidebar.collapsed';

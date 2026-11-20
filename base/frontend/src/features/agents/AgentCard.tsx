@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CirclePlus, GitBranch, MessageSquare } from 'lucide-react';
+import { BookMarked, CirclePlus, GitBranch, MessageSquare } from 'lucide-react';
 import { Chip } from '../../components/ui';
 import { pct, timeAgo } from '../../lib/format';
 import type { AgentFamily } from './useAgentFamilies';
@@ -30,6 +30,7 @@ export function AgentCard({ f }: { f: AgentFamily }) {
         <div className="mt-4 flex flex-wrap gap-2">
           <Link className={link} to={url ? '/new' : `/new?agent=${encodeURIComponent(f.latest)}`}><CirclePlus size={14} aria-hidden />New run with this agent</Link>
           {!url && <Link className={link} to={`/playground?agent=${encodeURIComponent(f.latest)}`}><MessageSquare size={14} aria-hidden />Open in Playground</Link>}
+          {!url && <Link className={link} to={`/prompts?v=${encodeURIComponent(f.latest)}`}><BookMarked size={14} aria-hidden />View prompt</Link>}
           {!url && <Link className={link} to={`/versions?agent=${encodeURIComponent(f.id)}`}><GitBranch size={14} aria-hidden />Versions</Link>}
         </div>
       </div>

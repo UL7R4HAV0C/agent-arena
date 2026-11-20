@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080"
 OUT = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/fe-smoke")
 OUT.mkdir(parents=True, exist_ok=True)
-ROUTES = ["overview", "new", "live", "arena", "findings", "decision", "result", "report", "label", "prompts", "playground", "compare", "versions", "analytics", "agents", "settings"]
+ROUTES = ["overview", "new", "live", "arena", "findings", "decision", "result", "report", "label", "prompts", "playground", "compare", "versions", "analytics", "agents", "coach", "judge", "roles", "settings"]
 WIDTHS = [1280, 1024, 1440, 1920]  # horizontal scroll is asserted at every width
 
 failures = []

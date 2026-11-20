@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, Chip, Page, PageHead, Segmented, Empty } from '../components/ui';
 import { useAgents, useVersions, useRunSnapshot } from '../api/hooks';
 import { useActiveRunId } from '../state/activeRun';
@@ -6,6 +7,7 @@ import { Lineage } from '../features/prompts/Lineage';
 import { Registry } from '../features/prompts/Registry';
 import { AgentView } from '../features/prompts/AgentView';
 import { DiffPanel } from '../features/prompts/DiffPanel';
+import { RolePrompts } from '../features/prompts/RolePrompts';
 import { PersonaPanel } from '../features/prompts/PersonaPanel';
 import { VersionSelect } from '../features/prompts/VersionSelect';
 import { mergeVersions } from '../features/prompts/util';
@@ -17,7 +19,8 @@ export default function PromptsPage() {
   const { runId } = useActiveRunId();
   const run = useRunSnapshot(runId).data;
   const [mode, setMode] = useState<Mode>('version');
-  const [sel, setSel] = useState<string | null>(null);
+  const [sp] = useSearchParams();
+  const [sel, setSel] = useState<string | null>(sp.get('v'));
   const [diffA, setDiffA] = useState<string | null>(null);
   const [persona, setPersona] = useState<string | null>(null);
 
@@ -60,6 +63,7 @@ export default function PromptsPage() {
             )}
           </Card>
         </div>
+        <RolePrompts />
       </div>
     </Page>
   );

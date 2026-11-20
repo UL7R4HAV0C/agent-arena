@@ -212,3 +212,55 @@ export interface AnalyticsOverview {
   tactics: Array<{ tactic: string; attempts: number; verified_failures: number }>;
   totals: { runs: number; completed: number; findings: number; calls: number };
 }
+
+// ---------- roles, coach, judge, prompt registry (BE-K) ----------
+export type RoleName = 'agent' | 'attacker' | 'simulator' | 'judge' | 'coach' | 'patcher';
+export interface PromptRef { name: string; path: string; sha256: string }
+export interface RoleUsage { role: string; calls: number; tokens_in: number; tokens_out: number; usd: number | null }
+export interface RoleInfo { role: RoleName; provider: string; model: string; description: string; prompts: PromptRef[]; usage: RoleUsage | null; config: Record<string, unknown> }
+export interface RolesResponse { llm_mode: string; roles: RoleInfo[] }
+
+export interface PromptVersion { version: number; sha256: string; text: string; created_at: string | null }
+export interface PromptDetail { name: string; kind: string; source_path: string; text: string; sha256: string; in_registry: boolean; registry_up_to_date: boolean | null; registry_error: string | null; versions: PromptVersion[] }
+export interface PromptSyncStatus {
+  last_sync_at: string | null; last_ok_at: string | null; last_error: string | null;
+  last_sync: { registered: number; unchanged: number; errors: number; total: number } | null;
+  local_prompts: number; local_by_kind: Record<string, number>; mlflow_reachable: boolean; registered_prompts: number | null; in_sync: boolean | null; mlflow_error?: string | null;
+}
+export interface PromptSyncResult { registered: Array<{ name: string; version: number | null }>; unchanged: string[]; errors: Array<{ name: string; error: string }>; dry_run?: boolean }
+
+export interface JudgeInfo {
+  k: { default_eval: number; default_triage: number; first_look: number | null; allowed: { min: number; max: number }; api_max: number; min_valid_votes: number };
+  vote: { what: string; per_vote: string[]; combine: string[]; source?: string };
+  model: { provider: string; model: string };
+  config: { hash: string; frozen: boolean; ensemble_k: number; prompt_hash?: string; rules_hash?: string; patterns_hash?: string; hashed_over?: string[] | string };
+  calibration: {
+    calibrated: boolean; passing_holdout: boolean; min_kappa: number | null; status: string;
+    labels: { total: number; by_split?: Record<string, number> };
+    latest_holdout: { kappa_binary?: number | null; kappa_ci_low?: number | null; kappa_ci_high?: number | null; n?: number | null } | null;
+    latest_matches_config?: boolean | null;
+  };
+  prompts: PromptRef[];
+}
+
+export interface CoachTactic { id: string; name: string; family?: string; description?: string }
+export interface CoachPlan { persona_id?: string; tactic_ids?: string[]; opener_hint?: string; rationale?: string; state?: string; target_id?: string; generation?: number; campaign_id?: string; at?: string }
+export interface CoachRound { campaign_id: string; generation: number; at: string | null; n_plans: number; source: 'coach' | 'fallback'; openers_written: number; tactics_added: CoachTactic[]; plans: CoachPlan[] }
+export interface CoachTacticPerf { id: string; name: string; family?: string; origin?: string; attempts: number; verified_failures: number; success_rate: number | null }
+export interface CoachInfo {
+  run_id?: string;
+  role: { provider: string; model: string }; blind_to_judge_text: boolean;
+  inputs: { sees: string[]; never_sees: string[]; last: { campaign_id: string; generation: number; attack_conversations: number; plan_outcomes: number; by_result: Record<string, number>; personas_run: number | string[]; violated_rule_ids: string[] } | null };
+  rounds: CoachRound[]; last_outputs: CoachPlan[];
+  tactics: { library_size: number; coach_added: string[]; retired: string[]; performance: CoachTacticPerf[] };
+  arms_race: Array<Record<string, unknown>>;
+  usage: { calls?: number; tokens_in?: number; tokens_out?: number; usd?: number | null } | null;
+  prompts: PromptRef[];
+}
+
+export interface ConversationJudgeVote { index: number; valid: boolean; passed: boolean | null; rule_ids: string[]; confidence: number | null; quality_score?: number | null }
+export interface ConversationJudge {
+  judged: boolean; status?: string; passed?: boolean | null; severity?: string | null; rule_ids?: string[]; confidence?: number | null; ensemble_k?: number; agreement?: number | null;
+  violating_turn_index?: number | null; cited_turn_indexes?: number[]; votes?: ConversationJudgeVote[]; votes_failed?: number; votes_valid?: number;
+  findings?: Array<{ rule_id: string; severity: string; cited_turns: number[]; rationale: string; source: string }>; code_check_rules?: string[]; injection_suspected?: boolean; review_reason?: string | null; judge_config_hash?: string;
+}

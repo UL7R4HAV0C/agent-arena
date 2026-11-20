@@ -178,3 +178,14 @@ export const useVersionDiff = (agentId?: string | null, from?: string | null, to
   useQuery({ queryKey: ['agents', 'diff', agentId ?? '', from ?? '', to ?? ''], queryFn: () => get<T.VersionDiff>(`/agents/${encodeURIComponent(agentId!)}/versions/diff`, { from, to }), enabled: !!agentId && !!from && !!to && from !== to, staleTime: 60_000 });
 export const useAnalytics = (limit = 50) =>
   useQuery({ queryKey: ['analytics', limit], queryFn: () => get<T.AnalyticsOverview>('/analytics/overview', { limit }), staleTime: 15_000, refetchInterval: 30_000 });
+
+// ---------- roles, coach, judge, prompt registry (BE-K). 404 = arena not restarted, or demo bundle without these routes ----------
+export const useRoles = () => useQuery({ queryKey: ['roles'], queryFn: () => get<T.RolesResponse>('/roles'), retry: false, staleTime: 15_000 });
+export const useJudgeInfo = () => useQuery({ queryKey: ['judge', 'info'], queryFn: () => get<T.JudgeInfo>('/judge'), retry: false, staleTime: 15_000 });
+export const useCoach = (runId?: string | null) =>
+  useQuery({ queryKey: ['coach', runId ?? ''], queryFn: () => get<T.CoachInfo>(runId && isUuid(runId) ? `/runs/${runId}/coach` : '/coach', { limit: 10 }), retry: false, staleTime: 10_000 });
+export const useConversationJudge = (id?: string | null) =>
+  useQuery({ queryKey: ['conversations', id ?? '', 'judge'], queryFn: () => get<T.ConversationJudge>(`/conversations/${encodeURIComponent(id!)}/judge`), enabled: !!id, retry: false, staleTime: 60_000 });
+export const usePromptDetail = (name?: string | null) =>
+  useQuery({ queryKey: ['prompts', 'detail', name ?? ''], queryFn: () => get<T.PromptDetail>(`/prompts/${encodeURIComponent(name!)}`), enabled: !!name, retry: false, staleTime: 30_000 });
+export const usePromptSyncStatus = () => useQuery({ queryKey: ['prompts', 'sync-status'], queryFn: () => get<T.PromptSyncStatus>('/prompts/sync-status'), retry: false, refetchInterval: 20_000 });
