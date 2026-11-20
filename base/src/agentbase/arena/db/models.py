@@ -535,15 +535,18 @@ class ArenaRunDecision(Base):
     __tablename__ = "arena_run_decisions"
     __table_args__ = (
         Index("ix_arena_run_decisions_run", "run_id"),
-        CheckConstraint("kind IN ('patch','baseline_low')", name="ck_arena_run_decisions_kind"),
         CheckConstraint(
-            "status IN ('pending','go','edit','reject','continue','stop')", name="ck_arena_run_decisions_status"
+            "kind IN ('patch','baseline_low','next_cycle')", name="ck_arena_run_decisions_kind"
+        ),
+        CheckConstraint(
+            "status IN ('pending','go','edit','reject','continue','stop','next_round')",
+            name="ck_arena_run_decisions_status",
         ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("arena_runs.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(Text)  # patch | baseline_low
+    kind: Mapped[str] = mapped_column(Text)  # patch | baseline_low | next_cycle
     round: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(Text, default="pending", server_default="pending")
@@ -554,6 +557,7 @@ class ArenaRunDecision(Base):
     words_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
     words_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
     edited_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    gate: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)  # next_cycle: the gate summary
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = _created_at()

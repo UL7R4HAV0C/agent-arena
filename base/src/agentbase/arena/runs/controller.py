@@ -59,6 +59,9 @@ USAGE_SETTLE_S = (
 MAX_ERROR_CHARS = 300
 PATCH_ACTIONS = ("go", "edit", "reject")
 BASELINE_ACTIONS = ("continue", "stop")
+NEXT_CYCLE_ACTIONS = ("next_round", "stop")
+DECISION_ACTIONS = {"patch": PATCH_ACTIONS, "baseline_low": BASELINE_ACTIONS, "next_cycle": NEXT_CYCLE_ACTIONS}
+DECISION_STAGE = {"patch": "patch", "baseline_low": "baseline", "next_cycle": "gate"}
 
 
 class RunApiError(Exception):
@@ -97,7 +100,7 @@ def decision_view(d: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     keys = (
         "id", "kind", "round", "attempt", "status", "patch_version", "parent_version", "recommendation", "change_log",
-        "words_before", "words_after", "edited_version", "note", "created_at", "decided_at",
+        "words_before", "words_after", "edited_version", "note", "created_at", "decided_at", "gate",
     )  # fmt: skip
     return {k: d.get(k) for k in keys}
 
@@ -303,10 +306,12 @@ class RunManager:
         if d["status"] != "pending":
             raise RunApiError(409, "DECISION_CLOSED", f"decision already closed with '{d['status']}'")
         action = body.get("action")
-        allowed = PATCH_ACTIONS if d["kind"] == "patch" else BASELINE_ACTIONS
+        allowed = DECISION_ACTIONS.get(d["kind"], ())
         if action not in allowed:
             raise RunApiError(422, "INVALID_ACTION", f"a {d['kind']} decision accepts {list(allowed)}, got {action!r}")
         edited: str | None = None
+        if action != "edit" and body.get("system_prompt") is not None and d["kind"] == "next_cycle":
+            raise RunApiError(422, "VALIDATION_ERROR", "a next_cycle decision takes no system_prompt")
         if action == "edit":
             prompt = body.get("system_prompt")
             if not isinstance(prompt, str) or not prompt.strip():
@@ -328,7 +333,7 @@ class RunManager:
                     await self.get_ops().discard_edit_version(edited)
             raise RunApiError(409, "DECISION_CLOSED", "decision was closed by someone else")
         await events.emit(
-            run_id, "decision_made", d["kind"] if d["kind"] == "patch" else "baseline",
+            run_id, "decision_made", DECISION_STAGE.get(d["kind"], "patch"),
             {"decision_id": str(decision_id), "kind": d["kind"], "action": action, "decided_by": "human",
              "edited_version": edited, "note": body.get("note")},
             round_no=d["round"], attempt=d["attempt"] or None,
@@ -388,6 +393,8 @@ class _Exec:
         self.own = self.cfg["target_id"] == OWN_TARGET
         self.clean_streak = 0
         self.ready: bool | None = None
+        self.last_gate: str | None = None  # gate status of the last round's last gated attempt
+        self.unresolved = False  # the last round ended with a non-passing gate and nothing promoted
         self._last_progress: dict[str, dict] = {}
         self._last_progress_ts: dict[str, float] = {}
 
@@ -490,7 +497,8 @@ class _Exec:
     def _summary(self) -> dict[str, Any]:
         return {
             "rounds": len(self.rounds), "clean_streak": self.clean_streak, "version": self.current,
-            "promoted_version": self.promoted, "ready": self.ready,
+            "promoted_version": self.promoted, "ready": self.ready, "last_gate": self.last_gate,
+            "unresolved": self.unresolved,
             "calls_used": sum(self.calls_by_round.values()), "eval_run_ids": list(self.eval_run_ids),
         }  # fmt: skip
 
@@ -529,6 +537,8 @@ class _Exec:
             elif not clean and self.own:
                 await self._emit("info", "patch", {"message": "no open severe cluster, nothing to patch"})
             self.clean_streak = self.clean_streak + 1 if clean else 0
+            self.last_gate = gate_status
+            self.unresolved = gate_status in ("fail", "inconclusive") and not promoted_to
             rate = rs["failure_rate"]
             await self.ops.append_armsrace(
                 {
@@ -551,9 +561,48 @@ class _Exec:
                 await self._emit("info", "run", {"message": f"stop: {self.clean_streak} consecutive clean rounds"})
                 break
             if rnd == cfg["rounds"]:
+                if self.unresolved:
+                    await self._emit(
+                        "info", "gate",
+                        {"message": f"last round ended with gate {gate_status}; nothing promoted"},
+                    )  # fmt: skip
                 break
+            if self.unresolved:
+                await self._ask_next_cycle(rs, gate_status, rnd)
             carry = await self._evolve(campaign_id)
         await self._release()
+
+    async def _ask_next_cycle(self, rs: dict[str, Any], gate_status: str | None, rnd: int) -> None:
+        """The round's gate did not pass and rounds remain: ask the human before another cycle starts."""
+        att = next((a for a in reversed(rs["attempts"]) if a.get("gate")), None) or {}
+        gate = att.get("gate") or {}
+        reasons = [
+            {"code": str(r.get("code", "")), "detail": str(r.get("detail", ""))} for r in gate.get("reasons") or []
+        ]
+        verdict = (gate_status or "fail").upper()
+        reason = "; ".join(f"{r['code']}: {r['detail']}" if r["detail"] else r["code"] for r in reasons[:3])
+        reason = reason or f"the gate verdict is {verdict}"
+        left = self.cfg["rounds"] - rnd
+        rec = (
+            f"Round {rnd} ended with gate {verdict} ({reason}); nothing was promoted. "
+            f"Run the next cycle ({left} round{'s' if left != 1 else ''} left) or stop here."
+        )
+        view = {
+            "verdict": verdict, "status": gate_status, "reason": reason, "failed_checks": reasons,
+            "eval_run_id": gate.get("eval_run_id"), "gate_result_id": gate.get("gate_result_id"),
+            "candidate": att.get("candidate_version"), "round": rnd, "attempt": att.get("attempt"),
+            "rounds_left": left,
+        }  # fmt: skip
+        self.attempt = att.get("attempt")
+        d = await repo_runs.create_decision(
+            self.run_id, kind="next_cycle", round=rnd, attempt=att.get("attempt") or 0,
+            patch_version=att.get("candidate_version"), parent_version=self.current, recommendation=rec, gate=view,
+        )  # fmt: skip
+        closed = await self._decision("gate", d, auto_action="next_round")
+        self.attempt = None
+        if closed["status"] == "stop":
+            await self._emit("info", "gate", {"message": f"stopped by decision after round {rnd}"})
+            raise RunEnded("stopped", None)
 
     # ---- baseline ------------------------------------------------------------------------------
     async def _baseline(self) -> None:
@@ -629,7 +678,8 @@ class _Exec:
         """Announce a decision and wait for it (or decide it at once under auto_accept). Returns the closed row.
 
         With config `decision_timeout_s` > 0 an unanswered decision is closed after that long by the safe default:
-        `continue` for a low baseline, `reject` for a patch (decided_by "timeout"). 0 waits for ever."""
+        `continue` for a low baseline, `reject` for a patch, `stop` for a next cycle (decided_by "timeout").
+        0 waits for ever."""
         did = UUID(d["id"])
         view = decision_view(d)
         timeout_s = float(self.cfg.get("decision_timeout_s") or 0)
@@ -649,7 +699,7 @@ class _Exec:
         await repo_runs.set_status_if(self.run_id, "awaiting_decision", ("running", "paused"))
         self.ctx.paused = False
         waiting_since = time.monotonic()
-        safe_action = "continue" if d["kind"] == "baseline_low" else "reject"
+        safe_action = {"baseline_low": "continue", "next_cycle": "stop"}.get(d["kind"], "reject")
         while True:
             self.ctx.decision_evt.clear()
             cur = await repo_runs.get_decision(did)

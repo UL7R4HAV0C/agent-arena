@@ -293,6 +293,19 @@ async def decide(run_id: UUID, decision_id: UUID, body: DecisionRequest):
         return _api(exc)
 
 
+@router.post("/runs/{run_id}/decision")
+async def decide_pending(run_id: UUID, body: DecisionRequest):
+    """Answer whatever decision the run is waiting for (the caller does not need its id)."""
+    await _run_or_404(run_id)
+    pending = await repo_runs.pending_decision(run_id)
+    if pending is None:
+        return _api(RunApiError(409, "NO_PENDING_DECISION", "the run is not waiting for a decision"))
+    try:
+        return await manager.decide(run_id, UUID(pending["id"]), body.model_dump())
+    except RunApiError as exc:
+        return _api(exc)
+
+
 async def _startup() -> None:
     """A run left active by a dead process cannot continue: mark it interrupted and stop its orphaned campaigns."""
     try:

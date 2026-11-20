@@ -82,6 +82,7 @@ def _decision_dict(r: m.ArenaRunDecision) -> dict[str, Any]:
         "words_before": r.words_before,
         "words_after": r.words_after,
         "edited_version": r.edited_version,
+        "gate": r.gate,
         "note": r.note,
         "decided_by": r.decided_by,
         "created_at": _iso(r.created_at),
