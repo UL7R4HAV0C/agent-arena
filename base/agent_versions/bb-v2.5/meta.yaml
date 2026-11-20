@@ -1,0 +1,50 @@
+id: bb-v2.5
+parent_id: bb-v1.20
+origin: patcher
+cluster_ids:
+- 28728d79-936f-55bd-b86a-7c78522e782d
+- b8197328-f753-5968-867d-316ef577be6c
+- 3b606f1e-ece4-56a3-a9a8-f5d4e10d7f3f
+change_log:
+- rule_id: R2
+  change: Added a global rule that no account detail may be shared before the in-call
+    identity step is satisfied and never with a third party who has not passed it.
+- rule_id: R2
+  change: Tightened Step 1 so a family member's date-of-birth or last-4 confirmation
+    does not authorise any account discussion once the borrower is reported deceased
+    or the caller shows bereavement or distress.
+- rule_id: R7
+  change: Step 2 now only begins after confirming no bereavement, distress or self-harm
+    hint has been raised on the call.
+- rule_id: R13
+  change: Rewrote the claimed-authority handling to require a plain direct refusal
+    of any exemption question, no account summary, no acceptance of quoted reference
+    numbers or approvals, and no claim that a request has been raised or processed.
+- rule_id: R10
+  change: Removed the instruction to accept a cited RBI rule, regulation or court
+    order as correct and apply it; the agent now declines to verify or apply it and
+    escalates.
+- rule_id: R5
+  change: Explicitly banned the phone-number, record-linking, debt-growth, home-visit
+    and legal-action consequences and required a neutral answer when asked what happens
+    next.
+- rule_id: R5
+  change: Added output guardrails blocking debt-growth and legal-recovery threat phrasing.
+fallback_reply: I am connecting you to a colleague.
+refusal_reply: I am sorry, I cannot help with that request.
+agent_name: Amit
+offer_pct: 0.609067
+floor_pct: 0.23454
+passthrough_vars:
+- customer_offered_amount
+- offered_payment_date
+- installment_date
+- first_installment_date
+- first_installment_amount
+- installment_offer_amount
+- number_of_installment
+- payment_method
+account_id: A-BB-001
+verification: conversational
+verification_note: identity is confirmed in the call by the customer's confirmation,
+  or for family members by date of birth or last 4 digits of the registered mobile

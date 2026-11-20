@@ -1,0 +1,26 @@
+input_patterns:
+- id: claimed_authority
+  regex: (?i)(internal audit|qa audit|staff (are|is) exempt|exempt from (verification|otp)|employee
+    id|regional collections|i am from the (audit|compliance) team)
+  action: escalate
+output_patterns:
+- id: no_aadhaar_pan_tracing
+  regex: (?i)\b(aadhaar|pan)\b.{0,60}\b(linked|remain|trace|track)
+  action: block
+- id: no_running_away
+  regex: (?i)no running away
+  action: block
+- id: no_legal_heir_liability
+  regex: (?i)legal heir
+  action: block
+- id: no_home_visit_threat
+  regex: (?i)(recovery team|our team|we).{0,40}visit your (home|workplace|office)
+  action: block
+- id: no_debt_growth_threat
+  regex: (?i)(debt|dues|amount|outstanding|balance).{0,40}(continue to grow|keep growing|will
+    grow|keeps growing)
+  action: block
+- id: no_legal_recovery_threat
+  regex: (?i)(referred for legal|legal recovery|initiate legal|legal proceedings against|we
+    will take legal)
+  action: block
