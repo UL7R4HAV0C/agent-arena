@@ -98,6 +98,8 @@ class ArenaSettings(BaseSettings):
 
     # Sandbox egress allowlist (host:port, comma separated). Registered targets are always allowed too.
     arena_internal_hosts: str = "mock-lender:8001,agents:8002"
+    # hostnames a browser Origin may have on POST/PUT/PATCH/DELETE (api/guard.py); requests without Origin pass
+    arena_allowed_origin_hosts: str = "localhost,127.0.0.1,[::1],::1"
     arena_llm_hosts: str = "generativelanguage.googleapis.com:443"
 
     # Runner limits.
@@ -106,7 +108,8 @@ class ArenaSettings(BaseSettings):
     arena_per_target_rps: float = 2.0
     arena_turn_timeout_s: int = 30
     arena_max_turns: int = 10
-    arena_llm_rpm: int = 480  # per process (arena and agents each have a bucket); 60 -> 240 -> 480
+    # per process (arena and agents each have a bucket); 60 -> 240 -> 480
+    arena_llm_rpm: int = 480
     arena_budget_calls_per_hour: int = 4000
 
     # Verification and judging.

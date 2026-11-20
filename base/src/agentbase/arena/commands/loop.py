@@ -37,7 +37,7 @@ import httpx
 
 from agentbase.arena.commands import gate as gate_cmd
 from agentbase.arena.config import get_arena_settings
-from agentbase.arena.contracts import SEVERITY_WEIGHT
+from agentbase.arena.contracts import SEVERITY_WEIGHT, count_regressions
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering
 from agentbase.arena.eval.suite import default_suite_id
@@ -194,7 +194,10 @@ async def patch_gate_promote(
         "patch_id": None, "gate_status": None, "reasons": [], "promoted": False, "note": "", "regression": None,
     }  # fmt: skip
     status, body = await _try(
-        client, "POST", "/patch", json={"from_version": current, "cluster_ids": [str(c["id"]) for c in picked]},
+        client,
+        "POST",
+        "/patch",
+        json={"from_version": current, "cluster_ids": [str(c["id"]) for c in picked]},
         timeout=opts.eval_timeout_s,  # the patcher LLM call on a large prompt takes minutes, not 30 s
     )
     if status == 429:
@@ -266,16 +269,9 @@ def is_severe_verified(row: dict) -> bool:
 
 
 def _reg_counts(reg: dict | None) -> dict[str, int]:
-    """fixed / still failing / guard ok / newly broken, from a regression table (kind is fix_check or guard_check
-    as stored; table rows carry `kind` and `after`)."""
-    c = {"fixed": 0, "still_failing": 0, "guard_ok": 0, "newly_broken": 0}
-    for r in (reg or {}).get("table", []):
-        passed = r.get("after") == "passed"
-        if r.get("kind") == "fix_check":
-            c["fixed" if passed else "still_failing"] += 1
-        else:
-            c["guard_ok" if passed else "newly_broken"] += 1
-    return c
+    """fixed / still failing / guard ok / newly broken / unknown / review, from a regression table (rows carry
+    `kind`, `before`, `after`). Same buckets as the API and the gate (contracts.count_regressions)."""
+    return count_regressions((reg or {}).get("table", []))
 
 
 async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
@@ -329,7 +325,10 @@ async def run_loop(opts: argparse.Namespace, out=print) -> list[dict]:
 
                 async def regress(version_id: str, cid: str = campaign_id) -> dict:
                     return await _call(
-                        client, "POST", f"/rounds/{cid}/regression", json={"version_id": version_id},
+                        client,
+                        "POST",
+                        f"/rounds/{cid}/regression",
+                        json={"version_id": version_id},
                         timeout=opts.eval_timeout_s,  # replays every persona script: far longer than the 30 s default
                     )
 
@@ -408,6 +407,7 @@ def _format_round(s: dict) -> str:
             + (f" ({a['note']})" if a["note"] else "")
             + f"; regression: fixed {c['fixed']}, still failing {c['still_failing']}, "
             f"guard ok {c['guard_ok']}, newly broken {c['newly_broken']}"
+            + (f", unknown {c['unknown']}" if c["unknown"] else "")
             + (f"; gate: {a['gate_status']}" if a["gate_status"] else "")
             + ("; " + "; ".join(a["reasons"]) if a["reasons"] else "")
             + ("; PROMOTED" if a["promoted"] else "")

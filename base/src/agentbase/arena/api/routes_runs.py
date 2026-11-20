@@ -26,7 +26,14 @@ from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval.suite import default_suite_id, load_suite
 from agentbase.arena.red.persona import load_personas
 from agentbase.arena.runs import events
-from agentbase.arena.runs.controller import OWN_TARGET, RunApiError, build_run, manager, resolve_config
+from agentbase.arena.runs.controller import (
+    MAX_DECISION_TIMEOUT_S,
+    OWN_TARGET,
+    RunApiError,
+    build_run,
+    manager,
+    resolve_config,
+)
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +59,9 @@ class RunRequest(BaseModel):
     auto_accept: bool = False
     baseline_min_pass: float = Field(default=0.0, ge=0, le=1)  # 0 = baseline is informational; >0 asks a human below it
     skip_baseline: bool = False
+    # 0 = a pending decision waits for ever; > 0 closes it after that many seconds with the safe default
+    # (baseline_low -> continue, patch -> reject, decided_by "timeout"). At most 6 hours.
+    decision_timeout_s: int = Field(default=0, ge=0, le=MAX_DECISION_TIMEOUT_S)
 
 
 class DecisionRequest(BaseModel):

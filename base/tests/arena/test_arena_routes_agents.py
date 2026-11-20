@@ -4,6 +4,8 @@ Real agent_versions dir and real agents-service reload, real Postgres inside a t
 Test agents are named zz-test-* and their directories are removed."""
 
 import shutil
+import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -50,12 +52,51 @@ def root():
     return Path(get_arena_settings().arena_agent_versions_dir)
 
 
+STALE_AFTER_S = 600  # a zz-test-* directory older than this is the leftover of a killed run, not a concurrent one
+
+
+def _rmtree(path: Path) -> None:
+    """Remove a directory tree even when a file is read-only; never raises (a leftover must not fail a test)."""
+
+    def fix(func, p, _exc):  # noqa: ANN001
+        try:
+            Path(p).chmod(0o777)
+            func(p)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onerror=fix)
+
+
+def _unique(label: str) -> str:
+    """A fresh id per call, so two pytest runs (or a leftover) can never collide on AGENT_EXISTS."""
+    return f"zz-test-{label}-{uuid.uuid4().hex[:8]}"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _preclean_stale_test_dirs():
+    root = Path(get_arena_settings().arena_agent_versions_dir)
+    if root.is_dir():
+        for d in root.glob("zz-test-*"):
+            try:
+                if d.is_dir() and time.time() - d.stat().st_mtime > STALE_AFTER_S:
+                    _rmtree(d)
+            except OSError:
+                pass
+    yield
+
+
 @pytest.fixture
 def created(root):
+    """Ids of the test agents a test made; their directories are removed in teardown, also when the test failed."""
     ids: list[str] = []
-    yield ids
-    for i in ids:
-        shutil.rmtree(root / i, ignore_errors=True)
+    try:
+        yield ids
+    finally:
+        for i in ids:
+            _rmtree(root / i)
+            leftover = root / i
+            assert not leftover.exists(), f"could not remove test agent directory {leftover}"
 
 
 @pytest.fixture
@@ -85,7 +126,7 @@ def test_get_unknown_is_404_with_error_body(client):
 
 
 def test_create_agent_roundtrip(client, root, created):
-    aid = "zz-test-paste-1"
+    aid = _unique("paste1")
     created.append(aid)
     r = client.post("/agents", json={"id": aid, "system_prompt": PROMPT, "label": "pasted by test"})
     assert r.status_code == 201, r.text
@@ -110,7 +151,7 @@ def test_unknown_vars_render_without_crash(client, root, created):
     from agentbase.agents_svc.render import render_context
     from agentbase.arena.prompts import PromptLoader
 
-    aid = "zz-test-paste-2"
+    aid = _unique("paste2")
     created.append(aid)
     assert client.post("/agents", json={"id": aid, "system_prompt": PROMPT}).status_code == 201
     import yaml
@@ -123,7 +164,7 @@ def test_unknown_vars_render_without_crash(client, root, created):
 def test_create_from_parent_copies_defaults(client, root, created):
     if not (root / "bb-v0" / "system_prompt.md").is_file():
         pytest.skip("no bb-v0")
-    aid = "zz-test-paste-3"
+    aid = _unique("paste3")
     created.append(aid)
     r = client.post(
         "/agents",
@@ -156,3 +197,24 @@ def test_create_rejects_bad_input(client, root, body, code):
     r = client.post("/agents", json=body)
     assert r.status_code in (404, 422) and r.json()["error"]["code"] == code
     assert not (root / "zz-test-x").exists()
+
+
+def test_ids_with_a_trailing_newline_are_rejected(client, root):
+    """`re.match` with `$` accepts "abc\\n"; the id check is a fullmatch, so no directory with a newline is made."""
+    before = sorted(p.name for p in root.iterdir())
+    r = client.post("/agents", json={"id": "zz-test-nl\n", "system_prompt": "x"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "INVALID_ID"
+    r = client.post("/agents", json={"id": "zz-test-nl", "system_prompt": "x", "parent_id": "v0\n"})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+    assert client.get("/agents/v0%0A").status_code == 404
+    assert sorted(p.name for p in root.iterdir()) == before
+
+
+def test_ids_that_differ_only_by_case_clash(client, root, created):
+    aid = _unique("case")
+    created.append(aid)
+    assert client.post("/agents", json={"id": aid, "system_prompt": PROMPT}).status_code == 201
+    r = client.post("/agents", json={"id": aid.upper().replace("ZZ-TEST", "zz-test"), "system_prompt": "x"})
+    # the upper-cased hex part makes a different string but the same id on a case-insensitive mount
+    assert r.status_code == 409 and r.json()["error"]["code"] == "AGENT_EXISTS"
+    assert not (root / "zz-test-CASE").exists()

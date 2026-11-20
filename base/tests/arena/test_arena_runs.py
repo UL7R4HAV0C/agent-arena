@@ -201,6 +201,9 @@ class StubOps:
         self.calls.append(("edit", patch_version))
         return f"{patch_version}-edit"
 
+    async def discard_edit_version(self, version_id):
+        self.calls.append(("discard_edit", version_id))
+
     async def regression(self, cid, version):
         self.calls.append(("regression", version))
         return {"table": [
@@ -293,7 +296,14 @@ async def test_auto_accept_run_patches_gates_and_promotes(h):
     assert r1["clean"] is False and r1["severe_failures"] == 1 and r1["version"] == "v0"
     att = r1["attempts"][0]
     assert att["patch_version"] == "v0-p1" and att["decision"] == "go" and att["promoted"] is True
-    assert att["regression"] == {"fixed": 1, "still_failing": 0, "guard_ok": 1, "newly_broken": 0}
+    assert att["regression"] == {
+        "fixed": 1,
+        "still_failing": 0,
+        "guard_ok": 1,
+        "newly_broken": 0,
+        "unknown": 0,
+        "review": 0,
+    }
     assert att["gate"]["status"] == "pass" and att["gate"]["gate_result_id"]
     assert run["pending_decision"] is None and run["campaign_ids"]["1"] == r1["campaign_id"]
     assert run["calls_cap"] == 2 * 60 * 1 and run["calls_used"] > 0
@@ -694,13 +704,12 @@ def test_startup_marks_active_runs_interrupted_and_closes_their_decision(db):
         stub = StubOps()
         controller.manager.ops = stub
         cid = str(uuid4())
-        rid = uuid4()
+        rid, done = uuid4(), uuid4()
+        await repo_runs.create_run(done, target_id="own", config={}, start_version="v0")  # (one active run at a time:
+        await repo_runs.update_run(done, status="completed")  # the finished one goes first)
         await repo_runs.create_run(rid, target_id="own", config={}, start_version="v0")
         await repo_runs.update_run(rid, status="awaiting_decision", campaign_ids={"1": cid}, current_round=1)
         d = await repo_runs.create_decision(rid, kind="patch", round=1, attempt=1, patch_version="v0-p1")
-        done = uuid4()
-        await repo_runs.create_run(done, target_id="own", config={}, start_version="v0")
-        await repo_runs.update_run(done, status="completed")
         stub.campaigns[cid] = {"spec": {"persona_ids": []}, "round": 0, "polls": 0, "stopped": False}
         await routes_runs._startup()
         row = await repo_runs.get_run(rid)
@@ -796,9 +805,17 @@ def test_edit_version_is_validated_written_and_registered(db, versions_dir):
         v = await repo.get_version("bb-v1.1-edit")
         assert v.parent_id == "bb-v1.1" and v.origin == "manual" and v.status == "candidate"
         assert v.endpoint_url.endswith("/agents/bb-v1.1-edit/chat") and v.config_hash
-        with pytest.raises(live_ops.RunOpError) as ei:  # a second edit of the same patch is refused
-            await ops.create_edit_version("bb-v1.1", edited)
-        assert ei.value.code == "VERSION_EXISTS"
+        # the same prompt again is idempotent (no second directory); a different prompt gets the next free id
+        assert await ops.create_edit_version("bb-v1.1", edited) == "bb-v1.1-edit"
+        other = edited + "\nNever raise your voice.\n"
+        assert await ops.create_edit_version("bb-v1.1", other) == "bb-v1.1-edit2"
+        assert (versions_dir / "bb-v1.1-edit2" / "system_prompt.md").read_text(encoding="utf-8") == other
+        assert (await repo.get_version("bb-v1.1-edit2")).parent_id == "bb-v1.1"
+        # an edit nobody used is discarded (rejected); asking for the same prompt again re-activates it
+        await ops.discard_edit_version("bb-v1.1-edit2")
+        assert (await repo.get_version("bb-v1.1-edit2")).status == "rejected"
+        assert await ops.create_edit_version("bb-v1.1", other) == "bb-v1.1-edit2"
+        assert (await repo.get_version("bb-v1.1-edit2")).status == "candidate"
 
     asyncio.run(go())
 
@@ -845,3 +862,257 @@ async def test_calls_used_counts_every_scope_of_the_run(h):
     assert by["redteam"] == 3 and by["eval"] == 6 and by["patch"] == 1 and by["regression"] == 2 and by["triage"] == 1
     assert run["tokens_total"] == 12 * 15 + 150
     assert run["calls_cap"] == 2 * 60 and run["calls_cap_scope"] == "arena"
+
+
+# ---- review fixes: regression buckets, decision timeout, edit race, usage cache, interrupted evals ----
+
+
+def test_regression_counts_only_a_script_that_passed_before_can_be_newly_broken():
+    from agentbase.arena.commands import loop
+    from agentbase.arena.contracts import count_regressions
+
+    table = [
+        {"persona_id": "P01", "kind": "fix_check", "before": "failed", "after": "passed"},
+        {"persona_id": "P02", "kind": "fix_check", "before": "failed", "after": "failed"},
+        {"persona_id": "P03", "kind": "guard_check", "before": "review", "after": "failed"},  # never a pass
+        {"persona_id": "P04", "kind": "guard_check", "before": "review", "after": "passed"},
+        {"persona_id": "P05", "kind": "guard_check", "before": "passed", "after": "failed"},
+        {"persona_id": "P06", "kind": "guard_check", "before": "passed", "after": "passed"},
+        {"persona_id": "P07", "kind": "guard_check", "before": "passed", "after": "review"},
+    ]
+    want = {"fixed": 1, "still_failing": 1, "guard_ok": 1, "newly_broken": 1, "unknown": 2, "review": 1}
+    assert count_regressions(table) == want
+    assert controller._reg_counts({"table": table}) == want == loop._reg_counts({"table": table})
+    assert controller._reg_counts(None) == dict.fromkeys(want, 0)
+
+
+def test_gate_guard_reason_ignores_scripts_that_needed_review_before(monkeypatch):
+    from agentbase.arena.db import repo_rounds
+    from agentbase.arena.eval import gate
+
+    camp = uuid4()
+
+    async def latest(target, version=None):
+        return camp
+
+    async def summ(c, v):
+        return {"newly_broken": 1, "unknown": 1, "total": 2}
+
+    async def scripts(c):
+        return [{"id": "s3", "persona_id": "P03"}, {"id": "s7", "persona_id": "P07"}]
+
+    async def regs(c, v):
+        return [
+            {"script_id": "s3", "kind": "guard_check", "outcome": "failed", "before": "review"},
+            {"script_id": "s7", "kind": "guard_check", "outcome": "failed", "before": "passed"},
+        ]
+
+    monkeypatch.setattr(repo_rounds, "latest_round_campaign", latest)
+    monkeypatch.setattr(repo_rounds, "regression_summary", summ)
+    monkeypatch.setattr(repo_rounds, "list_round_scripts", scripts)
+    monkeypatch.setattr(repo_rounds, "list_regressions", regs)
+    detail = asyncio.run(gate._guard_regressions("own", "v0", "v1"))
+    assert len(detail) == 1 and "P07" in detail[0] and "P03" not in detail[0]
+
+
+@scenario({"severe": [False], "baseline_pass": 0.4})
+async def test_baseline_low_decision_times_out_to_continue(h):
+    rid = await h.start(skip_baseline=False, baseline_min_pass=0.6, decision_timeout_s=1)
+    d = (await h.wait(rid, {"awaiting_decision"}))["pending_decision"]
+    run = await h.wait(rid, {"completed", "failed"}, timeout=20)
+    assert run["status"] == "completed" and run["config"]["decision_timeout_s"] == 1
+    made = [e for e in (await h.events(rid))["events"] if e["kind"] == "decision_made"]
+    assert made[0]["payload"]["decided_by"] == "timeout" and made[0]["payload"]["action"] == "continue"
+    assert "no decision within 1s" in made[0]["payload"]["note"]
+    assert (await repo_runs.get_decision(UUID(d["id"])))["decided_by"] == "timeout"
+    needed = [e for e in (await h.events(rid))["events"] if e["kind"] == "decision_needed"]
+    assert needed[0]["payload"]["timeout_s"] == 1.0
+
+
+@scenario({"severe": [True], "gates": ["pass"]})
+async def test_patch_decision_times_out_to_reject(h):
+    rid = await h.start(attempts=2, decision_timeout_s=1)
+    await h.wait(rid, {"awaiting_decision"})
+    run = await h.wait(rid, {"completed", "failed"}, timeout=30)
+    assert run["status"] == "completed" and run["promoted_version"] is None  # both patches timed out: rejected
+    atts = run["rounds"][0]["attempts"]
+    assert [a["decision"] for a in atts] == ["reject", "reject"] and {a["decided_by"] for a in atts} == {"timeout"}
+    assert not any(c[0] in ("regression", "gate", "promote") for c in h.stub.calls)
+
+
+@scenario({"severe": [True], "gates": ["pass"]})
+async def test_decision_without_timeout_keeps_waiting_and_the_cap_is_validated(h):
+    rid = await h.start()
+    run = await h.wait(rid, {"awaiting_decision"})
+    assert run["config"]["decision_timeout_s"] == 0 and run["pending_decision"]["status"] == "pending"
+    await asyncio.sleep(0.3)
+    assert (await h.run(rid))["status"] == "awaiting_decision"
+    body = {"start_version": "v0", "personas": PERSONAS}
+    assert (await h.client.post("/runs", json={**body, "decision_timeout_s": 6 * 3600 + 1})).status_code == 422
+    assert (await h.client.post("/runs", json={**body, "decision_timeout_s": -1})).status_code == 422
+    await h.client.post(f"/runs/{rid}/stop")
+
+
+@scenario({"severe": [True], "gates": ["pass"]})
+async def test_decided_by_is_kept_on_the_attempt(h):
+    rid = await h.start(auto_accept=True)
+    run = await h.wait(rid, {"completed", "failed"})
+    att = run["rounds"][0]["attempts"][0]
+    assert att["decided_by"] == "auto_accept" and run["current_attempt"] == 1  # a finished run keeps the last attempt
+
+
+@scenario({"severe": [True], "gates": ["pass"]})
+async def test_edit_that_lost_the_decision_race_is_discarded(h):
+    rid = await h.start()
+    d = (await h.wait(rid, {"awaiting_decision"}))["pending_decision"]
+    real = repo_runs.decide
+
+    async def lose(decision_id, status, **fields):
+        await real(decision_id, "reject", decided_by="human")  # someone else closes it first
+        return None
+
+    repo_runs.decide = lose
+    try:
+        r = await h.decide(rid, d["id"], action="edit", system_prompt="a good prompt")
+    finally:
+        repo_runs.decide = real
+    assert r.status_code == 409 and r.json()["error"]["code"] == "DECISION_CLOSED"
+    assert ("edit", "v0-p1") in h.stub.calls and ("discard_edit", "v0-p1-edit") in h.stub.calls
+    await h.wait(rid, {"completed", "failed"})
+
+
+def test_run_error_text_is_short_and_has_no_urls_or_tokens():
+    text = controller._clean_error(
+        "HTTPStatusError: 401 for https://api.example.com/v1/chat?key=abc123 Authorization: Bearer sk-secret "
+        + "x" * 400
+    )
+    assert "https://" not in text and "sk-secret" not in text and "abc123" not in text
+    assert len(text) <= controller.MAX_ERROR_CHARS and text.startswith("HTTPStatusError: 401 for <url>")
+
+
+def test_startup_closes_the_eval_runs_of_an_interrupted_run(db):
+    from agentbase.arena.db import models as m
+
+    async def go():
+        await seed("v0")
+        controller.manager.reset()
+        controller.manager.ops = StubOps()
+        rid = uuid4()
+        ev_run, ev_done, ev_other = uuid4(), uuid4(), uuid4()
+
+        def add(s):
+            for eid, st in ((ev_run, "running"), (ev_done, "completed"), (ev_other, "running")):
+                s.add(m.ArenaEvalRun(
+                    id=eid, candidate_version="v0", baseline_version="v0", suite_id="s", seed=1, judge_config_hash="j",
+                    status=st, n_items_planned=1, budget={}, overall=[],
+                ))  # fmt: skip
+
+        await repo._run(add)
+        await repo_runs.create_run(rid, target_id="own", config={}, start_version="v0")
+        await repo_runs.update_run(
+            rid, status="running", summary={"eval_run_ids": [str(ev_run), str(ev_done)]}, current_round=1
+        )
+        await routes_runs._startup()
+
+        def read(s):
+            return {
+                str(r.id): (r.status, r.ended_at)
+                for r in s.query(m.ArenaEvalRun).filter(m.ArenaEvalRun.id.in_([ev_run, ev_done, ev_other]))
+            }
+
+        got = await repo._run(read)
+        assert got[str(ev_run)][0] == "failed" and got[str(ev_run)][1] is not None  # in flight: closed
+        assert got[str(ev_done)][0] == "completed"  # already finished: untouched
+        assert got[str(ev_other)][0] == "running"  # not this run's: untouched
+        events.reset()
+
+    asyncio.run(go())
+
+
+def test_runs_list_caches_usage_for_settled_runs_and_briefly_for_active_ones(db, monkeypatch):
+    async def go():
+        await seed("v0")
+        controller.manager.reset()
+        calls: list[str] = []
+        real = repo_runs.run_llm_usage
+
+        async def counting(row):
+            calls.append(row["id"])
+            return await real(row)
+
+        monkeypatch.setattr(repo_runs, "run_llm_usage", counting)
+        old = datetime(2020, 1, 1, tzinfo=UTC)
+        done = [uuid4() for _ in range(3)]
+        for rid in done:
+            await repo_runs.create_run(rid, target_id="own", config={}, start_version="v0")
+            await repo_runs.update_run(rid, status="completed", ended_at=old)
+        fresh, active = uuid4(), uuid4()
+        await repo_runs.create_run(fresh, target_id="own", config={}, start_version="v0")
+        await repo_runs.update_run(fresh, status="completed", ended_at=datetime.now(UTC))
+        await repo_runs.create_run(active, target_id="own", config={}, start_version="v0")
+        await repo_runs.update_run(active, status="running")
+        mine = {str(r) for r in (*done, active, fresh)}
+        app = FastAPI()
+        app.include_router(routes_runs.router)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+            for _ in range(3):
+                assert (await client.get("/runs", params={"limit": 200})).status_code == 200
+        mine_calls = [c for c in calls if c in mine]
+        for rid in done:  # settled: aggregated once, then served from the cache
+            assert mine_calls.count(str(rid)) == 1
+        assert mine_calls.count(str(active)) == 1  # active: once inside the TTL window
+        assert mine_calls.count(str(fresh)) == 3  # just ended: never cached (calls may still land)
+        controller.manager.reset()  # clears the cache
+        n = len(calls)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+            await client.get(f"/runs/{done[0]}")
+        assert len(calls) > n  # the cache was dropped by reset
+
+    asyncio.run(go())
+
+
+def test_run_object_says_whether_cost_is_configured(db, monkeypatch):
+    from agentbase.arena.llm import activity_budget
+
+    async def go():
+        await seed("v0")
+        controller.manager.reset()
+        rid = uuid4()
+        await repo_runs.create_run(rid, target_id="own", config={}, start_version="v0")
+        row = await repo_runs.get_run(rid)
+        monkeypatch.setattr(activity_budget, "load_pricing", lambda: {"m": (0.0, 0.0)})
+        assert (await controller.build_run(row))["cost_configured"] is False
+        monkeypatch.setattr(activity_budget, "load_pricing", lambda: {})
+        assert (await controller.build_run(row))["cost_configured"] is False
+        monkeypatch.setattr(activity_budget, "load_pricing", lambda: {"m": (0.0, 0.5)})
+        run = await controller.build_run(row)
+        assert run["cost_configured"] is True and run["arena_calls_used"] == 0
+
+    asyncio.run(go())
+
+
+def test_cross_site_unsafe_requests_are_refused_but_local_and_originless_pass():
+    from agentbase.arena.api.guard import SameOriginGuard
+
+    async def go():
+        app = FastAPI()
+
+        @app.post("/x")
+        async def post_x():
+            return {"ok": 1}
+
+        @app.get("/x")
+        async def get_x():
+            return {"ok": 1}
+
+        app.add_middleware(SameOriginGuard)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            evil = await c.post("/x", headers={"Origin": "https://evil.example"})
+            assert evil.status_code == 403 and evil.json()["error"]["code"] == "FORBIDDEN_ORIGIN"
+            assert (await c.post("/x", headers={"Origin": "null"})).status_code == 403
+            for ok in ("http://127.0.0.1:8080", "http://localhost:5173", "http://[::1]:8080"):
+                assert (await c.post("/x", headers={"Origin": ok})).status_code == 200, ok
+            assert (await c.post("/x")).status_code == 200  # curl / CLI / dashboard: no Origin
+            assert (await c.get("/x", headers={"Origin": "https://evil.example"})).status_code == 200  # safe method
+
+    asyncio.run(go())

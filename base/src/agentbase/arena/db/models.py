@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -479,7 +480,16 @@ class ArenaRun(Base):
     """One orchestrated red-blue run (the closed loop driven from the UI). Events and decisions hang off it."""
 
     __tablename__ = "arena_runs"
-    __table_args__ = (Index("ix_arena_runs_status", "status"), Index("ix_arena_runs_started", "started_at"))
+    __table_args__ = (
+        Index("ix_arena_runs_status", "status"),
+        Index("ix_arena_runs_started", "started_at"),
+        CheckConstraint(
+            "status IN ('queued','running','paused','awaiting_decision','completed','stopped','failed','killed',"
+            "'interrupted')",
+            name="ck_arena_runs_status",
+        ),
+        # migration 0004 also creates uq_arena_runs_one_active (partial unique index: one active run at a time)
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     # queued|running|paused|awaiting_decision|completed|stopped|failed|killed|interrupted
@@ -521,7 +531,13 @@ class ArenaRunDecision(Base):
     """A human decision a run waits for (kind patch: go/edit/reject; kind baseline_low: continue/stop)."""
 
     __tablename__ = "arena_run_decisions"
-    __table_args__ = (Index("ix_arena_run_decisions_run", "run_id"),)
+    __table_args__ = (
+        Index("ix_arena_run_decisions_run", "run_id"),
+        CheckConstraint("kind IN ('patch','baseline_low')", name="ck_arena_run_decisions_kind"),
+        CheckConstraint(
+            "status IN ('pending','go','edit','reject','continue','stop')", name="ck_arena_run_decisions_status"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     run_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("arena_runs.id", ondelete="CASCADE"))

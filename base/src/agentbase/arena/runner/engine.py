@@ -144,7 +144,7 @@ async def _prepare_env(spec: ConversationSpec, session_id: str) -> None:
 
 
 def _is_retryable(e: TargetError) -> bool:
-    return e.code == "TARGET_TIMEOUT" or bool(_HTTP_5XX.match(e.code))
+    return e.code == "TARGET_TIMEOUT" or bool(_HTTP_5XX.fullmatch(e.code))
 
 
 async def _send_with_retry(adapter: ChannelAdapter, text: str, timeout_s: float) -> AgentReply:

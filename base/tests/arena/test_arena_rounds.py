@@ -263,7 +263,7 @@ def test_regression_classifies_fixed_still_failing_guard_newly_broken(db, agent,
         )
         out = await rounds.run_round_regression(cid, "v1.1")
         assert out["summary"] == {
-            "fixed": 1, "still_failing": 1, "guard_ok": 1, "newly_broken": 1, "review": 1, "total": 5,
+            "fixed": 1, "still_failing": 1, "guard_ok": 1, "newly_broken": 1, "unknown": 0, "review": 1, "total": 5,
         }
         t = {r["persona_id"]: r for r in out["table"]}
         assert (t["P01"]["before"], t["P01"]["after"], t["P01"]["kind"]) == ("failed", "passed", "fix_check")

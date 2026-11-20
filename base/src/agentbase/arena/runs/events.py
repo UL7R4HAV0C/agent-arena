@@ -20,6 +20,11 @@ def reset() -> None:
     _waiters.clear()
 
 
+def forget(run_id: UUID) -> None:
+    """Free the per-run lock when the run ended (readers that wake later simply read the table)."""
+    _locks.pop(run_id, None)
+
+
 def _notify(run_id: UUID) -> None:
     for ev in list(_waiters.get(run_id, ())):
         ev.set()

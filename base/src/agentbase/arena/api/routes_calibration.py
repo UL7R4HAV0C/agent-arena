@@ -21,10 +21,12 @@ class RunRequest(BaseModel):
 
 
 @router.get("")
-async def latest() -> CalibrationReport:
+async def latest() -> CalibrationReport | dict:
+    """The latest holdout report, or 200 {"status": "none", "reason"} until a holdout run exists (a 404 would show as
+    a console error in the browser on every page that asks)."""
     report = await calibration.latest_holdout_report()
     if report is None:
-        raise api_error(404, "NOT_FOUND", "no holdout calibration run exists yet")
+        return {"status": "none", "reason": "no holdout calibration run exists yet"}
     return report
 
 

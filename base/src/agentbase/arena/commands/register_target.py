@@ -66,7 +66,7 @@ def one_line(text: str, limit: int = 200) -> str:
 
 
 def validate_args(args: argparse.Namespace) -> None:
-    if not _ID.match(args.id):
+    if not _ID.fullmatch(args.id):
         raise OnboardingError(f"--id {args.id!r} must be 1-63 letters, digits, '_', '.' or '-'")
     if args.id == "own":
         raise OnboardingError("--id 'own' is reserved for our own agents")

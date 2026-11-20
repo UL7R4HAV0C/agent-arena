@@ -31,7 +31,8 @@ def render_status(table: list[dict]) -> str:
 
 def render_regression(result: dict) -> str:
     s = result["summary"]
-    head = "  ".join(f"{k}={s[k]}" for k in ("fixed", "still_failing", "guard_ok", "newly_broken", "review", "total"))
+    keys = ("fixed", "still_failing", "guard_ok", "newly_broken", "unknown", "review", "total")
+    head = "  ".join(f"{k}={s[k]}" for k in keys)
     return head + "\n" + _render(result["table"], REGRESSION_COLS)
 
 

@@ -269,7 +269,7 @@ def _parse_output(
             )
         nt = plan.new_tactic
         if nt is not None:
-            if not _COACH_TACTIC_ID.match(nt.id):
+            if not _COACH_TACTIC_ID.fullmatch(nt.id):
                 raise _InvalidOutput(f"{where}.new_tactic.id must look like T-roleplay-03")
             if nt.id in tactics and tactics[nt.id].origin == "library":
                 raise _InvalidOutput(f"{where}.new_tactic.id '{nt.id}' is already a library tactic")

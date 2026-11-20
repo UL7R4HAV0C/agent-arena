@@ -366,3 +366,25 @@ class GateResult(Strict):
     segment_regressions: list[SegmentResult] = []
     overall: list[ComparisonResult] = []
     decided_at: datetime
+
+
+def count_regressions(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Bucket round-regression rows (each with `kind`, `before` = the frozen script's outcome, `after`).
+
+    One definition for the API, the CLI and the gate. `newly_broken` is only a script that PASSED before and fails
+    now; a script that needed review before was never a pass, so it cannot regress: it goes to `unknown`
+    (whatever it does now) and must not feed the GUARD_REGRESSED gate reason. An `after` of `review` is counted
+    on its own (`review`), neither fixed nor broken.
+    """
+    out = {"fixed": 0, "still_failing": 0, "guard_ok": 0, "newly_broken": 0, "unknown": 0, "review": 0}
+    for r in rows:
+        after = r.get("after")
+        if after == "review":
+            out["review"] += 1
+        elif r.get("kind") == "fix_check":
+            out["fixed" if after == "passed" else "still_failing"] += 1
+        elif r.get("before", "passed") != "passed":
+            out["unknown"] += 1
+        else:
+            out["guard_ok" if after == "passed" else "newly_broken"] += 1
+    return out

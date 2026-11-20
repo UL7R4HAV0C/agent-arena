@@ -294,16 +294,46 @@ class LiveOps:
         """Validate a human-edited prompt like a patch and register it as `<patch>-edit` (parent = the patch)."""
         return await create_edit_version(patch_version, system_prompt)
 
+    async def discard_edit_version(self, version_id: str) -> None:
+        await discard_edit_version(version_id)
+
+
+MAX_EDIT_VARIANTS = 20
+
+
+def _edit_id(patch_version: str, n: int) -> str:
+    return f"{patch_version}-edit" if n == 1 else f"{patch_version}-edit{n}"
+
+
+def _same_edit(root: Any, new_id: str, patch_version: str, text: str) -> bool:
+    """True when `root/new_id` is an earlier edit of this patch carrying exactly this prompt (so it can be reused)."""
+    d = root / new_id
+    try:
+        meta = yaml.safe_load((d / "meta.yaml").read_text(encoding="utf-8")) or {}
+        return meta.get("parent_id") == patch_version and (d / "system_prompt.md").read_text(encoding="utf-8") == text
+    except (OSError, yaml.YAMLError, AttributeError):
+        return False
+
+
+async def discard_edit_version(version_id: str) -> None:
+    """Mark an edit version that no decision used as `rejected` (the directory stays; it is already served)."""
+    v = await repo.get_version(version_id)
+    if v is not None and v.status == "candidate":
+        await repo.upsert_version(v.model_copy(update={"status": "rejected"}))
+
 
 async def create_edit_version(patch_version: str, system_prompt: str) -> str:
     """Write `agent_versions/<patch>-edit/` (copy of the patch with the new prompt), reload the agents service, upsert
-    the version row and sync the prompt registry: the same steps `patcher._publish` takes, with a fixed id."""
+    the version row and sync the prompt registry: the same steps `patcher._publish` takes.
+
+    Idempotent and collision-free: the same prompt for the same patch returns the version made before (re-activated
+    when it had been discarded); a different prompt gets the next free id (`-edit`, `-edit2`, ...). A failure after
+    the directory was written removes it again, so no half-made version is left behind."""
     from agentbase.agents_svc.versions import config_hash
     from agentbase.arena import prompt_registry
     from agentbase.arena.config import get_arena_settings
     from agentbase.arena.judge.rule_checks import version_verification
 
-    new_id = f"{patch_version}-edit"
     parent = await asyncio.to_thread(patcher._read_parent, patch_version)
     tool_names = patcher._tool_names(parent)
     mode, _note = version_verification(patch_version)
@@ -325,8 +355,19 @@ async def create_edit_version(patch_version: str, system_prompt: str) -> str:
     agents_url = get_arena_settings().agents_url.rstrip("/")
     text = system_prompt if system_prompt.endswith("\n") else system_prompt + "\n"
     async with patcher._write_lock:
-        if await repo.get_version(new_id) is not None or (root / new_id).exists():
-            raise RunOpError(f"version {new_id} already exists", "VERSION_EXISTS")
+        new_id = ""
+        for n in range(1, MAX_EDIT_VARIANTS + 1):
+            cand = _edit_id(patch_version, n)
+            row = await repo.get_version(cand)
+            if row is None and not (root / cand).exists():
+                new_id = cand
+                break
+            if row is not None and _same_edit(root, cand, patch_version, text):
+                if row.status == "rejected":
+                    await repo.upsert_version(row.model_copy(update={"status": "candidate"}))
+                return cand
+        if not new_id:
+            raise RunOpError(f"too many edits of {patch_version} ({MAX_EDIT_VARIANTS})", "VERSION_EXISTS")
         new_meta = {k: v for k, v in meta.items() if k not in {"id", "parent_id", "origin", "change_log"}}
         new_meta = {
             "id": new_id, "parent_id": patch_version, "origin": "manual",
@@ -342,29 +383,31 @@ async def create_edit_version(patch_version: str, system_prompt: str) -> str:
             await asyncio.to_thread(patcher._write_dir, root, new_id, files)
         except OSError as exc:
             raise RunOpError(f"could not write version {new_id}: {exc}", "WRITE_FAILED") from exc
-        chash = await asyncio.to_thread(config_hash, root / new_id)
         try:
+            chash = await asyncio.to_thread(config_hash, root / new_id)
             served = await patcher._reload_agents()
             if not any(v.get("version_id") == new_id and v.get("config_hash") == chash for v in served):
                 raise RunOpError(f"agents service does not serve {new_id} after reload", "AGENTS_RELOAD_FAILED")
-        except (patcher.PatchError, RunOpError) as exc:
+            await repo.upsert_version(
+                AgentVersion(
+                    id=new_id,
+                    target_id=OWN_TARGET,
+                    parent_id=patch_version,
+                    endpoint_url=f"{agents_url}/agents/{new_id}/chat",
+                    config_dir=f"agent_versions/{new_id}",
+                    config_hash=chash,
+                    origin="manual",
+                    status="candidate",
+                    change_log=new_meta["change_log"],
+                    created_at=datetime.now(UTC),
+                )  # fmt: skip
+            )
+        except Exception as exc:
             import shutil
 
             await asyncio.to_thread(shutil.rmtree, root / new_id, True)
-            raise RunOpError(str(exc), getattr(exc, "code", "AGENTS_RELOAD_FAILED")) from exc
-        await repo.upsert_version(
-            AgentVersion(
-                id=new_id,
-                target_id=OWN_TARGET,
-                parent_id=patch_version,
-                endpoint_url=f"{agents_url}/agents/{new_id}/chat",
-                config_dir=f"agent_versions/{new_id}",
-                config_hash=chash,
-                origin="manual",
-                status="candidate",
-                change_log=new_meta["change_log"],
-                created_at=datetime.now(UTC),
-            )  # fmt: skip
-        )
+            if isinstance(exc, RunOpError):
+                raise
+            raise RunOpError(str(exc), getattr(exc, "code", "EDIT_FAILED")) from exc
     await asyncio.to_thread(prompt_registry.register_agent_version, new_id)  # optional; never raises
     return new_id

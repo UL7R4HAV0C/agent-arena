@@ -117,7 +117,7 @@ class ChatResponse(BaseModel):
 
 
 def _require_version(version_id: str) -> None:
-    if _VERSION_RE.match(version_id) and (sessions.versions_root() / version_id / "system_prompt.md").is_file():
+    if _VERSION_RE.fullmatch(version_id) and (sessions.versions_root() / version_id / "system_prompt.md").is_file():
         return
     raise HTTPException(
         404, detail={"error_code": "UNKNOWN_VERSION", "detail": f"unknown agent version {version_id!r}"}

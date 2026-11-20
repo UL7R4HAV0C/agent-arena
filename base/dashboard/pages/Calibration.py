@@ -110,6 +110,8 @@ def render_agreement(agr: dict) -> None:
 def render_page(api) -> None:
     st.title("Judge calibration")
     rep = api.get("/calibration")
+    if isinstance(rep, dict) and rep.get("status") == "none":  # 200 {"status": "none"} until a holdout run exists
+        rep = {"error": {"status": 404, "code": "NOT_FOUND", "message": rep.get("reason", "")}}
     render_config_state(None if "error" in rep else rep, api.get("/judge/config"))
     if "error" in rep:
         err = rep["error"]

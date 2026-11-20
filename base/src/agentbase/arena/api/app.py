@@ -3,9 +3,11 @@
 from fastapi import FastAPI
 
 from agentbase.arena.api.discovery import include_all_routers
+from agentbase.arena.api.guard import SameOriginGuard
 from agentbase.arena.config import get_arena_settings
 
 app = FastAPI(title="Agent Arena")
+app.add_middleware(SameOriginGuard)
 
 
 @app.get("/healthz")

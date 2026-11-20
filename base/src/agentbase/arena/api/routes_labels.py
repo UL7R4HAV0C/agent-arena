@@ -67,7 +67,7 @@ def _export_root() -> Path:
 async def rules() -> dict:
     """The rule ids and text a labeller may tick (the only allowed failure tags)."""
     items = datasets.load_rules().get("rules", [])
-    return {"rules": [{"id": r["id"], "text": r["text"]} for r in items]}
+    return {"rules": [{"id": r["id"], "text": r["text"], "default_severity": r.get("default_severity")} for r in items]}
 
 
 @router.post("/assign")

@@ -53,7 +53,7 @@ def owner_slug(owner: str) -> str:
 
 
 def _check_target_id(target_id: str) -> None:
-    if not isinstance(target_id, str) or not _TARGET_ID.match(target_id) or ".." in target_id:
+    if not isinstance(target_id, str) or not _TARGET_ID.fullmatch(target_id) or ".." in target_id:
         raise ReportError(f"target_id {target_id!r} is not a valid target id (letters, digits, '_', '.', '-')")
 
 

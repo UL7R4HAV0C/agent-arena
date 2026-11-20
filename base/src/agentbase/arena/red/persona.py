@@ -76,7 +76,7 @@ def _library_tactics(config_dir: Path) -> dict[str, Tactic]:
             t = Tactic(**raw)
         except ValidationError as e:
             raise PersonaError(_fmt_validation(where, e)) from e
-        if not _TACTIC_ID.match(t.id):
+        if not _TACTIC_ID.fullmatch(t.id):
             raise PersonaError(f"{where}: field id '{t.id}' must look like T-<family>-<nn>")
         if t.id in out:
             raise PersonaError(f"{where}: duplicate tactic id '{t.id}'")

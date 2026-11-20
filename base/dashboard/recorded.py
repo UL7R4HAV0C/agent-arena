@@ -70,7 +70,7 @@ def resolve_recording(name: str | None = None, root: Path | None = None) -> Path
     base = root or recordings_root()
     name = name or os.environ.get("ARENA_RECORDING") or None
     if name:
-        if not NAME_RE.match(name):
+        if not NAME_RE.fullmatch(name):
             return None
         d = base / name
         return d if _read_manifest(d) is not None else None

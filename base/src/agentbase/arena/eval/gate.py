@@ -212,7 +212,7 @@ async def _guard_regressions(target_id: str, baseline: str, candidate: str) -> l
         {
             persona_of.get(r["script_id"], str(r["script_id"]))
             for r in await repo_rounds.list_regressions(campaign, candidate)
-            if r["kind"] == "guard_check" and r["outcome"] == "failed"
+            if r["kind"] == "guard_check" and r["outcome"] == "failed" and r.get("before", "passed") == "passed"
         }
     )
     return [

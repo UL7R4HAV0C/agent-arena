@@ -312,7 +312,8 @@ def test_cli_exit_codes_and_route(fake_world):
     app = FastAPI()
     app.include_router(routes_calibration.router)
     client = TestClient(app)
-    assert client.get("/calibration").status_code == 404
+    none = client.get("/calibration")  # 200 (not 404: the browser logs a failed fetch as a console error)
+    assert none.status_code == 200 and none.json()["status"] == "none" and none.json()["reason"]
     r = client.post("/calibration/run", json={"split": "holdout"})
     assert r.status_code == 200 and r.json()["kappa_binary"] == 1.0
     assert client.get("/calibration").json()["split"] == "holdout"

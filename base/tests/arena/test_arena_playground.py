@@ -95,6 +95,10 @@ def test_unknown_version_and_bad_ids_use_the_arena_error_shape(client):
             assert r.status_code == 404 and r.json()["error"]["code"] == "VERSION_NOT_FOUND"
             r = await c.post("/playground/chat", json={"version_id": "../x", "session_id": "s", "message": "x"})
             assert r.status_code == 400 and r.json()["error"]["code"] == "BAD_VERSION"
+            r = await c.post("/playground/chat", json={"version_id": "v0\n", "session_id": "s", "message": "x"})
+            assert r.status_code == 400 and r.json()["error"]["code"] == "BAD_VERSION"  # no trailing newline
+            r = await c.post("/playground/chat", json={"version_id": "v0", "session_id": "s\n", "message": "x"})
+            assert r.status_code == 400 and r.json()["error"]["code"] == "BAD_SESSION"
             r = await c.post("/playground/chat", json={"version_id": "v0", "session_id": "s", "message": ""})
             assert r.status_code == 422 and "error" in r.json()
 

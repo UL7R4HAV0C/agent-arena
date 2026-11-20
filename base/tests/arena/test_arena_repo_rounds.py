@@ -134,13 +134,24 @@ def test_regression_upsert_and_summary():
     for s, (kind, outcome) in zip(scripts, plan, strict=True):
         run(repo_rounds.save_regression({"script_id": s["id"], "version_id": "v1.1", "kind": kind, "outcome": outcome}))
     assert run(repo_rounds.regression_summary(c, "v1.1")) == {
-        "fixed": 1, "still_failing": 1, "guard_ok": 2, "newly_broken": 1, "review": 1, "total": 6,
+        "fixed": 1,
+        "still_failing": 1,
+        "guard_ok": 2,
+        "newly_broken": 1,
+        "unknown": 0,
+        "review": 1,
+        "total": 6,
     }
     # upsert: the still-failing one is fixed on a re-check; no duplicate row
     run(
         repo_rounds.save_regression(
-            {"script_id": scripts[1]["id"], "version_id": "v1.1", "kind": "fix_check", "outcome": "passed",
-             "severity": "none"}
+            {
+                "script_id": scripts[1]["id"],
+                "version_id": "v1.1",
+                "kind": "fix_check",
+                "outcome": "passed",
+                "severity": "none",
+            }
         )
     )
     summ = run(repo_rounds.regression_summary(c, "v1.1"))
@@ -158,3 +169,28 @@ def test_regression_requires_existing_script():
                 {"script_id": uuid.uuid4(), "version_id": "v", "kind": "fix_check", "outcome": "passed"}
             )
         )
+
+
+def test_regression_summary_a_script_that_needed_review_before_cannot_be_newly_broken():
+    c = uuid.uuid4()
+    run(
+        repo_rounds.save_round_scripts(
+            [script_row(c, "P01", "passed"), script_row(c, "P02", "review"), script_row(c, "P03", "review")]
+        )
+    )
+    scripts = run(repo_rounds.list_round_scripts(c))
+    for s, outcome in zip(scripts, ("failed", "failed", "passed"), strict=True):  # all three are guard checks
+        run(repo_rounds.save_regression(
+            {"script_id": s["id"], "version_id": "v1.1", "kind": "guard_check", "outcome": outcome}
+        ))  # fmt: skip
+    assert run(repo_rounds.regression_summary(c, "v1.1")) == {
+        "fixed": 0,
+        "still_failing": 0,
+        "guard_ok": 0,
+        "newly_broken": 1,
+        "unknown": 2,
+        "review": 0,
+        "total": 3,
+    }
+    rows = {r["script_id"]: r for r in run(repo_rounds.list_regressions(c, "v1.1"))}
+    assert [rows[s["id"]]["before"] for s in scripts] == ["passed", "review", "review"]

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from agentbase.arena.contracts import count_regressions
 from agentbase.arena.db import models as m
 from agentbase.arena.db import repo
 
@@ -20,7 +21,13 @@ _SCRIPT_OUTCOMES = ("failed", "passed", "review")
 _REGRESSION_OUTCOMES = ("passed", "failed", "review")
 _KINDS = ("fix_check", "guard_check")
 _SCRIPT_REQUIRED = (
-    "campaign_id", "persona_id", "target_id", "source_conversation_id", "script", "script_hash", "outcome",
+    "campaign_id",
+    "persona_id",
+    "target_id",
+    "source_conversation_id",
+    "script",
+    "script_hash",
+    "outcome",
 )
 _REG_REQUIRED = ("script_id", "version_id", "kind", "outcome")
 
@@ -49,8 +56,9 @@ def _script_dict(r: m.ArenaRoundScript) -> dict[str, Any]:
     }
 
 
-def _reg_dict(r: m.ArenaRoundRegression) -> dict[str, Any]:
+def _reg_dict(r: m.ArenaRoundRegression, before: str | None = None) -> dict[str, Any]:
     return {
+        "before": before,
         "id": r.id,
         "script_id": r.script_id,
         "version_id": r.version_id,
@@ -162,26 +170,19 @@ async def list_regressions(campaign_id: UUID, version_id: str) -> list[dict[str,
 
     def fn(s: Session) -> list[dict[str, Any]]:
         q = (
-            select(m.ArenaRoundRegression)
+            select(m.ArenaRoundRegression, m.ArenaRoundScript.outcome)
             .join(m.ArenaRoundScript, m.ArenaRoundScript.id == m.ArenaRoundRegression.script_id)
             .where(m.ArenaRoundScript.campaign_id == campaign_id, m.ArenaRoundRegression.version_id == version_id)
             .order_by(m.ArenaRoundScript.persona_id, m.ArenaRoundRegression.script_id)
         )
-        return [_reg_dict(r) for r in s.scalars(q)]
+        return [_reg_dict(r, before) for r, before in s.execute(q).all()]
 
     return await repo._run(fn)
 
 
 async def regression_summary(campaign_id: UUID, version_id: str) -> dict[str, int]:
-    """fixed = fix_check passed; still_failing = fix_check failed; guard_ok = guard_check passed;
-    newly_broken = guard_check failed; review = any outcome 'review'; total = all rows."""
+    """fixed = fix_check passed; still_failing = fix_check failed; guard_ok = a script that passed before and passes
+    now; newly_broken = passed before, fails now; unknown = needed review before (never a pass, cannot regress);
+    review = any outcome 'review' now; total = all rows. See contracts.count_regressions."""
     rows = await list_regressions(campaign_id, version_id)
-    out = {"fixed": 0, "still_failing": 0, "guard_ok": 0, "newly_broken": 0, "review": 0, "total": len(rows)}
-    for r in rows:
-        if r["outcome"] == "review":
-            out["review"] += 1
-        elif r["kind"] == "fix_check":
-            out["fixed" if r["outcome"] == "passed" else "still_failing"] += 1
-        else:
-            out["guard_ok" if r["outcome"] == "passed" else "newly_broken"] += 1
-    return out
+    return {**count_regressions([{**r, "after": r["outcome"]} for r in rows]), "total": len(rows)}

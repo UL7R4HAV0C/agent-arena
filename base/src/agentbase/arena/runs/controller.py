@@ -21,14 +21,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
+
 from agentbase.arena.commands.loop import MAX_CLUSTERS, is_severe_verified, pick_clusters
 from agentbase.arena.config import get_arena_settings
+from agentbase.arena.contracts import count_regressions
 from agentbase.arena.db import repo_runs
 from agentbase.arena.errors import ArenaError, BudgetExceeded, Killed
 from agentbase.arena.runs import events
@@ -47,6 +51,12 @@ EXTERNAL_MAX_CONVERSATIONS, EXTERNAL_CONCURRENCY, EXTERNAL_RPS = 30, 2, 1.0
 EVOLVE_PLANS = 50
 PROGRESS_HEARTBEAT_S = 10.0  # a progress event at least this often during baseline / gate
 STAGES = ("agent", "baseline", "arena", "judge", "verify", "patch", "regress", "gate", "release")
+MAX_DECISION_TIMEOUT_S = 6 * 3600  # decision_timeout_s is capped at this
+USAGE_CACHE_TTL_S = 2.0  # an active run's LLM-usage aggregate is reused for this long (polled by every open tab)
+USAGE_SETTLE_S = (
+    30.0  # a run that ended longer ago than this no longer receives LLM calls: its usage is cached for good
+)
+MAX_ERROR_CHARS = 300
 PATCH_ACTIONS = ("go", "edit", "reject")
 BASELINE_ACTIONS = ("continue", "stop")
 
@@ -92,11 +102,60 @@ def decision_view(d: dict[str, Any] | None) -> dict[str, Any] | None:
     return {k: d.get(k) for k in keys}
 
 
+_usage_cache: dict[
+    str, tuple[float | None, dict[str, Any], bool]
+] = {}  # run id -> (expires | None=forever, usage, terminal)
+
+
+def _clean_error(text: str) -> str:
+    """Exception text for run.error / error events: URLs and header-like secrets stripped, 300 characters at most."""
+    text = re.sub(r"https?://\S+", "<url>", text)
+    text = re.sub(r"(?i)\bbearer\s+\S+", "bearer <redacted>", text)
+    text = re.sub(r"(?i)\b(authorization|api[-_ ]?key|token|secret|password)\b\s*[:=]\s*\S+", r"\1 <redacted>", text)
+    return text if len(text) <= MAX_ERROR_CHARS else text[: MAX_ERROR_CHARS - 1] + "\u2026"
+
+
+async def _run_usage(row: dict[str, Any]) -> dict[str, Any]:
+    """The run's LLM-usage aggregate, cached: for good once the run settled (terminal for USAGE_SETTLE_S, so no call
+    can still arrive), for USAGE_CACHE_TTL_S while it is active (every open tab polls it), not at all in the short
+    window after it ended. One grouped query per computation (repo_runs.run_llm_usage), so GET /runs pays one
+    aggregate for the single active run instead of one per listed run."""
+    rid = row["id"]
+    terminal = row["status"] in repo_runs.TERMINAL_STATUSES
+    hit = _usage_cache.get(rid)
+    now = time.monotonic()
+    if hit is not None and hit[2] == terminal and (hit[0] is None or hit[0] > now):
+        return hit[1]  # (an entry made while the run was active never serves the run once it ended)
+    usage = await repo_runs.run_llm_usage(row)
+    expires: float | None = now + USAGE_CACHE_TTL_S
+    if terminal:
+        from datetime import UTC, datetime
+
+        ended = row.get("ended_at")
+        settled = bool(ended) and (datetime.now(UTC) - datetime.fromisoformat(ended)).total_seconds() > USAGE_SETTLE_S
+        expires = None if settled else now  # not settled: usable once, never served from the cache
+    _usage_cache[rid] = (expires, usage, terminal)
+    if len(_usage_cache) > 500:  # bounded: drop the oldest entries
+        for k in list(_usage_cache)[:100]:
+            _usage_cache.pop(k, None)
+    return usage
+
+
+def cost_configured() -> bool:
+    """True when at least one model has a non-zero price in config/pricing.yaml (all 0.0 = prices not filled in)."""
+    from agentbase.arena.llm.activity_budget import load_pricing
+
+    try:
+        return any(pin > 0 or pout > 0 for pin, pout in load_pricing().values())
+    except Exception:  # noqa: BLE001 - a broken pricing file must not break the run object
+        return False
+
+
 async def build_run(row: dict[str, Any]) -> dict[str, Any]:
     """The `Run` object of the contract from a stored row (adds the pending decision and the call cap)."""
     cfg = row["config"]
     pending = await repo_runs.pending_decision(UUID(row["id"])) if row["status"] in repo_runs.ACTIVE_STATUSES else None
-    usage = await repo_runs.run_llm_usage(row)
+    usage = await _run_usage(row)
     by_activity = {a: usage["by_activity"].get(a, 0) for a in ("redteam", "eval", "patch", "regression", "triage")}
     by_activity.update({a: n for a, n in usage["by_activity"].items() if a not in by_activity})
     return {
@@ -106,8 +165,9 @@ async def build_run(row: dict[str, Any]) -> dict[str, Any]:
         "started_at": row["started_at"], "ended_at": row["ended_at"], "error": row["error"],
         "summary": row["summary"], "pending_decision": decision_view(pending), "rounds": row["rounds"],
         "campaign_ids": row["campaign_ids"], "calls_used": usage["calls"] or row["calls_used"],
-        "calls_cap": cfg.get("max_llm_calls"), "calls_cap_scope": "arena", "calls_by_activity": by_activity,
-        "tokens_total": usage["tokens"],
+        # the cap applies to the attack campaigns only: `arena_calls_used` is what it is compared with
+        "arena_calls_used": row["calls_used"], "calls_cap": cfg.get("max_llm_calls"), "calls_cap_scope": "arena",
+        "calls_by_activity": by_activity, "tokens_total": usage["tokens"], "cost_configured": cost_configured(),
         "target_id": row.get("target_id", OWN_TARGET),
     }  # fmt: skip
 
@@ -129,6 +189,7 @@ def resolve_config(req: dict[str, Any], all_personas: list[str], default_suite: 
         "auto_accept": bool(req["auto_accept"]),
         "baseline_min_pass": req["baseline_min_pass"],
         "skip_baseline": bool(req["skip_baseline"]),
+        "decision_timeout_s": min(int(req.get("decision_timeout_s") or 0), MAX_DECISION_TIMEOUT_S),
     }  # fmt: skip
 
 
@@ -155,6 +216,7 @@ class RunManager:
                 ctx.task.cancel()
         self._ctx.clear()
         self._starting = False
+        _usage_cache.clear()
         events.reset()
 
     def active_ctx(self, run_id: UUID) -> RunCtx | None:
@@ -168,9 +230,14 @@ class RunManager:
             if await repo_runs.active_runs():
                 raise RunApiError(409, "RUN_ACTIVE", "another run is active; stop it or wait for it to finish")
             run_id = uuid.uuid4()
-            await repo_runs.create_run(
-                run_id, target_id=config["target_id"], config=config, start_version=start_version
-            )
+            try:
+                await repo_runs.create_run(
+                    run_id, target_id=config["target_id"], config=config, start_version=start_version
+                )
+            except IntegrityError:  # uq_arena_runs_one_active: another process holds the single active slot
+                raise RunApiError(
+                    409, "RUN_ACTIVE", "another run is active; stop it or wait for it to finish"
+                ) from None
             ctx = RunCtx(run_id=run_id, config=config)
             self._ctx[run_id] = ctx
             ctx.task = asyncio.create_task(self._guarded(ctx, start_version))
@@ -256,6 +323,9 @@ class RunManager:
             decision_id, action, edited_version=edited, note=body.get("note"), decided_by="human"
         )
         if closed is None:
+            if edited is not None:  # lost the race: nothing uses the edit version, do not leave it a live candidate
+                with contextlib.suppress(Exception):
+                    await self.get_ops().discard_edit_version(edited)
             raise RunApiError(409, "DECISION_CLOSED", "decision was closed by someone else")
         await events.emit(
             run_id, "decision_made", d["kind"] if d["kind"] == "patch" else "baseline",
@@ -310,6 +380,7 @@ class _Exec:
         self.promoted: str | None = None
         self.rnd = 0
         self.attempt: int | None = None
+        self.last_attempt = 0
         self.rounds: list[dict[str, Any]] = []
         self.campaign_ids: dict[str, str] = {}
         self.calls_by_round: dict[int, int] = {}
@@ -391,19 +462,23 @@ class _Exec:
         except RunEnded as exc:
             status, error = exc.status, exc.error
         except BudgetExceeded as exc:
-            status, error = "failed", f"budget exceeded: {exc}"
+            status, error = "failed", _clean_error(f"budget exceeded: {exc}")
             await self._error("BUDGET_EXCEEDED", error)
         except Killed as exc:
             status, error = "killed", str(exc)
         except Exception as exc:  # noqa: BLE001 - a run never crashes the process; it fails with the reason
             log.exception("run %s failed", self.run_id)
-            status, error = "failed", f"{type(exc).__name__}: {exc}"
+            status, error = "failed", _clean_error(f"{type(exc).__name__}: {exc}")
             await self._error(getattr(exc, "code", "") or "RUN_FAILED", error)
         if error and status == "failed" and not self._error_sent:
             await self._error("RUN_FAILED", error)
         if status in ("stopped", "killed", "failed") and self.ctx.active_campaign:
             await self.ops.stop_campaign(self.ctx.active_campaign)
+        if self.last_attempt:  # a finished run keeps the last attempt it made (the stage bookkeeping resets it to 0)
+            with contextlib.suppress(Exception):
+                await repo_runs.update_run(self.run_id, current_attempt=self.last_attempt)
         await _finish(self.run_id, status, error, self.current, self.ready, self.rnd or None, self._summary())
+        events.forget(self.run_id)
 
     _error_sent = False
 
@@ -488,7 +563,10 @@ class _Exec:
 
         async def progress(p: dict) -> None:
             await self._note_eval(p)
-            await self._progress("baseline", {"done": p["done"], "total": p["total"], "passed": p["passed"]})
+            payload = {"done": p["done"], "total": p["total"], "passed": p["passed"]}
+            if p.get("items_judged") is not None:  # what `passed` is counted over (the final n_judged can be < total)
+                payload["judged"] = p["items_judged"]
+            await self._progress("baseline", payload)
 
         out: EvalOutcome = await self._eval(v, v, "baseline", cluster=False, progress=progress, stage="baseline")
         await self._note_eval({"eval_run_id": out.eval_run_id})
@@ -548,10 +626,17 @@ class _Exec:
 
     # ---- decisions -----------------------------------------------------------------------------
     async def _decision(self, stage: str, d: dict[str, Any], *, auto_action: str) -> dict[str, Any]:
-        """Announce a decision and wait for it (or decide it at once under auto_accept). Returns the closed row."""
+        """Announce a decision and wait for it (or decide it at once under auto_accept). Returns the closed row.
+
+        With config `decision_timeout_s` > 0 an unanswered decision is closed after that long by the safe default:
+        `continue` for a low baseline, `reject` for a patch (decided_by "timeout"). 0 waits for ever."""
         did = UUID(d["id"])
         view = decision_view(d)
-        await self._emit("decision_needed", stage, {"decision": view}, attempt=d["attempt"] or None)
+        timeout_s = float(self.cfg.get("decision_timeout_s") or 0)
+        timeout_s = min(timeout_s, MAX_DECISION_TIMEOUT_S) if timeout_s > 0 else 0.0
+        await self._emit(
+            "decision_needed", stage, {"decision": view, "timeout_s": timeout_s or None}, attempt=d["attempt"] or None
+        )
         if self.cfg["auto_accept"]:
             closed = await repo_runs.decide(did, auto_action, decided_by="auto_accept")
             await self._emit(
@@ -563,6 +648,8 @@ class _Exec:
             return closed or d
         await repo_runs.set_status_if(self.run_id, "awaiting_decision", ("running", "paused"))
         self.ctx.paused = False
+        waiting_since = time.monotonic()
+        safe_action = "continue" if d["kind"] == "baseline_low" else "reject"
         while True:
             self.ctx.decision_evt.clear()
             cur = await repo_runs.get_decision(did)
@@ -570,6 +657,17 @@ class _Exec:
                 await repo_runs.set_status_if(self.run_id, "running", ("awaiting_decision",))
                 return cur
             await self._check_kill()
+            if timeout_s and time.monotonic() - waiting_since >= timeout_s:
+                note = f"no decision within {timeout_s:g}s; took the safe default ({safe_action})"
+                closed = await repo_runs.decide(did, safe_action, note=note, decided_by="timeout")
+                if closed is not None:  # None: a human answered at this very moment; the next pass returns that
+                    await self._emit(
+                        "decision_made", stage,
+                        {"decision_id": d["id"], "kind": d["kind"], "action": safe_action, "decided_by": "timeout",
+                         "edited_version": None, "note": note},
+                        attempt=d["attempt"] or None,
+                    )  # fmt: skip
+                continue
             await self._wait(self.ctx.decision_evt, TICK_S)
 
     # ---- arena / judge / verify ----------------------------------------------------------------
@@ -719,7 +817,7 @@ class _Exec:
         cfg = self.cfg
         last_gate: str | None = None
         for attempt in range(1, cfg["attempts"] + 1):
-            self.attempt = attempt
+            self.attempt = self.last_attempt = attempt
             att: dict[str, Any] = {
                 "attempt": attempt, "patch_version": None, "decision": None,
                 "regression": None, "gate": None, "promoted": False,
@@ -754,6 +852,7 @@ class _Exec:
             closed = await self._decision("patch", d, auto_action="go")
             action = closed["status"]
             att["decision"] = action
+            att["decided_by"] = closed.get("decided_by")  # human | auto_accept | timeout | system
             await self._save()
             if action not in ("go", "edit"):  # reject (or a run-level close): discard the patch, next attempt
                 continue
@@ -847,11 +946,5 @@ def _recommendation(pr: PatchResult) -> str:
 
 
 def _reg_counts(reg: dict | None) -> dict[str, int]:
-    c = {"fixed": 0, "still_failing": 0, "guard_ok": 0, "newly_broken": 0}
-    for r in (reg or {}).get("table", []):
-        passed = r.get("after") == "passed"
-        if r.get("kind") == "fix_check":
-            c["fixed" if passed else "still_failing"] += 1
-        else:
-            c["guard_ok" if passed else "newly_broken"] += 1
-    return c
+    """Counts of a regression table; same buckets as the gate and the CLI (contracts.count_regressions)."""
+    return count_regressions((reg or {}).get("table", []))

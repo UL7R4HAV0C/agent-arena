@@ -155,9 +155,7 @@ async def run_llm_usage(run: dict[str, Any]) -> dict[str, Any]:
     def fn(s: Session) -> dict[str, Any]:
         c = m.ArenaLlmCall
         q = (
-            select(
-                c.scope_id, func.count(), func.coalesce(func.sum(c.input_tokens + c.output_tokens), 0)
-            )
+            select(c.scope_id, func.count(), func.coalesce(func.sum(c.input_tokens + c.output_tokens), 0))
             .where(cond)
             .group_by(c.scope_id)
         )
@@ -218,8 +216,9 @@ async def set_status_if(run_id: UUID, new: str, allowed: tuple[str, ...], **fiel
 
 
 async def mark_interrupted() -> list[dict[str, Any]]:
-    """Startup: runs left in an active status by a dead process become `interrupted`; pending decisions are closed.
-    Returns the runs that changed (with their campaign ids, so the caller can stop orphaned campaigns)."""
+    """Startup: runs left in an active status by a dead process become `interrupted`; pending decisions are closed and
+    the eval runs they started (queued / running) are marked `failed`. Returns the runs that changed (with their
+    campaign ids, so the caller can stop orphaned campaigns)."""
 
     def fn(s: Session) -> list[dict[str, Any]]:
         rows = list(s.scalars(select(m.ArenaRun).where(m.ArenaRun.status.in_(ACTIVE_STATUSES)).with_for_update()))
@@ -230,6 +229,13 @@ async def mark_interrupted() -> list[dict[str, Any]]:
             r.ended_at = now
             r.error = r.error or "the arena process restarted while this run was active"
             out.append(_run_dict(r))
+        eval_ids = [UUID(str(e)) for r in rows for e in (r.summary or {}).get("eval_run_ids", []) if e]
+        if eval_ids:  # an eval run of a dead process never finishes: close it instead of leaving it `running`
+            s.execute(
+                update(m.ArenaEvalRun)
+                .where(m.ArenaEvalRun.id.in_(eval_ids), m.ArenaEvalRun.status.in_(("queued", "running")))
+                .values(status="failed", ended_at=now)
+            )
         if rows:
             s.execute(
                 update(m.ArenaRunDecision)

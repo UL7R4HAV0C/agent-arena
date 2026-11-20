@@ -202,11 +202,11 @@ def record(
 
 def run(args: argparse.Namespace, fetcher: Fetcher | None = None) -> int:
     rec = load_recorded()
-    if not rec.NAME_RE.match(args.name):
+    if not rec.NAME_RE.fullmatch(args.name):
         print(f"record-demo: --name {args.name!r} must match {rec.NAME_RE.pattern}", file=sys.stderr)
         return 2
     for label, value in (("--campaign-id", args.campaign_id), ("--rank-id", args.rank_id)):
-        if value and not _UUID_RE.match(value):
+        if value and not _UUID_RE.fullmatch(value):
             print(f"record-demo: {label} {value!r} is not a UUID", file=sys.stderr)
             return 2
     root = Path(args.out_dir or get_arena_settings().recordings_dir)

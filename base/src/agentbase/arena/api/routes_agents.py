@@ -111,6 +111,14 @@ def _list_sync(rows: dict[str, AgentVersion]) -> list[dict]:
     return sorted(out.values(), key=lambda a: (a["created_at"], a["id"]))
 
 
+def _case_clash(root: Path, new_id: str, db_ids: set[str]) -> bool:
+    """True when another id differs from `new_id` only by case (the versions dir may sit on a case-insensitive
+    Windows bind mount, where `Foo` and `foo` are the same directory)."""
+    low = new_id.lower()
+    names = {d.name for d in root.iterdir()} if root.is_dir() else set()
+    return any(n.lower() == low for n in names | db_ids)
+
+
 def _known_vars() -> set[str]:
     from agentbase.agents_svc.render import render_context
 
@@ -145,7 +153,7 @@ async def list_agents() -> list[dict]:
 
 @router.get("/{agent_id}")
 async def get_agent(agent_id: str) -> dict:
-    if not _ID.match(agent_id) or not (_root() / agent_id / "system_prompt.md").is_file():
+    if not _ID.fullmatch(agent_id) or not (_root() / agent_id / "system_prompt.md").is_file():
         raise api_error(404, "NOT_FOUND", f"agent {agent_id} not found")
     row = await repo.get_version(agent_id)
     return await asyncio.to_thread(_detail, agent_id, row)
@@ -214,19 +222,23 @@ def _build_files(body: AgentCreate, parent: dict | None, new_id: str) -> tuple[d
 async def create_agent(body: AgentCreate) -> dict:
     from agentbase.agents_svc.versions import config_hash
 
-    if not _ID.match(body.id):
+    if not _ID.fullmatch(body.id):
         raise api_error(422, "INVALID_ID", "id must match [A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
     root = _root()
     parent = None
     if body.parent_id is not None:
-        if not _ID.match(body.parent_id) or not (root / body.parent_id / "system_prompt.md").is_file():
+        if not _ID.fullmatch(body.parent_id) or not (root / body.parent_id / "system_prompt.md").is_file():
             raise api_error(404, "NOT_FOUND", f"parent agent {body.parent_id} not found")
         parent = await asyncio.to_thread(_read_dir, root / body.parent_id)
     files, _ = _build_files(body, parent, body.id)
 
     async with _lock:
-        if (root / body.id).exists() or await repo.get_version(body.id) is not None:
-            raise api_error(409, "AGENT_EXISTS", f"agent {body.id} already exists")
+        if (
+            (root / body.id).exists()
+            or await repo.get_version(body.id) is not None
+            or await asyncio.to_thread(_case_clash, root, body.id, {v.id for v in await repo.list_versions()})
+        ):
+            raise api_error(409, "AGENT_EXISTS", f"agent {body.id} already exists (ids are case-insensitive)")
         try:
             await asyncio.to_thread(patcher._write_dir, root, body.id, files)
         except OSError as e:

@@ -45,9 +45,9 @@ class ChatBody(BaseModel):
 
 
 def _check(version_id: str, session_id: str | None = None) -> None:
-    if not _VERSION_RE.match(version_id):
+    if not _VERSION_RE.fullmatch(version_id):
         raise api_error(400, "BAD_VERSION", f"invalid version id {version_id!r}")
-    if session_id is not None and not _SESSION_RE.match(session_id):
+    if session_id is not None and not _SESSION_RE.fullmatch(session_id):
         raise api_error(400, "BAD_SESSION", "session_id may only hold letters, digits and _ . : -")
 
 

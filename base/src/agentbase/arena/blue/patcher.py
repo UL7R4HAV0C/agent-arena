@@ -482,7 +482,7 @@ def _versions_root() -> Path:
 
 
 def _read_parent(from_version: str) -> dict[str, Any]:
-    if not _VERSION_ID.match(from_version):
+    if not _VERSION_ID.fullmatch(from_version):
         raise PatchError(f"invalid version id {from_version!r}", status=400, code="BAD_REQUEST")
     d = _versions_root() / from_version
     prompt_file = d / "system_prompt.md"
