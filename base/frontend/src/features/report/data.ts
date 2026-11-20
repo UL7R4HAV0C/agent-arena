@@ -5,6 +5,7 @@ import { get, getOr } from '../../api/client';
 import { useAgents, useBudgetActivities, useJudgeConfig, usePersonas, useReadiness, useRules, useSuites } from '../../api/hooks';
 import { useRun } from '../../api/runStore';
 import type { AgentDetail, ConversationDetail, EvalRun, Regression, RoundRow, RunEvent } from '../../api/types';
+import { roundFrozen } from '../arena/source';
 import { regressionFromEvents } from '../result/helpers';
 
 export interface RegressionData { summary: Record<string, number>; rows: Array<{ persona_id?: string; kind?: string; before?: string; after?: string; severity_after?: string; violated_after?: string[] }> }
@@ -31,12 +32,14 @@ export function useReportData(runId: string | null) {
   const run = r.run;
   const live = r.isLive;
   const rounds = useMemo(() => run?.rounds ?? [], [run?.rounds]);
+  const verifyDone = r.stageStates.verify.state === 'done';
+  const frozen = (round: number) => !!run && roundFrozen(run, round, verifyDone);
 
-  const roundQ = useQueries({ queries: rounds.map((x) => ({ queryKey: ['rounds', x.campaign_id], queryFn: () => getOr<RoundRow[]>(`/rounds/${x.campaign_id}`, []), enabled: !!x.campaign_id && x.conversations > 0, refetchInterval: live ? 6000 : false })) }); // a round with no conversations has no table (the API answers 404)
+  const roundQ = useQueries({ queries: rounds.map((x) => ({ queryKey: ['rounds', x.campaign_id], queryFn: () => getOr<RoundRow[]>(`/rounds/${x.campaign_id}`, []), enabled: !!x.campaign_id && x.conversations > 0 && frozen(x.round), refetchInterval: live ? 6000 : false })) }); // a round with no conversations has no table (the API answers 404)
   const roundRows = useMemo(() => rounds.flatMap((x, i) => (roundQ[i]?.data ?? []).map((row) => ({ round: x.round, row }))), [rounds, roundQ]);
 
   const attemptsRef = useMemo(() => rounds.flatMap((x) => x.attempts.filter((a) => a.patch_version).map((a) => ({ round: x, a }))), [rounds]);
-  const regQ = useQueries({ queries: attemptsRef.map(({ round, a }) => ({ queryKey: ['rounds', round.campaign_id, 'regression', testedVersion(r.events, round.round, a)], queryFn: () => getOr<Regression | null>(`/rounds/${round.campaign_id}/regression`, null, { version_id: testedVersion(r.events, round.round, a) }), enabled: !!round.campaign_id && !!a.patch_version && !!a.regression && !regressionFromEvents(r.events, round.round, a.attempt).rows, refetchInterval: live ? 6000 : false })) });
+  const regQ = useQueries({ queries: attemptsRef.map(({ round, a }) => ({ queryKey: ['rounds', round.campaign_id, 'regression', testedVersion(r.events, round.round, a)], queryFn: () => getOr<Regression | null>(`/rounds/${round.campaign_id}/regression`, null, { version_id: testedVersion(r.events, round.round, a) }), enabled: !!round.campaign_id && frozen(round.round) && !!a.patch_version && !!a.regression && !regressionFromEvents(r.events, round.round, a.attempt).rows, refetchInterval: live ? 6000 : false })) });
   const evalQ = useQueries({ queries: attemptsRef.map(({ a }) => ({ queryKey: ['eval', 'run', a.gate?.eval_run_id ?? null], queryFn: () => get<EvalRun>(`/eval/runs/${a.gate?.eval_run_id}`), enabled: !!a.gate?.eval_run_id })) });
 
   const attempts: AttemptData[] = useMemo(() => attemptsRef.map(({ round, a }, i) => {

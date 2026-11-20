@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './api/client';
 import { ToastProvider } from './components/ui';
 import { AppRoutes } from './routes';
+import { installStaleChunkHandler } from './lib/staleChunk';
 import './index.css';
+
+installStaleChunkHandler();
 
 const queryClient = new QueryClient({
   defaultOptions: {

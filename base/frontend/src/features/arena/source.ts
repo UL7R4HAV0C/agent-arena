@@ -10,6 +10,12 @@ import type { Run } from '../../api/types';
 /** `frozen` = the round table exists on the server (GET /rounds/{campaign} 404s until verify has frozen the round). */
 export interface RoundRef { round: number; campaignId: string; frozen: boolean }
 
+/** The server freezes a round only when verify ends: never ask for the table of a round that is still being attacked, judged or verified. */
+export function roundFrozen(run: Run, round: number, verifyDone: boolean): boolean {
+  const summarized = (run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0);
+  return round < run.current_round || (summarized && (round !== run.current_round || verifyDone || !['queued', 'running', 'paused'].includes(run.status))) || (round === run.current_round && verifyDone);
+}
+
 export interface RoundSource {
   /** true when ?campaign= overrides the run */
   override: boolean;
@@ -41,7 +47,7 @@ export function useRoundSource(opts: { replay?: boolean } = {}): RoundSource {
     return [...m.entries()].map(([round, campaignId]) => ({
       round, campaignId,
       // the server freezes a round only when verify ends: never ask for the table of a round that is still being attacked, judged or verified
-      frozen: round < run.current_round || ((run.rounds ?? []).some((r) => r.round === round && r.verified_failures !== undefined && r.conversations > 0) && (round !== run.current_round || verifyDone || !['queued', 'running', 'paused'].includes(run.status))) || (round === run.current_round && verifyDone),
+      frozen: roundFrozen(run, round, verifyDone),
     })).sort((a, b) => a.round - b.round);
   }, [override, run, rs.stageStates.verify.state, rs.stageStates.judge.state, rs.replaying]);
   return {

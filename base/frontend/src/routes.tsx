@@ -1,5 +1,6 @@
 /** Router + nav config in one place. Each page lives in its own file under src/pages (one owner per file). */
 import { lazy, Suspense } from 'react';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Activity, BarChart3, Bot, BookMarked, CirclePlus, FileText, Flag, GitBranch, GitCompare, GitCompareArrows, GraduationCap, Gavel, LayoutDashboard, MessageSquare, SearchCheck, Settings2, Tags, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
@@ -54,7 +55,7 @@ export function AppRoutes() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/overview" replace />} />
-          {NAV.map((n) => <Route key={n.path} path={n.path} element={<Suspense fallback={<Loading label="Loading page" className="py-24" />}>{n.element}</Suspense>} />)}
+          {NAV.map((n) => <Route key={n.path} path={n.path} element={<RouteErrorBoundary><Suspense fallback={<Loading label="Loading page" className="py-24" />}>{n.element}</Suspense></RouteErrorBoundary>} />)}
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Route>
       </Routes>
