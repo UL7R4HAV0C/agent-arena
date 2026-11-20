@@ -19,6 +19,7 @@ import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
 import { CoachCard } from '../features/coach/CoachCard';
 import { PhaseTimeline } from '../features/live/PhaseTimeline';
+import { CapStopBanner } from '../features/live/CapStopBanner';
 import { RunControls } from '../features/live/RunControls';
 import { useNow } from '../features/live/useNow';
 
@@ -82,6 +83,8 @@ export default function LivePage() {
 
       {r.error && <p role="alert" className="mb-4 rounded-chip border border-line bg-flagged-tint px-3.5 py-2 text-[13px] text-flagged">Lost contact with the server ({r.error.message}). Showing the last data; retrying every few seconds.</p>}
 
+      <CapStopBanner run={run} events={r.events} />
+
       <StatRow className="rise">
         <Stat tone="accent" value={`${Math.max(1, run.current_round)}${rounds ? `/${rounds}` : ''}`} label="Round" detail={`attempt ${Math.max(1, run.current_attempt)}`} />
         <Stat value={lineage} label="Version" />
@@ -117,7 +120,7 @@ export default function LivePage() {
 
       <div className="rise mb-[18px] flex flex-col gap-[18px]">
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">
-          <WorkflowChart stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt || lastAttempt(run)} runStatus={run.status} />
+          <WorkflowChart runId={run.id} events={r.events} stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt || lastAttempt(run)} runStatus={run.status} />
         </Card>
         <BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} />
         <ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} />

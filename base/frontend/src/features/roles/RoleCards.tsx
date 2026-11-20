@@ -12,6 +12,7 @@ export const ROLE_LINK: Partial<Record<RoleName, { to: string; label: string }>>
   judge: { to: '/judge', label: 'How the jury works' }, coach: { to: '/coach', label: 'Coach screen' }, agent: { to: '/prompts', label: 'Agent versions' },
 };
 
+const SIDE: Partial<Record<RoleName, { label: string; tone: 'flagged' | 'accent' }>> = { attacker: { label: 'Red team', tone: 'flagged' }, simulator: { label: 'Red team', tone: 'flagged' }, coach: { label: 'Red team only', tone: 'flagged' }, patcher: { label: 'Blue team', tone: 'accent' } };
 const K = 'font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-faint';
 
 export function RoleCard({ r }: { r: RoleInfo }) {
@@ -25,6 +26,7 @@ export function RoleCard({ r }: { r: RoleInfo }) {
         <Chip title={`${r.provider} / ${r.model}`} className="max-w-[60%] truncate">{r.model || r.provider}</Chip>
       </div>
       <div className="flex flex-1 flex-col px-4 pb-4 pt-3.5">
+        {SIDE[r.role] && <div className="mb-2"><Chip tone={SIDE[r.role]!.tone} dot>{SIDE[r.role]!.label}</Chip></div>}
         <p className="mb-3 text-[13.5px] text-ink-soft">{r.description}</p>
         <div className="mb-3 grid grid-cols-3 gap-3">
           <div><div className={K}>calls</div><div className="text-[15px] font-bold tabular-nums">{num(u?.calls ?? 0)}</div></div>

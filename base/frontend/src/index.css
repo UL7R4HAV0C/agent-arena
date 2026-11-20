@@ -72,7 +72,7 @@
 
 /* ---------- Workflow chart ---------- */
 .wf-wrap { container-type: inline-size; width: 100%; }
-.wf { position: relative; width: 100%; aspect-ratio: 1040 / 390; }
+.wf { position: relative; width: 100%; aspect-ratio: 1040 / 470; }
 .wf svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .wf .e { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
 .wf .e.done { stroke: var(--good); }
@@ -86,7 +86,7 @@
 .wf .part.on { display: block; }
 .wf text.elbl { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; fill: var(--ink-faint); }
 .wf marker path { fill: var(--border-strong); }
-.wf-node { position: absolute; width: 14.42%; height: 17.95%; transform: translate(-50%, -50%); display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px 0 10px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; box-shadow: 0 1px 2px var(--shadow-1); transition: border-color 200ms var(--ease), background 200ms var(--ease), box-shadow 200ms var(--ease), transform 160ms var(--ease); }
+.wf-node { position: absolute; width: 14.42%; height: 14.89%; transform: translate(-50%, -50%); display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px 0 10px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; box-shadow: 0 1px 2px var(--shadow-1); transition: border-color 200ms var(--ease), background 200ms var(--ease), box-shadow 200ms var(--ease), transform 160ms var(--ease); }
 .wf-node:hover { box-shadow: 0 10px 20px -12px var(--shadow-2); transform: translate(-50%, -52%); }
 .wf-node .t { display: flex; align-items: center; gap: 6px; font-family: 'Inter Tight', sans-serif; font-weight: 600; font-size: clamp(8.5px, 1.2cqw, 13px); line-height: 1.15; letter-spacing: -0.01em; }
 .wf-node .t svg { width: clamp(11px, 1.4cqw, 15px); height: clamp(11px, 1.4cqw, 15px); color: var(--ink-faint); }

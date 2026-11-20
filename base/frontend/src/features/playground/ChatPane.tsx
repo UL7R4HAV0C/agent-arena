@@ -4,6 +4,7 @@ import { Banner, Button, Card, Chip, useToast } from '../../components/ui';
 import { Typing, useAutoScroll } from '../arena/parts';
 import { ChatBubble } from './ChatBubble';
 import { cn } from '../../lib/cn';
+import { VersionPicker } from '../../components/VersionPicker';
 import type { PgAccount, PgToolCall } from './api';
 import type { PaneState, Msg } from './usePane';
 
@@ -55,10 +56,7 @@ export function ChatPane({ slot, versions, version, onVersion, accounts, account
         <Button size="sm" icon={<Download size={13} />} onClick={download} disabled={!st.msgs.length} aria-label={`Download transcript ${slot}`}>.md</Button>
       </>}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-        <select aria-label={`Version ${slot}`} value={version} onChange={(e) => onVersion(e.target.value)} className={selCls}>
-          {!versions.includes(version) && version && <option value={version}>{version}</option>}
-          {versions.map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
+        <VersionPicker label={`Version ${slot}`} value={version} onChange={onVersion} ids={versions} className="w-[230px] max-w-full" />
         <select aria-label={`Account ${slot}`} value={accountId ?? ''} onChange={(e) => onAccount(e.target.value)} className={cn(selCls, 'max-w-[220px]')}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.id} · {a.borrower_name}</option>)}
         </select>

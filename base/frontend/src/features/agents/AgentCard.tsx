@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { VersionPicker } from '../../components/VersionPicker';
 import { BookMarked, CirclePlus, GitBranch, MessageSquare } from 'lucide-react';
 import { Chip } from '../../components/ui';
 import { pct, timeAgo } from '../../lib/format';
@@ -12,6 +14,8 @@ function Fact({ k, children }: { k: string; children: React.ReactNode }) {
 
 export function AgentCard({ f }: { f: AgentFamily }) {
   const url = f.kind === 'url';
+  const [pickV, setPickV] = useState<string | null>(null);
+  const v = pickV ?? f.latest;
   return (
     <article aria-label={`Agent ${f.id}`} className="overflow-hidden rounded-[14px] border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-4 py-2.5">
@@ -27,10 +31,11 @@ export function AgentCard({ f }: { f: AgentFamily }) {
           <Fact k="Last run">{f.lastRunAt ? timeAgo(f.lastRunAt) : <span className="font-normal text-ink-faint">never run</span>}</Fact>
           <Fact k="Verification">{f.verification ?? <span className="font-normal text-ink-faint">{url ? 'external' : 'unknown'}</span>}</Fact>
         </div>
+        {!url && f.versions > 1 && <div className="mt-4"><div className="mb-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-faint">Act on version</div><VersionPicker label={`Version of ${f.id}`} value={v} family={f.id} onChange={setPickV} /></div>}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link className={link} to={url ? '/new' : `/new?agent=${encodeURIComponent(f.latest)}`}><CirclePlus size={14} aria-hidden />New run with this agent</Link>
-          {!url && <Link className={link} to={`/playground?agent=${encodeURIComponent(f.latest)}`}><MessageSquare size={14} aria-hidden />Open in Playground</Link>}
-          {!url && <Link className={link} to={`/prompts?v=${encodeURIComponent(f.latest)}`}><BookMarked size={14} aria-hidden />View prompt</Link>}
+          <Link className={link} to={url ? '/new' : `/new?agent=${encodeURIComponent(v)}`}><CirclePlus size={14} aria-hidden />New run with this agent</Link>
+          {!url && <Link className={link} to={`/playground?agent=${encodeURIComponent(v)}`}><MessageSquare size={14} aria-hidden />Open in Playground</Link>}
+          {!url && <Link className={link} to={`/prompts?v=${encodeURIComponent(v)}`}><BookMarked size={14} aria-hidden />View prompt</Link>}
           {!url && <Link className={link} to={`/versions?agent=${encodeURIComponent(f.id)}`}><GitBranch size={14} aria-hidden />Versions</Link>}
         </div>
       </div>

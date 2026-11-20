@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAgents, useLineage, TEST_MODE, isTestId } from '../api/hooks';
 import { Card, Chip, Empty, ErrorState, Loading, Page, PageHead } from '../components/ui';
 import { DiffCard } from '../features/versions/DiffCard';
+import { VersionPicker, useVersionFamilies } from '../components/VersionPicker';
 import { Legend, NodeChips, VersionTree } from '../features/versions/VersionTree';
 
 export default function VersionsPage() {
@@ -13,6 +14,7 @@ export default function VersionsPage() {
     const all = agents.data ?? [], ids = new Set(all.map((a) => a.id));
     return all.filter((a) => !a.parent_id || !ids.has(a.parent_id)).map((a) => a.id);
   }, [agents.data]);
+  const { rootOf } = useVersionFamilies();
   const [rootPick, setRootPick] = useState<string | null>(sp.get('agent'));
   const root = rootPick && roots.includes(rootPick) ? rootPick : roots.includes('bb-v0') ? 'bb-v0' : roots[0] ?? null;
   const lin = useLineage(root);
@@ -42,9 +44,7 @@ export default function VersionsPage() {
       <div className="rise grid items-start gap-[18px] min-[1440px]:grid-cols-2 [&>*]:min-w-0">
         <Card tag="Lineage" label={nodes.length ? `${nodes.length} versions · ${promoted} promoted · ${rejected} rejected` : undefined}
           actions={roots.length > 1 && root ? (
-            <select aria-label="Agent" value={root} onChange={(e) => { setRootPick(e.target.value); setPick({ from: null, to: null }); }} className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 font-mono text-[12.5px] font-semibold text-ink focus:border-accent">
-              {roots.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            <VersionPicker label="Agent" value={root} className="w-[260px] max-w-full" onChange={(id) => { setRootPick(rootOf(id)); setPick({ from: null, to: null }); }} />
           ) : undefined}>
           {loading ? <Loading label="Loading versions" />
             : err ? <ErrorState error={err} onRetry={() => { void agents.refetch(); void lin.refetch(); }} title="Could not load versions" />

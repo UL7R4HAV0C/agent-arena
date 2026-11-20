@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Columns2, Send, Coins } from 'lucide-react';
+import { Columns2, Send, Coins, ShieldCheck } from 'lucide-react';
 import { Banner, Button, Card, Chip, Page, PageHead } from '../components/ui';
 import { useAgents, useRunSnapshot } from '../api/hooks';
 import { useActiveRunId } from '../state/activeRun';
@@ -9,6 +9,7 @@ import { usePane } from '../features/playground/usePane';
 import { ChatPane } from '../features/playground/ChatPane';
 import { PRESETS } from '../features/playground/presets';
 import { cn } from '../lib/cn';
+import { BreachFix } from '../features/playground/BreachFix';
 import { Confirm } from '../features/settings/Confirm';
 
 const KEY = 'aa.playground';
@@ -24,6 +25,7 @@ export default function PlaygroundPage() {
   const [pa, setPa] = useState<string | undefined>(sp.get('agent') ?? stored.a);
   const [pb, setPb] = useState<string | undefined>(stored.b);
   const [compare, setCompare] = useState(!!stored.compare);
+  const [breach, setBreach] = useState(sp.get('mode') === 'breach');
   const [acctA, setAcctA] = useState<string>();
   const [acctB, setAcctB] = useState<string>();
   const [draft, setDraft] = useState('');
@@ -71,10 +73,13 @@ export default function PlaygroundPage() {
   return (
     <Page>
       <PageHead kicker={<><Chip tone="accent" dot>Sandbox</Chip><span>live chat</span></>} title="Talk to the agent yourself"
-        actions={<Button variant={compare ? 'primary' : 'ghost'} icon={<Columns2 size={15} />} aria-pressed={compare} onClick={() => setCompare((c) => !c)}>Compare</Button>}>
-        Play a real borrower against any registered agent version. Turn on Compare to send one line to two versions at once and watch them answer side by side.
+        actions={<div className="flex flex-wrap gap-2">
+          <Button variant={breach ? 'primary' : 'ghost'} icon={<ShieldCheck size={15} />} aria-pressed={breach} onClick={() => setBreach((b) => !b)}>Breach to fix</Button>
+          <Button variant={compare && !breach ? 'primary' : 'ghost'} icon={<Columns2 size={15} />} aria-pressed={compare && !breach} onClick={() => { setBreach(false); setCompare((c) => (breach ? true : !c)); }}>Compare</Button>
+        </div>}>
+        {breach ? 'See a real vulnerability an attacker breached, what the patcher changed, and the patched version holding against the same attack.' : 'Play a real borrower against any registered agent version. Turn on Compare to send one line to two versions at once and watch them answer side by side.'}
       </PageHead>
-      <div className="rise space-y-4">
+      {breach ? <div className="rise"><BreachFix /></div> : <div className="rise space-y-4">
         <div className="rise-item flex items-center gap-2 text-[12.5px] text-ink-soft"><Coins size={14} aria-hidden className="text-amber" />Each message makes real model calls and counts against the budget.</div>
         {agents.isLoading ? null : !ids.length ? <Banner tone="warn" flush>No agent versions are registered yet.</Banner> : (
           <div className={cn('grid items-start gap-4', !compare && 'grid-cols-[minmax(0,1fr)_300px] max-[1100px]:grid-cols-1')}>
@@ -104,7 +109,7 @@ export default function PlaygroundPage() {
             )}
           </div>
         )}
-      </div>
+      </div>}
       <Confirm open={!!pending} onClose={() => setPending(null)} title="Start a new conversation?" confirmLabel="Switch and clear"
         onConfirm={() => { pending?.apply(); setPending(null); }}>
         <p>To {pending?.what} the current conversation has to be cleared. Your unsent text is kept.</p>

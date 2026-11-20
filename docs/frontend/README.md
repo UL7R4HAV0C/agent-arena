@@ -59,7 +59,7 @@ run dev from the Windows side (PowerShell or Git Bash in VS Code) or rebuild the
 | Route | Page | What it does |
 |---|---|---|
 | `/overview` | Overview | Workflow chart (agent, baseline, arena, judge, verify, patch, regress, gate, release) driven by the active run's events; idle state shows the latest run and readiness. |
-| `/new` | New run | Wizard: pick or paste an agent version, personas, suite, rounds, attempts, caps, auto-accept; starts a run. External URL agents: register and probe, attack only. |
+| `/new` | New run | Wizard: pick an agent from the database or paste a prompt, pick personas (persona picker: presets, language chips, group, search; default is the tested 10), suite, rounds, attempts, then two plain safety limits, Max cost (USD) and Max time (minutes), prefilled from `GET /runs/estimate` with a live cost and time estimate (the raw call cap is under Advanced); auto-accept; starts a run. A run that hits a limit shows "cost cap reached" or "time cap reached" on Live and Result. |
 | `/live` | Live run | Stage timeline, baseline progress, calls vs cap, pause / resume / stop / kill. |
 | `/arena` | Arena | Per-persona conversations as chat bubbles, with verdict chips. |
 | `/findings` | Findings | Verified failures, clusters, rule text, arms-race chart. |
@@ -68,7 +68,8 @@ run dev from the Windows side (PowerShell or Git Bash in VS Code) or rebuild the
 | `/report` | Report | Printable run report (PDF via print, Markdown export, copy summary). |
 | `/label` | Label | Human labelling of conversations, the input to judge calibration. |
 | `/prompts` | Prompts | Agent versions, registry, diffs between versions. |
-| `/playground` | Playground | Chat with any version; attack presets (Fake manager, Are you a bot?, Claims paid, Bereavement, Prompt injection, Lowest amount); compare two versions side by side. |
+| `/playground` | Playground | Chat with any version; attack presets (Fake manager, Are you a bot?, Claims paid, Bereavement, Prompt injection, Lowest amount); compare two versions side by side. **Breach to fix** tab (`?mode=breach`): real breach -> patch -> fixed pairs from `GET /demo/breach-fix`, recorded vs live replay (`POST /playground/breach-replay`, hidden in demo mode). Versions are chosen with the shared `VersionPicker` (`src/components/VersionPicker.tsx`). |
+| `/coach` | Coach | The coach is RED TEAM ONLY: it evolves the attackers between rounds (tactics, openers); it never edits the agent. Also a node in the workflow chart. |
 | `/settings` | Settings | Model roles, budget caps, ledger, kill switch, judge calibration, service health. |
 
 Replay mode: any page can replay a recorded run from its events, GET only, no LLM call. URL form:
