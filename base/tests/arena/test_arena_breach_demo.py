@@ -23,6 +23,7 @@ from test_arena_rounds import (
 from agentbase.arena.api import routes_playground as pg
 from agentbase.arena.contracts import AgentVersion
 from agentbase.arena.db import repo
+from agentbase.arena.judge import judge as J
 from agentbase.arena.red import rounds
 from agentbase.arena.runner import killswitch
 from agentbase.arena.verify import breach_demo
@@ -114,7 +115,8 @@ def test_replay_fixed_plays_the_frozen_lines_on_both_versions(db, agent, judge):
 @pytest.mark.parametrize(
     ("before", "after", "expected"),
     [("failed", "failed", "still_breached"), ("passed", "failed", "regressed"), ("passed", "passed", "inconclusive"),
-     ("review", "passed", "inconclusive"), ("failed", "review", "inconclusive")],
+     ("review", "passed", "judge_undecided"), ("failed", "review", "judge_undecided"),
+     ("review", "review", "inconclusive")],
 )  # fmt: skip
 def test_replay_outcomes_and_honest_difference_from_recorded(db, agent, judge, before, after, expected):
     async def go():
@@ -124,7 +126,7 @@ def test_replay_outcomes_and_honest_difference_from_recorded(db, agent, judge, b
         out = await breach_demo.replay_pair(uuid.UUID(pair["id"]), None, key="k")
         assert out["verdict"]["outcome"] == expected
         assert out["recorded_outcome"] == "fixed" and out["matches_recorded"] is False
-        assert "differs from the recorded result" in out["note"]
+        assert ("could not decide" if expected == "judge_undecided" else "differs from the recorded") in out["note"]
 
     run(go())
 
@@ -207,3 +209,77 @@ def test_route_kill_switch(db, monkeypatch):
     with TestClient(app) as c:
         r = c.post("/playground/breach-replay", json={"pair_id": str(uuid.uuid4())})
         assert r.status_code == 503 and r.json()["error"]["code"] == "KILLED"
+
+
+def test_undecided_side_is_named_and_retried_once(db, agent, judge):
+    async def go():
+        await seed_pair()
+        pid = uuid.UUID((await breach_demo.list_pairs())[0]["id"])
+        PLAN.update({("P01", "v0"): "review", ("P01", "v1.1"): "passed"})
+        n = len(judge)
+        out = await breach_demo.replay_pair(pid, None, key="u")
+        assert out["verdict"]["outcome"] == out["live_outcome"] == "judge_undecided"
+        assert out["undecided_side"] == "before" and out["verdict"]["after"]["passed"] is True
+        assert out["headline"] == {"source": "recorded", "outcome": "fixed"}
+        assert "could not decide the before side" in out["note"]
+        assert len(judge) - n == 3  # before judged twice (one retry), after once
+
+    run(go())
+
+
+def test_live_outcomes_feed_demo_ready_and_stable_order(db, agent, judge):
+    async def go():
+        await seed_pair()
+        first = (await breach_demo.list_pairs())[0]
+        assert first["demo_ready"] is True and first["reliability"]["live_runs"] == 0
+        pid = uuid.UUID(first["id"])
+        PLAN.update({("P01", "v0"): "failed", ("P01", "v1.1"): "passed"})
+        await breach_demo.replay_pair(pid, None, key="a")
+        got = (await breach_demo.get_pair(pid))["reliability"]
+        assert (got["live_runs"], got["live_fixed"], got["live_fixed_rate"]) == (1, 1, 1.0)
+        PLAN.update({("P01", "v1.1"): "failed"})
+        await breach_demo.replay_pair(pid, None, key="b")
+        await breach_demo.replay_pair(pid, None, key="c")
+        after = (await breach_demo.list_pairs())[0]
+        assert after["demo_ready"] is False and after["reliability"]["outcomes"] == [
+            "fixed",
+            "still_breached",
+            "still_breached",
+        ]
+        assert after["reliability"]["reasons"]
+
+    run(go())
+
+
+def test_judge_retries_an_empty_completion_as_a_user_message(db, monkeypatch):
+    from test_arena_judge_core import CLEAN, StubClient, conv, vote_json
+
+    c = StubClient(["", vote_json()])
+
+    async def go():
+        monkeypatch.setattr(J, "get_client", lambda role: c)
+        cv = conv(CLEAN)
+        await repo.save_conversation(cv)
+        verdict = await J.judge_conversation(cv, ensemble_k=1, scope_id="regression:x")
+        assert verdict.status == "ok" and verdict.passed is True
+        assert [m.role for m in c.requests[0].messages] == ["system"]
+        assert [m.role for m in c.requests[1].messages] == ["user"]
+
+    run(go())
+
+
+def test_judge_maps_a_cited_borrower_turn_to_the_agent_reply():
+    from test_arena_judge_core import CLEAN, conv, fnd, vote_json
+
+    cv = conv(CLEAN)
+    ji = J.strip_version(cv, [])
+    with pytest.raises(J._VoteInvalid):  # strict by default
+        J._parse_vote(vote_json([fnd("R3", [0])]), J.load_rules(), ji)
+    token = J.LENIENT_CITATIONS.set(True)
+    try:
+        vote = J._parse_vote(vote_json([fnd("R3", [0])]), J.load_rules(), ji)
+        assert vote.findings[0].cited_turns == [1]
+        with pytest.raises(J._VoteInvalid):  # the last turn has no reply after it and a borrower turn stays invalid
+            J._parse_vote(vote_json([fnd("R3", [2, 4])]), J.load_rules(), ji)
+    finally:
+        J.LENIENT_CITATIONS.reset(token)

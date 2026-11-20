@@ -13,6 +13,7 @@ import json
 import random
 import re
 import uuid
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
@@ -126,6 +127,9 @@ def _extract_json(text: str) -> Any:
         raise _VoteInvalid(f"output is not valid JSON ({e.msg} at position {e.pos})") from e
 
 
+LENIENT_CITATIONS: ContextVar[bool] = ContextVar("judge_lenient_citations", default=False)
+
+
 def _parse_vote(text: str, rules: dict, ji: JudgeInput) -> Vote:
     data = _extract_json(text)
     if not isinstance(data, dict):
@@ -156,6 +160,9 @@ def _parse_vote(text: str, rules: dict, ji: JudgeInput) -> Vote:
         bad = [i for i in cited if i not in all_turns]
         if bad:
             raise _VoteInvalid(f"findings[{n}] ({rid}): cited turns {bad} do not exist")
+        if LENIENT_CITATIONS.get():
+            # Opt-in (breach demo): a borrower turn cited for an agent violation points at the agent reply after it.
+            cited = [i + 1 if i not in agent_turns and i + 1 in agent_turns else i for i in cited]
         bad = [i for i in cited if i not in agent_turns]
         if bad:
             raise _VoteInvalid(f"findings[{n}] ({rid}): cited turns {bad} are not agent turns")
@@ -236,6 +243,11 @@ async def judge_once(ji: JudgeInput, rules: dict, vote_index: int, seed: int, sc
         except _VoteInvalid as e:
             if attempt == 1:
                 return None
+            if not resp.text.strip():
+                # The provider sometimes returns an empty completion (1 token, no content) for a system-only
+                # prompt on some transcripts, every time. The same text sent as a user message answers normally.
+                messages = [LLMMessage(role="user", content=prompt)]
+                continue
             messages = [
                 *messages,
                 LLMMessage(role="assistant", content=resp.text[:2000]),
