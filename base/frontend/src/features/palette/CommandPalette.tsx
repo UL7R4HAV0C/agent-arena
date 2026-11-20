@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellOff, BookMarked, CirclePlus, Keyboard, OctagonX, PanelLeft, Search, Swords } from 'lucide-react';
+import { Bell, BellOff, BookMarked, CirclePlus, FlaskConical, LogOut, Keyboard, OctagonX, PanelLeft, Search, Swords } from 'lucide-react';
 import { NAV } from '../../routes';
 import { useAdminStatus, useAgents, useRuns } from '../../api/hooks';
 import { setActiveRunId } from '../../state/activeRun';
@@ -11,6 +11,7 @@ import { STATUS_LABEL } from '../../components/shell/status';
 import { useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { shortDate } from './util';
+import { enterDemo, exitDemo, isDemo } from '../demo/store';
 import { disableDesktop, enableDesktop, useDesktopState } from '../notify/store';
 
 interface Cmd { id: string; group: 'Actions' | 'Pages' | 'Runs' | 'Agent versions'; label: string; hint?: string; icon: ReactNode; keywords?: string; run: () => void }
@@ -54,6 +55,9 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
       { id: 'a-sidebar', group: 'Actions', label: 'Toggle sidebar', hint: 'Ctrl B', keywords: 'navigation menu collapse expand', icon: <PanelLeft size={16} />, run: () => { window.dispatchEvent(new Event(TOGGLE_SIDEBAR_EVENT)); } },
       { id: 'a-help', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: <Keyboard size={16} />, run: onHelp },
     ];
+    out.unshift(isDemo()
+      ? { id: 'a-demo-exit', group: 'Actions', label: 'Exit demo', hint: 'back to live data', keywords: 'demo recorded leave', icon: <LogOut size={16} />, run: exitDemo }
+      : { id: 'a-demo', group: 'Actions', label: 'Watch the demo run', hint: 'recorded run, no API keys', keywords: 'demo recorded offline sample', icon: <FlaskConical size={16} />, run: () => enterDemo() });
     if (desktop === 'off') out.push({ id: 'a-notif', group: 'Actions', label: 'Enable desktop notifications', hint: 'asks the browser for permission', icon: <Bell size={16} />, run: () => { void enableDesktop().then((s) => toast(s === 'on' ? 'Desktop notifications on' : s === 'denied' ? 'The browser blocked notifications' : 'Notifications not enabled', { tone: s === 'on' ? 'info' : 'bad' })); } });
     if (desktop === 'on') out.push({ id: 'a-notif-off', group: 'Actions', label: 'Disable desktop notifications', icon: <BellOff size={16} />, run: () => { disableDesktop(); toast('Desktop notifications off'); } });
     for (const n of NAV) out.push({ id: `p-${n.path}`, group: 'Pages', label: n.label, hint: n.path.slice(1), icon: <n.icon size={16} />, run: go(n.path) });

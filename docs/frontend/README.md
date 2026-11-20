@@ -127,3 +127,28 @@ script: 8080 or 5173; pass it explicitly). Screenshots go to `/tmp` or the sessi
    and add an entry to `NAV` (`path`, `label`, `icon`, `element`). The route and sidebar link are generated from `NAV`.
 3. Fetch data through hooks in `src/api/hooks.ts` (React Query). Show loading, empty and error states; no dummy data in the app.
 4. Add the route to `ROUTES` in `e2e/smoke.py`, run `npm run build`, rebuild the container, run smoke.
+
+## Demo mode (keyless, empty database)
+
+A fresh clone has an empty database and no API keys (`ARENA_LLM_MODE=fake`), so there is nothing to replay. Demo mode serves a
+recorded real run (the 10-persona run `56eb03b3...` plus the human-in-the-loop run `c86986a2...`) from a static bundle,
+`base/frontend/public/demo/bundle.json` (about 3.9 MB, 650 KB gzipped, committed).
+
+- Turn it on: Overview "Watch the demo run" (hero button, or the "No runs yet" card on an empty install), the command palette
+  entry "Watch the demo run", or open `/#/overview?demo=1`. It is persisted in `localStorage` (`aa.demo`).
+- Leave it: "Exit demo" in the blue strip under the header (or the palette entry). Both switches reload the page, so demo and live data never mix.
+- While on: `api/client.ts` answers every GET from the bundle (`src/features/demo/bundle.ts`), refuses every write with a
+  "demo mode is read-only" error, and never sends a request to `/api`. A persistent chip reads "DEMO DATA · recorded run, no API keys needed";
+  the header LLM chip shows "Recorded run". Replay, Arena, Findings, Result, Report, Compare, Versions, Analytics and Settings all work offline.
+- LLM chip outside demo mode: "LLM fake (no keys)" when the backend runs `ARENA_LLM_MODE=fake`, "LLM live" otherwise.
+
+Re-export the bundle (needs the real runs in a running stack; GET requests only):
+
+```
+WSL: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fs_crawl.py      # records every /api GET the UI issues -> base/scripts/demo_urls.json
+WSL: python3 base/scripts/export_demo_bundle.py [--run <uuid> ...] [--api http://127.0.0.1:8080/api]
+```
+
+The exporter walks the run structurally (rounds, campaigns, conversations, judge detail, eval runs, versions, lineage, diffs), adds every
+URL from `demo_urls.json`, keeps only the demo runs' data, masks hostnames, aborts if it finds a key, token or e-mail, and exits non-zero above 5 MB.
+Verify with `e2e/fs_demo.py` (routes all `/api/**` to 404, walks every page at 1280 and 1920 in demo mode) and `e2e/smoke.py`.

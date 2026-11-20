@@ -15,6 +15,8 @@ import { callSplit, ARENA_CAP_TIP } from '../../lib/calls';
 import { cn } from '../../lib/cn';
 import { num } from '../../lib/format';
 import { clock } from '../../features/live/useNow';
+import { DemoBar } from '../../features/demo/DemoBar';
+import { isDemo } from '../../features/demo/store';
 import { GlobalUiProvider, HeaderTools } from '../../features/palette/GlobalUi';
 import { bindReplayRun, syncReplayUrl, useReplayFrame } from '../../features/replay/store';
 
@@ -25,9 +27,11 @@ function KillIndicator() {
     return <Chip tone="amber" icon={<WifiOff size={12} />} className="shrink-0" >{off ? 'API offline' : 'status n/a'}</Chip>;
   }
   if (!s.data) return null;
+  if (isDemo()) return <Chip tone="accent" dot className="shrink-0 max-[1100px]:hidden" title="Recorded data, no LLM is called">Recorded run</Chip>;
+  const fake = s.data.llm_mode === 'fake';
   return s.data.killed
     ? <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch engaged: open settings"><Chip tone="crit" icon={<OctagonX size={12} />}>KILL ON</Chip></Link>
-    : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1100px]:hidden"><span className="text-good">LLM live</span></Chip></Link>;
+    : <Link to="/settings" className="shrink-0 no-underline" aria-label="Kill switch off: LLM calls enabled"><Chip tone="neutral" dot className="max-[1100px]:hidden" title={fake ? 'ARENA_LLM_MODE=fake: scripted answers, no API keys used' : 'Real provider calls'}>{fake ? <span className="text-amber">LLM fake (no keys)</span> : <span className="text-good">LLM live</span>}</Chip></Link>;
 }
 
 /** Run total (all activities) next to the arena-only cap. Red only when the arena count itself is above the cap. */
@@ -97,6 +101,7 @@ export function AppShell() {
       </header>
 
       <div className="sticky top-16 z-[11]">
+        <DemoBar />
         <ReplayBar />
         {run && (
           <div className="flex min-h-[46px] flex-wrap items-center gap-3.5 border-b border-line bg-surface px-7 py-2 text-[12.5px] min-[1280px]:px-12 max-[900px]:px-3.5">

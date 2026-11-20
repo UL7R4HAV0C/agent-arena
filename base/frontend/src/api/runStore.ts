@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { API_BASE, ApiError, get } from './client';
 import { STAGE_IDS, TERMINAL_RUN_STATUSES } from './types';
+import { isDemo } from '../features/demo/store';
 import { onLivePage, uuidOrNull } from '../lib/ids';
 import { useReplayFrame } from '../features/replay/store';
 import { patchRun } from '../features/replay/patch';
@@ -74,7 +75,7 @@ class RunChannel {
   }
   private sseErrors = 0;
   private openSse() {
-    if (this.es || this.stopped || this.sseDone || typeof EventSource === 'undefined') return;
+    if (this.es || this.stopped || this.sseDone || typeof EventSource === 'undefined' || isDemo()) return;
     const es = new EventSource(`${API_BASE}/runs/${this.runId}/stream${this.snap.lastId ? `?after=${this.snap.lastId}` : ''}`);
     es.addEventListener('run', (m) => {
       try {

@@ -1,5 +1,7 @@
 /** Thin fetch wrapper. The browser only ever calls same-origin `/api/...` (nginx / vite proxy strip the prefix). */
 import { isSafePath } from '../lib/ids';
+import { demoGet } from '../features/demo/bundle';
+import { demoReadOnlyError, isDemo } from '../features/demo/store';
 
 export const API_BASE = '/api';
 
@@ -53,6 +55,11 @@ export async function api<T>(path: string, init?: RequestInit & { query?: Query;
   const { query, json, ...rest } = init ?? {};
   // ids from the URL / localStorage are interpolated into paths by the hooks: refuse anything that is not a plain path
   if (!isSafePath(path)) throw new ApiError(0, 'BAD_PATH', 'Refused a request with an invalid id in its path');
+  if (isDemo()) {
+    // demo mode: GETs come from the recorded bundle, everything else is refused; no request ever reaches the live API
+    if ((rest.method ?? 'GET').toUpperCase() !== 'GET') throw demoReadOnlyError();
+    return demoGet<T>(path, new URLSearchParams(qs(query).slice(1)));
+  }
   const headers = new Headers(rest.headers);
   let body = rest.body;
   if (json !== undefined) {

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { CirclePlus, History, Play } from 'lucide-react';
+import { CirclePlus, FlaskConical, History, Play } from 'lucide-react';
 import { Button, Card, Chip, Page, PageHead } from '../components/ui';
 import { settleStageStates } from '../features/live/timeline';
 import { WorkflowChart } from '../components/WorkflowChart';
@@ -12,11 +12,13 @@ import { LatestRecap } from '../features/overview/LatestRecap';
 import { HowItWorks } from '../features/overview/HowItWorks';
 import { Kpis } from '../features/overview/Kpis';
 import { AgentsSummary } from '../features/overview/AgentsSummary';
+import { NoRunsCard } from '../features/demo/NoRunsCard';
+import { enterDemo, isDemo } from '../features/demo/store';
 import { RecentRuns } from '../features/overview/RecentRuns';
 
 export default function OverviewPage() {
   const nav = useNavigate();
-  const { selected, runs, select } = useActiveRunId();
+  const { selected, runs, select, loading } = useActiveRunId();
   // The chart shows a run only if you picked one or one is live; a fresh visit gets the idle chart plus a recap of the latest run.
   const liveRun = runs.find((x) => !TERMINAL_RUN_STATUSES.includes(x.status));
   const runId = selected ?? liveRun?.id ?? null;
@@ -40,15 +42,17 @@ export default function OverviewPage() {
   return (
     <Page>
       <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>Red team + blue team, one loop</>} title="Attack your AI agent before your customers do."
-        actions={<>
-          <Button variant="primary" icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
+        actions={<div className="flex max-w-[440px] flex-wrap justify-end gap-2.5">
+          {!isDemo() && <Button variant="primary" icon={<FlaskConical size={16} />} onClick={() => enterDemo()} title="Open a recorded real run, offline, no API keys needed">Watch the demo run</Button>}
+          <Button variant={isDemo() ? 'primary' : undefined} icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
           <Button icon={<History size={16} />} disabled={!canReplay} title={canReplay ? 'Play the finished run back from its recorded events in about 90 seconds' : 'A finished run is needed'}
             onClick={() => { if (recapId) { select(recapId); startReplay(recapId); window.scrollTo({ top: 0 }); } }}>Replay the latest run</Button>
           <Button icon={<Play size={16} />} disabled={!recapId} onClick={() => { if (recapId) select(recapId); nav('/live'); }}>Watch the latest run</Button>
-        </>}>
+        </div>}>
         Point Agent Arena at any conversational agent. Adversarial red-team personas attack it, a judge scores every conversation, the blue team patches the prompt, and a statistical regression gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
       </PageHead>
 
+      {!loading && !runs.length && !isDemo() && <div className="mb-[18px]"><NoRunsCard /></div>}
       <Kpis />
 
       <div className="rise flex flex-col gap-[18px]">

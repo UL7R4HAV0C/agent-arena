@@ -34,7 +34,7 @@ export function ModelRoles() {
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-[18px] py-3.5 text-[13px]">
         <span className="text-ink-soft">LLM mode</span>
         {status.isLoading ? <span className="spinner" aria-hidden /> : status.error ? <Chip tone="amber">unknown</Chip> : <Chip tone={mode === 'live' ? 'good' : 'amber'} dot>{mode}</Chip>}
-        <span className="text-ink-faint">{mode === 'live' ? 'Real provider calls, counted against the caps.' : mode === 'fake' ? 'Scripted fake provider, no spend.' : ''}</span>
+        <span className="text-ink-faint">{mode === 'live' ? 'Real provider calls, counted against the caps.' : mode === 'fake' ? 'Scripted fake provider, no API keys, no spend.' : mode === 'recorded' ? 'Demo mode: recorded data, no LLM is called.' : ''}</span>
       </div>
       <div className="border-b border-line px-[18px] py-4">
         <div className="mb-2 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-faint">Judge</div>

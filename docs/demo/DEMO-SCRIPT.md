@@ -24,6 +24,10 @@ Replay is GET-only: no LLM call, no spend, safe if the network or API keys fail.
 | 10-11 | Label / Settings | Calibration story, caps, kill switch |
 | 11-12 | Limits + Q&A | Honesty |
 
+> **No keys, or an empty database?** Open Overview and press "Watch the demo run" (or `/#/overview?demo=1`). The whole script below
+> runs on a recorded copy of the 10-persona run, read-only and offline; "Exit demo" returns to live data. To refresh the recording, see
+> "Demo mode" in `docs/frontend/README.md` (`e2e/fs_crawl.py`, then `base/scripts/export_demo_bundle.py`).
+
 ## 1. The problem (Overview, 1 min)
 
 URL: http://127.0.0.1:8080/#/overview
