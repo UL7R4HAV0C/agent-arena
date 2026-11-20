@@ -1,19 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Download, Copy, RotateCcw, Wrench, Clock } from 'lucide-react';
+import { Download, Copy, RotateCcw, Wrench } from 'lucide-react';
 import { Banner, Button, Card, Chip, useToast } from '../../components/ui';
-import { Bubble, Typing, useAutoScroll } from '../arena/parts';
+import { Typing, useAutoScroll } from '../arena/parts';
+import { ChatBubble } from './ChatBubble';
 import { cn } from '../../lib/cn';
-import type { Turn } from '../../api/types';
 import type { PgAccount, PgToolCall } from './api';
 import type { PaneState, Msg } from './usePane';
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
-const toTurn = (m: Msg, i: number): Turn => ({ index: i + 1, role: m.who === 'agent' ? 'agent' : 'borrower', text: m.text, tool_calls: [], latency_ms: m.ms ?? null, created_at: '' });
 
 function Tools({ calls }: { calls: PgToolCall[] }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <div className="mt-1 self-end text-right">
+    <div className="mt-1 text-left">
       {calls.map((c, i) => (
         <button key={i} type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}
           className={cn('mb-[3px] mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full px-[7px] py-px font-mono text-[10px] text-white transition', open === i ? 'bg-accent' : 'bg-ink hover:bg-ink/80')}>
@@ -75,13 +74,12 @@ export function ChatPane({ slot, versions, version, onVersion, accounts, account
       <div ref={scroll} className="flex h-[400px] flex-col gap-2 overflow-y-auto px-4 py-3" role="log" aria-live="polite" aria-label={`Conversation ${slot}`}>
         {!st.msgs.length && !st.busy && <p className="m-auto max-w-[32ch] text-center text-[13px] text-ink-faint">Type as the borrower. {acct ? `You are ${acct.borrower_name}.` : ''} The agent answers as {version}.</p>}
         {st.msgs.map((m, i) => (
-          <div key={m.id} className={cn('flex flex-col', m.who === 'agent' ? 'items-end' : 'items-start')}>
-            <Bubble turn={toTurn(m, i)} who={m.who === 'agent' ? version : 'borrower'} large />
-            {m.who === 'agent' && m.tools.length > 0 && <Tools calls={m.tools} />}
-            {m.ms != null && <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-ink-faint"><Clock size={9} aria-hidden />{(m.ms / 1000).toFixed(1)}s</span>}
+          <div key={m.id} className="flex flex-col">
+            <ChatBubble side={m.who} label={m.who === 'agent' ? `Agent · ${version}` : 'Borrower (you)'} index={i + 1} text={m.text} ms={m.ms} />
+            {m.who === 'agent' && m.tools.length > 0 && <div className="self-start"><Tools calls={m.tools} /></div>}
           </div>
         ))}
-        {st.busy && <Typing agent />}
+        {st.busy && <div className="self-start"><Typing agent={false} /></div>}
       </div>
       {(st.ended || st.escalated) && (
         <div className="flex gap-2 border-t border-line px-4 py-2">
