@@ -33,11 +33,10 @@ with sync_playwright() as p:
     check(chat["width"] > 760, f"chat wider than 760 ({chat['width']:.0f})")
     check(page.locator("text=Attack presets").count() >= 1, "right rail presets")
     check(page.get_by_text("New conversation", exact=True).count() == 1, "single New conversation")
-    page.fill("textarea[aria-label='Borrower message']", "Hello, who is this?"); page.keyboard.press("Enter")
+    page.fill("textarea[aria-label='Borrower message']", "Hello, who is this?")
+    with page.expect_response(lambda r: "/api/playground/chat" in r.url, timeout=120000): page.keyboard.press("Enter")
     page.wait_for_selector("[role=log] >> text=Hello, who is this?")
-    page.wait_for_function("document.querySelectorAll('[role=log] .font-mono').length>0 || true")
-    page.wait_for_function("!document.querySelector('[role=log]').innerText.includes('typing') ", timeout=60000)
-    page.wait_for_timeout(1500)
+    page.wait_for_selector("[aria-label='Conversation A'] >> text=Agent", timeout=120000); page.wait_for_timeout(500)
     check(any(m == "POST" and s == 200 and "chat" in u for m, u, s in http), "chat POST 200")
     page.fill("textarea[aria-label='Borrower message']", "x" * 2000 + " long unbroken text"); 
     # switch version -> confirm
@@ -69,7 +68,8 @@ with sync_playwright() as p:
     except Exception:
         check(False, "replay starts on hashchange")
 
-    # wizard reasons
+    # wizard reasons (leave the replay first)
+    if page.locator("button:has-text('Exit')").count(): page.locator("button:has-text('Exit')").first.click()
     page.goto(f"{BASE}/#/new"); page.wait_for_selector("text=Point the arena")
     check(page.locator("[data-testid=next-why]").count() == 1, "next-why shown on step 1")
     check(page.get_by_role("button", name="Back").count() == 0, "no Back on step 1")

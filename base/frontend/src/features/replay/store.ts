@@ -152,10 +152,12 @@ export function startReplay(runId: string, o: { t?: number | null; play?: boolea
   });
 }
 
-/** Called by the shell with the active run id: a replay that was opened from a link (no run yet) or whose run changed follows the active run. */
+/** Called by the shell with the active run id: it only picks the run for a replay that was opened without one. */
 export function bindReplayRun(runId: string | null) {
-  if (!s.wanted || !runId || (s.runId === runId && s.status !== 'idle')) return;
-  startReplay(runId);
+  if (!s.wanted) return;
+  // a run named in the link (or already loading) wins over the active run; the active run only fills in a replay opened without one
+  if (s.runId) { if (s.status === 'idle') startReplay(s.runId); return; }
+  if (runId) startReplay(runId);
 }
 
 export function stopReplay() {
