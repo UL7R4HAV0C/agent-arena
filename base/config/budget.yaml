@@ -11,13 +11,13 @@ activities:
   smoke:       {sarvam_calls: 200,  deepseek_calls: 40}      # plan B said 3 runs; a real run uses ~8 DeepSeek calls (measured), so ~5 runs
   labelset:    {sarvam_calls: 1550, deepseek_calls: 0}       # 150 conversations x 5 turns, no judge calls
   calibration: {sarvam_calls: 0,    deepseek_calls: 600}     # tune k=1 x3, calibrate k=1, holdout k=3
-  eval:        {sarvam_calls: 12000, deepseek_calls: 5000}    # blind rank, sets 1 and 2 (60 items per version)
-  redteam:     {sarvam_calls: 6000, deepseek_calls: 1500}     # reference agent, sets 1 and 2
+  eval:        {sarvam_calls: 24000, deepseek_calls: 15000}    # blind rank, sets 1 and 2 (60 items per version)
+  redteam:     {sarvam_calls: 12000, deepseek_calls: 4000}     # reference agent, sets 1 and 2
   aa:          {sarvam_calls: 1470, deepseek_calls: 185}     # 4 replicates x 40 items, k=1
-  loop:        {sarvam_calls: 3000, deepseek_calls: 1000}     # patcher loop, one round
+  loop:        {sarvam_calls: 6000, deepseek_calls: 3000}     # patcher loop, one round
   external:    {sarvam_calls: 415,  deepseek_calls: 330}     # other teams' agents
   demo:        {sarvam_calls: 150,  deepseek_calls: 25}      # live demo beats, rehearsal and real
   playground:  {sarvam_calls: 200,  deepseek_calls: 0}        # UI playground chat messages (1 call counted per message; the agents service makes the real LLM calls)
 total:
-  sarvam_calls: 40000
-  deepseek_calls: 12000
+  sarvam_calls: 80000
+  deepseek_calls: 30000

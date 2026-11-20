@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { useSuites } from '../../api/hooks';
 import { Banner, ErrorState, Loading, Segmented, Switch } from '../../components/ui';
-import { cn } from '../../lib/cn';
-import { estimateLine, useConfigEstimate } from './estimate';
+import { useConfigEstimate } from './estimate';
 import { Field, inputCls, NumField, SwitchRow } from './fields';
 import { PersonaPicker } from './PersonaPicker';
 import { defaultSuite, runSuites, type Config } from './model';
@@ -28,18 +27,7 @@ export function ConfigStep({ cfg, set }: { cfg: Config; set: (p: Partial<Config>
   const costOn = e ? e.cost_configured : true;
   const costShown = cfg.maxCost ?? (e?.cost_configured && e.suggested_max_cost_usd != null ? String(e.suggested_max_cost_usd) : '');
   const minShown = cfg.maxMinutes ?? (e?.suggested_max_minutes != null ? String(e.suggested_max_minutes) : '');
-  const overCost = e?.cost_configured && e.estimated_cost_usd && costShown !== '' && Number(costShown) < e.estimated_cost_usd.typical;
-  const overTime = e?.estimated_minutes && minShown !== '' && Number(minShown) < e.estimated_minutes.typical;
 
-  const estimate = (
-    <div className="mt-1 rounded-xl border border-line bg-surface-2 px-[18px] py-3.5 text-[13.5px]" aria-live="polite" data-testid="estimate-line">
-      {!est.valid ? <span className="text-ink-soft">Choose at least one persona and valid rounds and attempts to see an estimate.</span>
-        : e ? <span className={cn('text-ink', est.loading && 'opacity-60')}>{estimateLine(e)}</span>
-        : est.unavailable ? <span className="text-ink-soft">No estimate available from the server right now. The server's own default limits apply if you leave the caps as they are.</span>
-        : <span className="text-ink-soft">Working out an estimate...</span>}
-      {(overCost || overTime) && <div className="mt-1.5 text-xs text-flagged">{overCost && overTime ? 'Both limits are below the typical estimate' : overCost ? 'The cost limit is below the typical estimate' : 'The time limit is below the typical estimate'}: the run will probably stop before it finishes.</div>}
-    </div>
-  );
 
   return (
     <div>
@@ -59,7 +47,6 @@ export function ConfigStep({ cfg, set }: { cfg: Config; set: (p: Partial<Config>
           <NumField label="Max time (minutes)" min={1} max={1_440} step={5} value={minShown} placeholder="server default" onChange={(v) => set({ maxMinutes: v })} hint="The run stops by itself when it has run this long." />
         </div>
         {!costOn && <p className="m-0 mb-3 text-[12.5px] text-ink-soft">Cost is not configured on this server (model prices are not set), so there is no dollar limit. Only the time limit applies.</p>}
-        {estimate}
         <details className="mt-3 rounded-xl border border-line px-4 py-2.5">
           <summary className="cursor-pointer text-[13px] font-semibold text-ink-soft">Advanced</summary>
           <div className="mt-3 max-w-[360px]">

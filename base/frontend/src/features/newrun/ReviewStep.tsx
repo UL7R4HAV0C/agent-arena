@@ -6,7 +6,7 @@ import { TERMINAL_RUN_STATUSES } from '../../api/types';
 import { Banner, Button, Card, DiffView } from '../../components/ui';
 import { useAgent } from '../../api/hooks';
 import { setActiveRunId } from '../../state/activeRun';
-import { effectiveCaps, estimateLine, mins, usd, useConfigEstimate } from './estimate';
+import { effectiveCaps, mins, usd, useConfigEstimate } from './estimate';
 import { SummaryRow } from './fields';
 import { configProblems, defaultSuite, selectedPersonas, type AgentChoice, type Config } from './model';
 
@@ -43,7 +43,6 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
           <SummaryRow k="Rounds · attempts · parallel"><span className="font-mono">{cfg.rounds} · {cfg.attempts} · {cfg.parallel}</span></SummaryRow>
           {est.data?.cost_configured && <SummaryRow k="Max cost">{caps.cost != null ? <span className="font-mono">{usd(caps.cost)}</span> : 'server default'}<span className="block text-xs font-normal text-ink-soft">The run stops by itself when it has spent this much.</span></SummaryRow>}
           <SummaryRow k="Max time">{caps.minutes != null ? <span className="font-mono">{mins(caps.minutes)}</span> : 'server default'}<span className="block text-xs font-normal text-ink-soft">The run stops by itself when it has run this long.</span></SummaryRow>
-          {est.data && <SummaryRow k="Estimate"><span className="font-normal">{estimateLine(est.data)}</span></SummaryRow>}
           {cfg.maxCalls !== '' && <SummaryRow k="Arena call cap (advanced)"><span className="font-mono">{Number(cfg.maxCalls).toLocaleString('en-US')}</span></SummaryRow>}
           {<SummaryRow k="Test set"><span className="font-mono">{suiteId || 'server default'}</span>, judge k = {cfg.k}</SummaryRow>}
           {<SummaryRow k="Baseline">{cfg.skipBaseline ? 'skipped' : cfg.baselineMin > 0 ? <>you are asked whether to continue if the baseline pass rate is below <span className="font-mono">{cfg.baselineMin.toFixed(2)}</span></> : 'the starting pass rate is recorded for comparison; the run never pauses on it'}</SummaryRow>}
