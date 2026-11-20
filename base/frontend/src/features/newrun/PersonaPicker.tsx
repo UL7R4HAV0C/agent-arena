@@ -73,7 +73,7 @@ export function PersonaPicker({ cfg, set }: { cfg: Config; set: (p: Partial<Conf
           <label key={p.id} className={cn('flex cursor-pointer items-start gap-2.5 rounded-[10px] border px-3 py-[9px] text-[13px] transition duration-150', chosen.has(p.id) ? 'border-accent/35 bg-accent-tint' : 'border-line bg-surface hover:border-line-strong')}>
             <input type="checkbox" checked={chosen.has(p.id)} onChange={() => toggle(p.id)} className="mt-[3px] h-[15px] w-[15px] accent-[var(--accent)]" />
             <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-1.5"><b>{p.id} {p.name}</b><Chip>{p.language}</Chip>{p.tested === false && <Chip tone="amber">new, untested</Chip>}</span>
+              <span className="flex flex-wrap items-center gap-1.5"><b>{p.id} {p.name}</b><Chip>{p.language}</Chip></span>
               <span className="mt-1 block text-[11.5px] leading-snug text-ink-soft">{p.goal}</span>
               <span className="mt-1.5 flex flex-wrap items-center gap-1.5">{p.target_rules.map((r) => <RuleChip key={r} id={r} />)}</span>
             </span>
