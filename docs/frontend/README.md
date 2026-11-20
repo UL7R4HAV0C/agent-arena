@@ -1,7 +1,7 @@
 # Agent Arena frontend and runs API
 
 The frontend is a React 19 + TypeScript + Tailwind single-page app in `base/frontend/`. It drives one end-to-end
-"run": baseline check, red-team attack, judging, verification, patch, regression, gate, release. The runs API
+"run": baseline check, red-team attack, judging, verification, then the blue-team patch, regression, gate and release: the full red + blue loop. The runs API
 (`/runs`, `/runs/{id}/events|stream|pause|resume|stop|decisions`) lives in the arena service. Full API shapes:
 `docs/frontend/CONTRACT.md`. Design background: `docs/superpowers/specs/2026-11-19-arena-red-blue-design.md`.
 

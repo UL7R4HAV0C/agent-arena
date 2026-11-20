@@ -75,7 +75,7 @@ export function AttemptView({ round, attempt, events }: { round: RoundSummary; a
   const evalRunId = attempt.gate?.eval_run_id ?? null;
   return (
     <>
-      <div className="grid items-start gap-[18px] min-[1280px]:grid-cols-2">
+      <div className="grid items-start gap-[18px] min-[1440px]:grid-cols-2">
         <GateCard round={round} attempt={attempt} />
         <PersonaOutcomes round={round} attempt={attempt} events={events} />
       </div>

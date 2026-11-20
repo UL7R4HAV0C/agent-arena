@@ -18,7 +18,7 @@ export function PageHead({ kicker, title, children, actions, hero }: { kicker?: 
         <h1 className={cn('mb-2 font-display leading-[1.15]', hero ? 'max-w-[20ch] text-[38px] max-[900px]:text-[26px]' : 'text-[32px] max-[900px]:text-[26px]')}>{title}</h1>
         {children && <p className="max-w-[62ch] text-[15px] text-ink-soft">{children}</p>}
       </div>
-      {actions && <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2.5">{actions}</div>}
+      {actions && <div className="ml-auto flex max-w-full shrink-0 flex-wrap justify-end gap-2.5">{actions}</div>}
     </div>
   );
 }

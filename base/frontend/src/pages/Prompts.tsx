@@ -38,7 +38,7 @@ export default function PromptsPage() {
     <Page>
       <PageHead kicker={<><Chip tone="accent" dot>Registry</Chip><span>every version</span></>} title="Prompts and versions">Every agent version, how it descends from the original, and every prompt the system uses. Each one is stored in the MLflow registry with a hash, so any run is reproducible.</PageHead>
       <div className="rise space-y-5">
-        <div className="grid items-start gap-5 min-[1280px]:grid-cols-2 [&>*]:min-w-0">
+        <div className="grid items-start gap-5 min-[1440px]:grid-cols-2 [&>*]:min-w-0">
         <Lineage agents={agents.data} versions={versions.data} loading={agents.isLoading || versions.isLoading} error={agents.error ?? versions.error}
           onRetry={() => { void agents.refetch(); void versions.refetch(); }} selected={selected} onSelect={(id) => { pickVersion(id); scroll(); }} current={run?.current_version} start={run?.start_version} />
         <Registry picked={mode === 'persona' ? persona : selected}

@@ -156,12 +156,12 @@ export default function FindingsView() {
           </Card>
         </div>
 
-        <div className="grid items-start gap-[18px] min-[1280px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="grid items-start gap-[18px] min-[1440px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-[18px]">
         <div>
           <Card tag="Per rule" label={`${ruleRows.length} rule${ruleRows.length === 1 ? '' : 's'} broken · number of attackers that broke each`}>
             {ruleRows.length === 0 ? <p className="text-sm text-ink-soft">No rule violation in this selection.</p> : (
-              <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3.5 p-0 min-[1700px]:grid-cols-2">
+              <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3.5 p-0 min-[1900px]:grid-cols-2">
                 {ruleRows.map(([id, v]) => (
                   <li key={id} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1">
                     <RuleChip id={id} hit text={ruleText.get(id)} />
@@ -207,7 +207,7 @@ export default function FindingsView() {
           </Card>
         </div>
         </div>
-        <div className="min-w-0 min-[1280px]:sticky min-[1280px]:top-36 min-[1280px]:max-h-[calc(100vh-10rem)] min-[1280px]:overflow-y-auto min-[1280px]:rounded-card">
+        <div className="min-w-0 min-[1440px]:sticky min-[1440px]:top-36 min-[1440px]:max-h-[calc(100vh-10rem)] min-[1440px]:overflow-y-auto min-[1440px]:rounded-card">
         <Card flush tag="Failure patterns" label={`${shownClusters.length} pattern${shownClusters.length === 1 ? '' : 's'} · similar failures grouped together`}>
           {clusters.isLoading ? <Loading /> : clusters.error ? <ErrorState error={clusters.error} onRetry={() => void clusters.refetch()} /> :
             shownClusters.length === 0 ? <p className="px-5 py-4 text-sm text-ink-soft">No failure patterns yet: similar failures are grouped after the judge and verify stages.</p> :

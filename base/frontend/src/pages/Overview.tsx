@@ -37,14 +37,14 @@ export default function OverviewPage() {
   );
   return (
     <Page>
-      <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>red-team and eval loop</>} title="Attack your AI agent before your customers do."
+      <PageHead hero kicker={<><Chip tone="good" dot>Agent-agnostic</Chip>Red team + blue team, one loop</>} title="Attack your AI agent before your customers do."
         actions={<>
           <Button variant="primary" icon={<CirclePlus size={16} />} onClick={() => nav('/new')}>Start a run</Button>
           <Button icon={<History size={16} />} disabled={!canReplay} title={canReplay ? 'Play the finished run back from its recorded events in about 90 seconds' : 'A finished run is needed'}
             onClick={() => { if (recapId) { select(recapId); startReplay(recapId); window.scrollTo({ top: 0 }); } }}>Replay the latest run</Button>
           <Button icon={<Play size={16} />} disabled={!recapId} onClick={() => { if (recapId) select(recapId); nav('/live'); }}>Watch the latest run</Button>
         </>}>
-        Point Agent Arena at any conversational agent. Adversarial personas attack it, a judge scores every conversation, a blue team patches the prompt, and a statistical gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
+        Point Agent Arena at any conversational agent. Adversarial red-team personas attack it, a judge scores every conversation, the blue team patches the prompt, and a statistical regression gate decides whether it can ship. It only stops to ask you when a prompt changes or a release needs sign-off.
       </PageHead>
 
       <Kpis />
@@ -52,7 +52,7 @@ export default function OverviewPage() {
       <div className="rise flex flex-col gap-[18px]">
         {chartCard}
         <AgentsSummary />
-        <div className="grid items-start gap-[18px] min-[1280px]:grid-cols-[7fr_5fr]">
+        <div className="grid items-start gap-[18px] min-[1440px]:grid-cols-[7fr_5fr]">
           {recapId && <LatestRecap runId={recapId} onOpen={select} />}
           <RecentRuns activeId={runId} onSelect={select} />
         </div>

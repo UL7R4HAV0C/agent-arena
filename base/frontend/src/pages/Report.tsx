@@ -66,8 +66,8 @@ export default function ReportPage() {
         </div>
       )}
       {d.coreLoading && <div className="no-print mb-3"><Loading label="Loading the rest of the data" className="!py-2" /></div>}
-      <div className="rise min-[1360px]:grid min-[1360px]:grid-cols-[190px_minmax(0,1fr)] min-[1360px]:items-start min-[1360px]:gap-8">
-        <nav aria-label="Report sections" className="no-print sticky top-40 hidden min-[1360px]:block">
+      <div className="rise min-[1500px]:grid min-[1500px]:grid-cols-[190px_minmax(0,1fr)] min-[1500px]:items-start min-[1500px]:gap-8">
+        <nav aria-label="Report sections" className="no-print sticky top-40 hidden min-[1500px]:block">
           <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-faint">On this page</div>
           <ul className="m-0 list-none space-y-0.5 border-l border-line p-0">
             {REPORT_TOC.map(([id, label]) => <li key={id}><a href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }} className="block py-1 pl-3 text-[12.5px] text-ink-soft no-underline hover:text-accent-ink">{label}</a></li>)}

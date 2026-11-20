@@ -48,7 +48,7 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
   const cmds = useMemo<Cmd[]>(() => {
     const go = (p: string) => () => nav(p);
     const out: Cmd[] = [
-      { id: 'a-new', group: 'Actions', label: 'New run', hint: 'start a red-team run', icon: <CirclePlus size={16} />, run: go('/new') },
+      { id: 'a-new', group: 'Actions', label: 'New run', hint: 'start a red + blue team run', icon: <CirclePlus size={16} />, run: go('/new') },
       { id: 'a-kill', group: 'Actions', label: admin.data ? `Kill switch: ${admin.data.killed ? 'ENGAGED' : 'off, LLM calls enabled'}` : 'Kill switch status', hint: 'open settings', keywords: 'kill switch halt', icon: <OctagonX size={16} />, run: go('/settings') },
       { id: 'a-help', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: <Keyboard size={16} />, run: onHelp },
     ];
