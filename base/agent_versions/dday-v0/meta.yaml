@@ -1,0 +1,9 @@
+id: dday-v0
+parent_id: null
+origin: manual
+change_log:
+- rule_id: ''
+  change: Live demo baseline
+fallback_reply: I am connecting you to a colleague.
+refusal_reply: I am sorry, I cannot help with that request.
+verification: otp
