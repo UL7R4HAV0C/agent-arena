@@ -214,7 +214,7 @@ export function deriveStageStates(run: Run | null, events: RunEvent[]): StageSta
   if (run) {
     const pd = run.pending_decision;
     if (run.status === 'awaiting_decision' && pd?.status === 'pending') {
-      const target: StageId = pd.kind === 'baseline_low' ? 'baseline' : 'patch';
+      const target: StageId = pd.kind === 'baseline_low' ? 'baseline' : pd.kind === 'next_cycle' ? 'gate' : 'patch';
       st[target] = { state: 'active', metric: 'waiting for you' };
     } else if (run.status === 'completed') {
       if (st.release.state === 'idle') st.release = { state: 'done', metric: run.promoted_version ? `promoted ${run.promoted_version}` : 'finished' };
@@ -298,7 +298,7 @@ export function useRun(rawRunId?: string | null, opts: { sse?: boolean; replay?:
   }, [events]);
   const isTerminal = !!run && TERMINAL_RUN_STATUSES.includes(run.status);
   const stageId = run?.stage as StageId | null | undefined;
-  const activeStage = run && run.status === 'running' && stageId && (STAGE_IDS as readonly string[]).includes(stageId) ? stageId : run?.status === 'awaiting_decision' ? ((run.pending_decision?.kind === 'baseline_low' ? 'baseline' : 'patch') as StageId) : null;
+  const activeStage = run && run.status === 'running' && stageId && (STAGE_IDS as readonly string[]).includes(stageId) ? stageId : run?.status === 'awaiting_decision' ? ((run.pending_decision?.kind === 'baseline_low' ? 'baseline' : run.pending_decision?.kind === 'next_cycle' ? 'gate' : 'patch') as StageId) : null;
   const lastError = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i--) if (events[i].kind === 'error') return String(events[i].payload.message ?? events[i].payload.error ?? 'error');
     return run?.error ?? null;

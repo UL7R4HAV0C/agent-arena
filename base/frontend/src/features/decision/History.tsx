@@ -4,7 +4,7 @@ import { tzLabel } from '../../lib/tz';
 
 const ACTION: Record<string, { label: string; tone: Tone }> = {
   go: { label: 'recommendation accepted', tone: 'good' }, edit: { label: 'edited by a human', tone: 'accent' }, reject: { label: 'patch rejected', tone: 'flagged' },
-  continue: { label: 'continued anyway', tone: 'amber' }, stop: { label: 'run stopped', tone: 'flagged' },
+  continue: { label: 'continued anyway', tone: 'amber' }, next_round: { label: 'next cycle started', tone: 'accent' }, stop: { label: 'run stopped', tone: 'flagged' },
 };
 
 export function DecisionHistory({ rows }: { rows: DecisionHistoryRow[] }) {
@@ -19,7 +19,7 @@ export function DecisionHistory({ rows }: { rows: DecisionHistoryRow[] }) {
               return (
                 <tr key={r.id} className="hover:bg-surface-2">
                   <td className="whitespace-nowrap border-t border-line px-3.5 py-[11px] font-mono text-xs text-ink-soft">{new Date(r.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                  <td className="border-t border-line px-3.5 py-[11px]">{r.kind === 'baseline_low' ? 'baseline' : 'patch'}</td>
+                  <td className="border-t border-line px-3.5 py-[11px]">{r.kind === 'baseline_low' ? 'baseline' : r.kind === 'next_cycle' ? 'next cycle' : 'patch'}</td>
                   <td className="border-t border-line px-3.5 py-[11px] font-mono">{r.round != null ? `round ${r.round}` : '-'}{r.attempt ? `, attempt ${r.attempt}` : ''}</td>
                   <td className="border-t border-line px-3.5 py-[11px] font-mono text-xs">{r.editedVersion ?? r.patchVersion ?? '-'}</td>
                   <td className="border-t border-line px-3.5 py-[11px]"><Chip tone={a.tone}>{a.label}</Chip></td>

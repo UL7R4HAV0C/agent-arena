@@ -3,14 +3,14 @@ import { ArrowRight, Check, Pencil, Undo2, X } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useAgent, useDecide } from '../../api/hooks';
 import type { Decision } from '../../api/types';
-import { Banner, Button, Card, Chip, ConfirmModal, DiffView, ErrorState, Loading, useToast } from '../../components/ui';
+import { Banner, Button, Card, Chip, ConfirmModal, DiffView, ErrorState, Loading, RuleChip, useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { diffLines } from '../../lib/diff';
 import { wordCount } from '../../lib/format';
 import { GrowthMeter } from './Growth';
 import { changeOp, useLineage } from './helpers';
 import { OpChip } from './OpChip';
-import { RuleChip, useRuleText } from './RuleChip';
+import { useRuleText } from './RuleChip';
 
 const Ver = ({ id, cur, dashed }: { id: string; cur?: boolean; dashed?: boolean }) => (
   <span className={cn('rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold', cur ? 'border-transparent bg-accent-tint text-accent-ink' : 'border-line bg-surface-2', dashed && 'border-dashed')}>{id}</span>
@@ -67,7 +67,7 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
             <OpChip op={changeOp(c)} />
             <div className="min-w-0 flex-1">
               <div>{c.change}</div>
-              {c.rule_id && <div className="mt-1 text-xs text-ink-faint"><span className="font-mono">{c.rule_id}</span>{ruleText(c.rule_id) ? `: ${ruleText(c.rule_id)}` : ''}</div>}
+              {c.rule_id && <div className="mt-1 text-xs text-ink-faint"><span className="font-mono">Rule {c.rule_id.replace(/^R/, "")}</span>{ruleText(c.rule_id) ? `: ${ruleText(c.rule_id)}` : ''}</div>}
             </div>
             {c.rule_id && <RuleChip id={c.rule_id} />}
           </div>
@@ -104,7 +104,7 @@ export function PatchDecision({ runId, d, onDone }: { runId: string; d: Decision
           <div className="flex flex-wrap items-center justify-between gap-5 px-[22px] py-[18px]">
             <div>
               <div className="mb-1 text-[15px] font-bold">Your call</div>
-              <div className="max-w-[56ch] text-[13px] text-ink-soft">The run stays paused at this step until you choose. Editing opens an inline editor with a live diff against {d.parent_version}.</div>
+              <div className="max-w-[56ch] text-[13px] text-ink-soft">The run has been waiting for your decision since {new Date(d.created_at).toLocaleTimeString('en-GB')} and stays paused until you choose. Editing opens an inline editor with a live diff against {d.parent_version}.</div>
             </div>
             <div className="flex flex-wrap justify-end gap-2.5">
               <Button variant="danger" icon={<X size={15} />} loading={decide.isPending && decide.variables?.action === 'reject'} onClick={() => setAskReject(true)}>Reject patch</Button>

@@ -9,7 +9,7 @@ export const isActiveStatus = (s?: RunStatus) => s === 'running' || s === 'await
 /** One-line description of the newest event (for the run bar ticker). */
 export function tickerText(run: Run | null, events: RunEvent[]): string {
   if (!run) return '';
-  if (run.status === 'awaiting_decision') return run.pending_decision?.kind === 'baseline_low' ? 'Baseline pass rate is low: continue or stop?' : 'A patch is ready: your decision is needed.';
+  if (run.status === 'awaiting_decision') return run.pending_decision?.kind === 'baseline_low' ? 'Baseline pass rate is low: continue or stop?' : run.pending_decision?.kind === 'next_cycle' ? 'The gate did not pass: run the next cycle or stop?' : 'A patch is ready: your decision is needed.';
   if (run.status === 'paused') return `Paused at a stage boundary${run.stage ? `, next: ${stageLabel(run.stage)}` : ''}. Resume to continue.`;
   const e = events[events.length - 1];
   if (!e) return run.stage ? `${stageLabel(run.stage)}` : 'starting';

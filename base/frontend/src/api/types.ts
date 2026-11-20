@@ -57,14 +57,17 @@ export interface RunCreate {
   max_llm_calls?: number; max_wall_seconds?: number; suite_id?: string; k?: number; auto_accept?: boolean;
   baseline_min_pass?: number; skip_baseline?: boolean;
 }
-export type DecisionKind = 'patch' | 'baseline_low';
-export type DecisionStatus = 'pending' | 'go' | 'edit' | 'reject' | 'continue' | 'stop';
+export type DecisionKind = 'patch' | 'baseline_low' | 'next_cycle';
+export type DecisionStatus = 'pending' | 'go' | 'edit' | 'reject' | 'continue' | 'stop' | 'next_round';
 export interface Decision {
   id: string; kind: DecisionKind; round: number; attempt: number; status: DecisionStatus;
   patch_version: string | null; parent_version: string | null; recommendation: string;
   change_log: ChangeLogEntry[]; words_before: number; words_after: number; created_at: string; decided_at: string | null;
+  /** next_cycle only (null for the other kinds): the failed gate that raised the question */
+  gate?: NextCycleGate | null;
 }
-export type DecisionAction = 'go' | 'edit' | 'reject' | 'continue' | 'stop';
+export interface NextCycleGate { verdict: 'FAIL' | 'INCONCLUSIVE'; status: 'fail' | 'inconclusive'; reason: string; failed_checks: Array<{ code: string; detail: string }>; eval_run_id: string | null; gate_result_id: string | null; candidate: string | null; round: number; attempt: number; rounds_left: number }
+export type DecisionAction = 'go' | 'edit' | 'reject' | 'continue' | 'stop' | 'next_round';
 export interface DecisionRequest { action: DecisionAction; system_prompt?: string; note?: string }
 export interface AttemptSummary {
   attempt: number; patch_version: string | null; decision: DecisionStatus | null;

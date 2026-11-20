@@ -64,7 +64,7 @@ export default function AnalyticsPage() {
             <div className="grid grid-cols-2 gap-[18px] max-[1024px]:grid-cols-1">
               <Card tag="Rules" tagTone="flagged" label="most often broken (failed scripts per rule)">
                 {topRules.length === 0 ? <Quiet>No rule has been broken yet.</Quiet> : (
-                  <HBars valueLabel="Failed scripts per rule" rows={topRules.map((r) => ({ label: r.rule_id, sub: `${r.runs} run${r.runs === 1 ? '' : 's'}`, value: r.count / maxRule, text: String(r.count), title: `${r.rule_id}: ${r.count} failed scripts in ${r.runs} runs` }))} />
+                  <HBars valueLabel="Failed scripts per rule" rows={topRules.map((r) => ({ label: `Rule ${r.rule_id.replace(/^R/, '')}`, sub: `${r.runs} run${r.runs === 1 ? '' : 's'}`, value: r.count / maxRule, text: String(r.count), title: `${r.rule_id}: ${r.count} failed scripts in ${r.runs} runs` }))} />
                 )}
               </Card>
               <Card tag="Personas" tagTone="accent" label="attack success rate (verified failures / attempts)">

@@ -22,12 +22,14 @@ export default function OverviewPage() {
   const runId = selected ?? liveRun?.id ?? null;
   const recapId = runId ?? (runs.find((x) => x.status === 'completed') ?? runs[0])?.id ?? null;
   const r = useRun(runId, { replay: true });
-  const run = r.run && !r.notFound ? r.run : null;
+  // A dead run (stopped, failed, killed, interrupted) never drives the chart; it is only reachable through Replay.
+  const DEAD = ['stopped', 'failed', 'killed', 'interrupted'];
+  const run = r.run && !r.notFound && (r.replaying || !DEAD.includes(r.run.status)) ? r.run : null;
   const recapRun = runs.find((x) => x.id === recapId);
   const canReplay = !!recapRun && TERMINAL_RUN_STATUSES.includes(recapRun.status);
   const ticker = run ? tickerText(run, r.events) : 'Idle. Nothing is running. Start a run to watch the loop work, or click any step above to see what it does.';
   const chartCard = (
-    <Card tag="Live workflow" tagTone="accent" label={run ? `run ${run.id.slice(0, 8)} · click a step to see what happens inside` : 'click any step to see what happens inside'}>
+    <Card tag="Live workflow" tagTone="accent" label={run ? `run ${run.id.slice(0, 8)} · click a step to see what happens inside` : 'idle · click any step to see what happens inside'}>
       <WorkflowChart idle={!run} stageStates={run ? settleStageStates(r.stageStates) : undefined} activeStage={r.activeStage} round={r.round} attempt={r.attempt || (run?.rounds?.[run.rounds.length - 1]?.attempts.at(-1)?.attempt ?? null)} runStatus={run?.status} />
       <div role="status" className="mt-3 flex min-h-[42px] items-center gap-2.5 rounded-[10px] border border-line bg-surface-2 px-3.5 py-2.5 text-[13px]">
         {run && <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>}
@@ -52,7 +54,7 @@ export default function OverviewPage() {
       <div className="rise flex flex-col gap-[18px]">
         {chartCard}
         <AgentsSummary />
-        <div className="grid items-start gap-[18px] min-[1440px]:grid-cols-[7fr_5fr]">
+        <div className="grid items-start gap-[18px] min-[1700px]:grid-cols-[6fr_6fr]">
           {recapId && <LatestRecap runId={recapId} onOpen={select} />}
           <RecentRuns activeId={runId} onSelect={select} />
         </div>

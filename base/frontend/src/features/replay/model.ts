@@ -78,7 +78,7 @@ export function buildReplay(runId: string, run: Run, rawEvents: RunEvent[]): Rep
     } else if (e.kind === 'decision_needed') {
       const s: Segment = { key: `${e.id}`, stage: 'decision', round: e.round, attempt: e.attempt, start: o, end: o };
       open.set(`decision|${e.round ?? ''}|${e.attempt ?? ''}`, s); segments.push(s);
-      markers.push({ off: o, kind: 'decision_needed', label: e.payload.kind === 'baseline_low' ? 'Decision needed: baseline is low' : 'Decision needed: review the patch' });
+      markers.push({ off: o, kind: 'decision_needed', label: e.payload.kind === 'baseline_low' ? 'Decision needed: baseline is low' : e.payload.kind === 'next_cycle' ? 'Decision needed: next cycle or stop' : 'Decision needed: review the patch' });
     } else if (e.kind === 'decision_made') {
       const s = open.get(`decision|${e.round ?? ''}|${e.attempt ?? ''}`);
       if (s) { s.end = o; open.delete(`decision|${e.round ?? ''}|${e.attempt ?? ''}`); }

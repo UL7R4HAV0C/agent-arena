@@ -119,10 +119,12 @@ export function AppShell() {
             <b>Kill switch engaged.</b> All LLM calls are halted. No further spend until you disarm it.
           </Banner>
         )}
-        {decision && (
-          <Banner tone="warn" icon={<GitCompare size={16} />} actions={r.replaying ? undefined : <Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : 'Review diff'}</Button>}>
+        {decision && loc.pathname !== '/decision' && !(decision.kind === 'next_cycle' && loc.pathname === '/result') && (
+          <Banner tone="warn" icon={<GitCompare size={16} />} actions={r.replaying ? undefined : <Button size="sm" variant="primary" onClick={() => nav('/decision')}>{decision.kind === 'baseline_low' ? 'Review baseline' : decision.kind === 'next_cycle' ? 'Choose next step' : 'Review diff'}</Button>}>
             {decision.kind === 'baseline_low'
               ? <><b>Baseline pass rate is low.</b> {r.replaying ? 'In the recording the run waited here for a decision.' : `The run is waiting for you to continue or stop (since ${clock(decision.created_at)}).`}</>
+              : decision.kind === 'next_cycle'
+              ? <><b>The gate did not pass.</b> {r.replaying ? 'In the recording the run waited here for a decision.' : `The run is waiting for you to run the next cycle or stop (since ${clock(decision.created_at)}).`}</>
               : <><b>Prompt updated{decision.patch_version ? `: ${decision.patch_version} proposed` : ''}.</b> {r.replaying ? 'In the recording the run waited here; the recorded decision is applied automatically.' : `The run is waiting for your decision (since ${clock(decision.created_at)}).`}</>}
           </Banner>
         )}

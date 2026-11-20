@@ -20,10 +20,11 @@ export function StarButton({ runId, starred, className }: { runId: string; starr
 }
 
 /** One-line note under a run; click to edit. Ctrl/Cmd+Enter saves, Escape cancels. */
-export function RunNote({ runId, note, className }: { runId: string; note: string | null | undefined; className?: string }) {
+export function RunNote({ runId, note, className, startEditing, onDone }: { runId: string; note: string | null | undefined; className?: string; startEditing?: boolean; onDone?: () => void }) {
   const patch = usePatchRun();
   const { toast } = useToast();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingRaw] = useState(!!startEditing);
+  const setEditing = (v: boolean) => { setEditingRaw(v); if (!v) onDone?.(); };
   const [draft, setDraft] = useState(note ?? '');
   useEffect(() => { if (!editing) setDraft(note ?? ''); }, [note, editing]);
   const save = () => {

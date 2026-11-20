@@ -12,6 +12,7 @@ import { patchRejection, rejectionText } from '../features/result/helpers';
 import { RunStepper } from '../features/result/RunStepper';
 import { attemptVerdict } from '../features/result/verdict';
 import { VerdictBanner } from '../components/VerdictBanner';
+import { NextCycleCard } from '../features/decision/NextCycleCard';
 import { NextRoundCard, PendingCard, ReadinessCard } from '../features/result/Branch';
 
 export default function ResultPage() {
@@ -63,6 +64,7 @@ export default function ResultPage() {
       <RunStepper />
       <div className="rise space-y-[18px]">
         {(() => { const v = attemptVerdict(run, round, attempt); return <VerdictBanner kind={v.kind} subject={`${v.subject}${run.promoted_version ? ` · promoted ${run.promoted_version}` : ''}`} reason={v.reason} />; })()}
+        {(() => { const v = attemptVerdict(run, round, attempt); return isLast && (v.kind === 'fail' || v.kind === 'inconclusive') && !r.replaying && <NextCycleCard run={run} decision={r.pendingDecision} round={round.round} verdict={v.kind} events={r.events} onDone={r.refresh} />; })()}
         <div className="flex items-start gap-2 rounded-card border border-line bg-surface px-3 py-2.5"><StarButton runId={run.id} starred={!!meta?.starred} /><div className="min-w-0 flex-1 pt-1"><RunNote runId={run.id} note={meta?.note} /></div></div>
         <StatRow className="!mb-0">
           <Stat value={round.conversations} label="conversations" detail={`round ${round.round}`} />

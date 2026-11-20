@@ -37,7 +37,7 @@ export function deciderText(by: string | null | undefined): string {
 export function patchDecider(events: RunEvent[], round: number | null | undefined, attempt: number): string | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
-    if (e.kind === 'decision_made' && e.round === round && e.attempt === attempt && e.payload.kind !== 'baseline_low') return typeof e.payload.decided_by === 'string' ? e.payload.decided_by : null;
+    if (e.kind === 'decision_made' && e.round === round && e.attempt === attempt && e.payload.kind !== 'baseline_low' && e.payload.kind !== 'next_cycle') return typeof e.payload.decided_by === 'string' ? e.payload.decided_by : null;
   }
   return null;
 }

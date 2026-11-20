@@ -13,6 +13,7 @@ import { ARENA_CAP_TIP, callSplit } from '../lib/calls';
 import { NO_PRICE_TEXT, NO_PRICE_TIP } from '../lib/cost';
 import { RunStepper } from '../features/result/RunStepper';
 import { BudgetBinding } from '../features/settings/BudgetBinding';
+import { NextCycleCard } from '../features/decision/NextCycleCard';
 import { ArenaStrip } from '../features/live/ArenaStrip';
 import { BaselinePanel } from '../features/live/BaselinePanel';
 import { EventLog } from '../features/live/EventLog';
@@ -92,7 +93,10 @@ export default function LivePage() {
         <Stat tone={run.status === 'completed' ? 'good' : ['failed', 'killed'].includes(run.status) ? 'bad' : undefined} value={STATUS_LABEL[run.status]} label="status" />
       </StatRow>
 
-      {dec && (
+      {dec && dec.kind === 'next_cycle' && !r.replaying && (
+        <div className="mb-[18px]"><NextCycleCard run={run} decision={dec} round={dec.round} verdict={dec.gate?.status === 'inconclusive' ? 'inconclusive' : 'fail'} events={r.events} onDone={r.refresh} /></div>
+      )}
+      {dec && !(dec.kind === 'next_cycle' && !r.replaying) && (
         <div className="mb-[18px]">
           <Card armed={false} className="border-accent/40" tag={r.replaying ? 'A decision was needed here' : 'Your decision is needed'} tagTone="amber" label={dec.kind === 'baseline_low' ? 'baseline pass rate is low' : `patch ${dec.patch_version ?? ''}`}>
             <div className="flex flex-wrap items-center gap-4">
@@ -114,13 +118,9 @@ export default function LivePage() {
         <Card tag="Workflow" tagTone="accent" label="click a step to learn more">
           <WorkflowChart stageStates={settleStageStates(r.stageStates)} activeStage={r.activeStage} round={r.round} attempt={r.attempt || lastAttempt(run)} runStatus={run.status} />
         </Card>
-        <div className="grid grid-cols-2 items-start gap-[18px] max-[980px]:grid-cols-1">
-          <PhaseTimeline run={run} events={r.events} now={now} />
-          <div className="flex flex-col gap-[18px]">
-            <BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} />
-            <ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} />
-          </div>
-        </div>
+        <BaselinePanel run={run} events={r.events} awaitingBaseline={dec?.kind === 'baseline_low'} />
+        <ArenaStrip byPersona={r.byPersona} progress={r.arenaProgress} round={r.round} />
+        <PhaseTimeline run={run} events={r.events} now={now} />
       </div>
       {r.lastError && run.status !== 'completed' && <p role="alert" className="mb-[18px] rounded-chip border border-line bg-flagged-tint px-3.5 py-2.5 text-[13px] text-flagged"><b>Last error:</b> {r.lastError}</p>}
       {!r.replaying && <div className="mb-[18px]"><BudgetBinding runId={run.id} /></div>}

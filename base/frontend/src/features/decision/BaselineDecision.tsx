@@ -3,9 +3,8 @@ import { Check, Square } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useDecide, useEvalItems } from '../../api/hooks';
 import type { Decision, Run, RunEvent } from '../../api/types';
-import { Banner, Bar, Button, Card, Chip, ConfirmModal, Empty, Gauge, Loading, ScrollBox, useToast } from '../../components/ui';
+import { Banner, Bar, Button, Card, Chip, ConfirmModal, Empty, Gauge, Loading, RuleChip, ScrollBox, useToast } from '../../components/ui';
 import { pct } from '../../lib/format';
-import { RuleChip } from './RuleChip';
 
 /** The baseline stage_end event of this run carries pass_rate and the eval run id. */
 export function baselineResult(events: RunEvent[]): { passRate: number | null; evalRunId: string | null } {
@@ -60,7 +59,7 @@ export function BaselineDecision({ run, d, events, onDone }: { run: Run; d: Deci
       </Card>
       <Card className="sticky bottom-4 z-[5]" bodyClassName="!p-0">
         <div className="flex flex-wrap items-center justify-between gap-5 px-[22px] py-[18px]">
-          <div><div className="mb-1 text-[15px] font-bold">Your call</div><div className="max-w-[56ch] text-[13px] text-ink-soft">The run is paused. Continue starts the arena anyway; Stop ends the run here.</div></div>
+          <div><div className="mb-1 text-[15px] font-bold">Your call</div><div className="max-w-[56ch] text-[13px] text-ink-soft">The run has been waiting for your decision since {new Date(d.created_at).toLocaleTimeString('en-GB')}. Continue starts the arena anyway; Stop ends the run here.</div></div>
           <div className="flex gap-2.5">
             <Button variant="danger" icon={<Square size={14} />} loading={decide.isPending && decide.variables?.action === 'stop'} onClick={() => setAskStop(true)}>Stop</Button>
             <Button variant="primary" icon={<Check size={15} />} loading={decide.isPending && decide.variables?.action === 'continue'} onClick={() => act('continue')}>Continue anyway</Button>

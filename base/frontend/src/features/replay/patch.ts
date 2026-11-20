@@ -41,7 +41,7 @@ export function patchRun(final: Run, evs: RunEvent[], complete: boolean): Run {
   }
   const status: RunStatus = pending ? 'awaiting_decision' : 'running';
   const rounds: RoundSummary[] = (final.rounds ?? []).filter((r) => roundsDone.has(r.round));
-  const stage = pending ? (pending.kind === 'baseline_low' ? 'baseline' : 'patch') : openStages[openStages.length - 1] ?? lastStage;
+  const stage = pending ? (pending.kind === 'baseline_low' ? 'baseline' : pending.kind === 'next_cycle' ? 'gate' : 'patch') : openStages[openStages.length - 1] ?? lastStage;
   return {
     ...final, status, stage, current_round: round, current_attempt: attempt, current_version: version, promoted_version: null, ended_at: null, error: null,
     pending_decision: pending ? { ...pending, status: 'pending' } : null, rounds, campaign_ids: campaigns, summary: null, calls_used: 0,

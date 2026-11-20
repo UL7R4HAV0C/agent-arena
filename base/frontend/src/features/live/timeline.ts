@@ -110,7 +110,7 @@ export function eventSummary(e: RunEvent): { text: string; tone: LogTone } {
     }
     case 'progress': return { text: `${stageLabel(stage)}: ${stageMetric(stage, 'progress', p)?.text ?? 'progress'}`, tone: 'neutral' };
     case 'stage_end': if (stage === 'patch' && p.rejected === true) return { text: `Attempt ${String(e.attempt ?? '')}: the patch proposal was rejected by the safety validator${Array.isArray(p.problems) && p.problems.length ? `: ${p.problems.map(String).join('; ')}` : ''}.`, tone: 'flagged' }; { const m = stageMetric(stage, 'stage_end', p); return { text: `${stageLabel(stage)} finished: ${m?.text ?? 'done'}`, tone: m?.failed ? 'flagged' : 'good' }; }
-    case 'decision_needed': return { text: p.kind === 'baseline_low' ? 'Decision needed: baseline pass rate is low' : 'Decision needed: review the proposed patch', tone: 'amber' };
+    case 'decision_needed': return { text: p.kind === 'baseline_low' ? 'Decision needed: baseline pass rate is low' : p.kind === 'next_cycle' ? 'Decision needed: run the next cycle or stop' : 'Decision needed: review the proposed patch', tone: 'amber' };
     case 'decision_made': return { text: `Decision recorded${p.action ? `: ${String(p.action)}` : ''} (${deciderText(typeof p.decided_by === 'string' ? p.decided_by : null)})`, tone: 'good' };
     case 'round_end': return { text: `Round ${String(p.round ?? e.round ?? '')} finished: ${p.clean ? 'clean' : 'failures found'}${typeof p.failure_rate === 'number' ? `, failure rate ${Math.round(p.failure_rate * 100)}%` : ''}`, tone: p.clean ? 'good' : 'amber' };
     case 'run_end': return { text: `Run ${String(p.status ?? 'ended')}${p.version ? ` at ${String(p.version)}` : ''}`, tone: p.status === 'completed' ? 'good' : 'flagged' };
