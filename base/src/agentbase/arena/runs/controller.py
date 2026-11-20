@@ -47,6 +47,7 @@ VERIFY_TIMEOUT_S = 300.0
 EVAL_TIMEOUT_S = 1700.0
 LLM_CALLS_PER_CONV = 60
 DEFAULT_WALL_S = 1700
+COST_CHECK_S = 5.0  # inside the arena loop the cost ledger is read at most this often
 EXTERNAL_MAX_CONVERSATIONS, EXTERNAL_CONCURRENCY, EXTERNAL_RPS = 30, 2, 1.0
 EVOLVE_PLANS = 50
 PROGRESS_HEARTBEAT_S = 10.0  # a progress event at least this often during baseline / gate
@@ -78,6 +79,36 @@ class RunEnded(Exception):
     def __init__(self, status: str, error: str | None = None) -> None:
         super().__init__(error or status)
         self.status, self.error = status, error
+
+
+class CapReached(RunEnded):
+    """The owner's cost or time cap was hit: the run stops cleanly (status `stopped`, summary.stop_reason)."""
+
+    def __init__(self, reason: str, message: str, used: float, cap: float) -> None:
+        super().__init__("stopped", None)
+        self.reason, self.message, self.used, self.cap = reason, message, used, cap
+
+
+async def row_cost_usd(row: dict[str, Any]) -> float | None:
+    """USD a run has cost: the ledger rows attributed to it (same attribution as /runs/{id}/budget) times
+    config/pricing.yaml. None when no price is configured."""
+    from agentbase.arena.db import repo_insights
+    from agentbase.arena.llm.activity_budget import load_pricing
+
+    prices = load_pricing()
+    if not any(pin > 0 or pout > 0 for pin, pout in prices.values()):
+        return None
+    rows = await repo_insights.llm_by_role(repo_runs.run_scope_filter(row))
+    total = 0.0
+    for r in rows:
+        pin, pout = prices.get(r["model"], (0.0, 0.0))
+        total += (r["tokens_in"] * pin + r["tokens_out"] * pout) / 1_000_000
+    return total
+
+
+async def run_cost_usd(run_id: UUID) -> float | None:
+    row = await repo_runs.get_run(run_id)
+    return None if row is None else await row_cost_usd(row)
 
 
 @dataclass
@@ -186,7 +217,12 @@ def resolve_config(req: dict[str, Any], all_personas: list[str], default_suite: 
         "attempts": req["attempts"],
         "parallel": req["parallel"],
         "max_llm_calls": req.get("max_llm_calls") or len(personas) * LLM_CALLS_PER_CONV * rounds,
-        "max_wall_seconds": req.get("max_wall_seconds") or DEFAULT_WALL_S,
+        # max_minutes is the run-wide time cap (also the campaign wall clock); max_wall_seconds alone stays the
+        # per-campaign safety net it always was
+        "max_wall_seconds": req.get("max_wall_seconds")
+        or (int(req["max_minutes"]) * 60 if req.get("max_minutes") else DEFAULT_WALL_S),
+        "max_minutes": int(req["max_minutes"]) if req.get("max_minutes") else None,
+        "max_cost_usd": float(req["max_cost_usd"]) if req.get("max_cost_usd") else None,
         "suite_id": req.get("suite_id") or default_suite,
         "k": req["k"],
         "auto_accept": bool(req["auto_accept"]),
@@ -397,6 +433,10 @@ class _Exec:
         self.unresolved = False  # the last round ended with a non-passing gate and nothing promoted
         self._last_progress: dict[str, dict] = {}
         self._last_progress_ts: dict[str, float] = {}
+        self._t0 = time.monotonic()
+        self._idle_s = 0.0  # time spent paused or waiting for a human: it does not count toward max_minutes
+        self._last_cost_check = float("-inf")
+        self.stop_reason: str | None = None
 
     # ---- plumbing ------------------------------------------------------------------------------
     async def _emit(self, kind: str, stage: str, payload: dict | None = None, attempt: int | None = None) -> None:
@@ -448,14 +488,44 @@ class _Exec:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(evt.wait(), timeout)
 
+    def _elapsed_s(self) -> float:
+        return time.monotonic() - self._t0 - self._idle_s
+
+    async def _check_caps(self, *, throttle: bool = False) -> None:
+        """The owner's run-wide caps (config max_minutes / max_cost_usd): raise CapReached when one is hit. The cost
+        ledger query is throttled (COST_CHECK_S) inside the arena loop and always run at a stage boundary."""
+        cap_min = self.cfg.get("max_minutes")
+        if cap_min and self._elapsed_s() >= cap_min * 60:
+            raise CapReached(
+                "time_cap_reached", f"stopped: the {cap_min}-minute time cap was reached",
+                round(self._elapsed_s() / 60, 1), cap_min,
+            )  # fmt: skip
+        cap_usd = self.cfg.get("max_cost_usd")
+        if cap_usd:
+            now = time.monotonic()
+            if throttle and now - self._last_cost_check < COST_CHECK_S:
+                return
+            self._last_cost_check = now
+            used = await run_cost_usd(self.run_id)
+            if used is not None and used >= cap_usd:
+                raise CapReached(
+                    "cost_cap_reached", f"stopped: the ${cap_usd:g} cost cap was reached (${used:.4f} used)",
+                    round(used, 6), cap_usd,
+                )  # fmt: skip
+
     async def _boundary(self) -> None:
-        """Between stages: honour the kill switch and a requested pause."""
+        """Between stages: honour the kill switch, a requested pause and the cost / time caps."""
         await self._check_kill()
         if self.ctx.paused:
             await self._emit("info", "run", {"message": "paused at a stage boundary"})
-            while self.ctx.paused:
-                await self._wait(self.ctx.resume_evt, TICK_S)
-                await self._check_kill()
+            paused_since = time.monotonic()
+            try:
+                while self.ctx.paused:
+                    await self._wait(self.ctx.resume_evt, TICK_S)
+                    await self._check_kill()
+            finally:
+                self._idle_s += time.monotonic() - paused_since
+        await self._check_caps()
 
     # ---- entry ---------------------------------------------------------------------------------
     async def execute(self) -> None:
@@ -466,6 +536,14 @@ class _Exec:
             if not self.ctx.stop_requested:
                 raise  # process shutdown: the row stays active and is marked interrupted at the next startup
             status = "stopped"
+        except CapReached as exc:
+            status, error = "stopped", None
+            self.stop_reason = exc.reason
+            with contextlib.suppress(Exception):
+                await self._emit(
+                    "info", "run",
+                    {"message": exc.message, "reason": exc.reason, "used": exc.used, "cap": exc.cap},
+                )  # fmt: skip
         except RunEnded as exc:
             status, error = exc.status, exc.error
         except BudgetExceeded as exc:
@@ -498,7 +576,7 @@ class _Exec:
         return {
             "rounds": len(self.rounds), "clean_streak": self.clean_streak, "version": self.current,
             "promoted_version": self.promoted, "ready": self.ready, "last_gate": self.last_gate,
-            "unresolved": self.unresolved,
+            "unresolved": self.unresolved, "stop_reason": self.stop_reason,
             "calls_used": sum(self.calls_by_round.values()), "eval_run_ids": list(self.eval_run_ids),
         }  # fmt: skip
 
@@ -699,6 +777,14 @@ class _Exec:
         await repo_runs.set_status_if(self.run_id, "awaiting_decision", ("running", "paused"))
         self.ctx.paused = False
         waiting_since = time.monotonic()
+        try:
+            return await self._wait_decision(did, d, stage, timeout_s, waiting_since)
+        finally:
+            self._idle_s += time.monotonic() - waiting_since
+
+    async def _wait_decision(
+        self, did: UUID, d: dict[str, Any], stage: str, timeout_s: float, waiting_since: float
+    ) -> dict[str, Any]:
         safe_action = {"baseline_low": "continue", "next_cycle": "stop"}.get(d["kind"], "reject")
         while True:
             self.ctx.decision_evt.clear()
@@ -794,6 +880,7 @@ class _Exec:
                 break
             if await self.ops.is_killed():
                 raise RunEnded("killed", "the global kill switch was set")
+            await self._check_caps(throttle=True)
             if time.monotonic() > deadline:
                 raise RunEnded("failed", f"campaign {campaign_id} still running after the wall-clock limit")
             await asyncio.sleep(POLL_S)

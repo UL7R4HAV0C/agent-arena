@@ -25,6 +25,8 @@ def _personas() -> list[dict]:
         out.append(
             {
                 "id": p.id,
+                "group": pm.persona_group(p),
+                "tested": pm.persona_tested(p),
                 "name": p.name,
                 "goal": p.goal,
                 "language": p.language,

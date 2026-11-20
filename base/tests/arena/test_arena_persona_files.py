@@ -105,8 +105,8 @@ def _by_id():
 
 
 def test_all_ten_md_load_and_match_the_originals():
-    files = _by_id()
-    assert sorted(files) == IDS
+    files = {k: v for k, v in _by_id().items() if k in IDS}
+    assert set(IDS) <= set(files)
     if DOCS_COPY.is_dir():  # text must stay unchanged
         for pid, f in files.items():
             assert f.read_text(encoding="utf-8") == (DOCS_COPY / f.name).read_text(encoding="utf-8"), pid

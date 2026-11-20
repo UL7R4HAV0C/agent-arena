@@ -42,8 +42,22 @@ def prompts_copy(tmp_path):
 
 
 def test_loads_all_ten_personas(personas):
-    assert sorted(personas) == sorted(
-        ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10"])
+    assert {f"P{i:02d}" for i in range(1, 11)} <= set(personas)  # P11.. are the untested extension
+
+
+def test_tested_default_set_is_p01_to_p10_and_overridable(personas):
+    assert pe.default_persona_ids(personas) == [f"P{i:02d}" for i in range(1, 11)]
+    p = personas["P01"]
+    assert pe.persona_tested(p) and pe.persona_group(p) == "core"
+    ext = p.model_copy(update={"id": "P11", "tested": None, "group": None})
+    assert not pe.persona_tested(ext) and pe.persona_group(ext) == "extended"
+    assert pe.persona_group(ext.model_copy(update={"group": "bengali"})) == "bengali"
+    assert pe.persona_tested(ext.model_copy(update={"tested": True}))
+
+
+def test_new_languages_are_valid_persona_languages():
+    for lang in ("bengali", "marathi", "malayalam", "gujarati", "punjabi", "odia", "urdu", "assamese", "kannada"):
+        assert lang in pe._LANGUAGES
 
 
 def test_invalid_persona_file_names_field(prompts_copy, tactics):

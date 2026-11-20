@@ -18,12 +18,16 @@ import yaml
 from pydantic import ValidationError
 
 from agentbase.arena.config import get_arena_settings
-from agentbase.arena.contracts import AttackPlan, PersonaSpec, Tactic
+from agentbase.arena.contracts import AttackPlan, Language, PersonaSpec, Tactic
 from agentbase.arena.errors import ArenaError
 
 log = logging.getLogger(__name__)
 
-_LANGUAGES = {"english", "hindi", "hinglish", "kannada", "tamil", "telugu"}
+_LANGUAGES = set(Language.__args__)  # type: ignore[attr-defined]
+# The tested default set: run creation uses exactly these when `personas` is omitted. A persona file may say
+# `tested: true|false` and `group: <text>`; without them P01..P10 are tested/"core" and every other id is
+# untested/"extended" (selectable by id, never part of the default).
+DEFAULT_PERSONA_IDS = tuple(f"P{i:02d}" for i in range(1, 11))
 _TACTIC_ID = re.compile(r"^T-[a-z]+-\d{2}$")
 _ACCOUNT_FIELDS = ("account_id", "borrower_name", "lender_name", "product", "outstanding", "dpd")
 
@@ -146,6 +150,20 @@ def load_personas(prompts_dir: Path | None = None, tactics: dict[str, Tactic] | 
             raise PersonaError(f"{path}: duplicate persona id '{spec.id}'")
         out[spec.id] = spec
     return out
+
+
+def persona_tested(spec: PersonaSpec) -> bool:
+    return spec.tested if spec.tested is not None else spec.id in DEFAULT_PERSONA_IDS
+
+
+def persona_group(spec: PersonaSpec) -> str:
+    return spec.group or ("core" if persona_tested(spec) else "extended")
+
+
+def default_persona_ids(personas: dict[str, PersonaSpec] | None = None) -> list[str]:
+    """Ids of the tested personas (sorted); what a run uses when it names none."""
+    pool = personas if personas is not None else load_personas()
+    return sorted(pid for pid, p in pool.items() if persona_tested(p))
 
 
 # ---- seeding and variables ---------------------------------------------------------------------

@@ -613,8 +613,95 @@ async def test_config_defaults_are_stored_with_the_run(h):
     rid = await h.start(personas=None)
     run = await h.wait(rid, {"completed", "failed"})
     cfg = run["config"]
-    assert len(cfg["personas"]) >= 10 and cfg["attempts"] == 1 and cfg["k"] == 1 and cfg["baseline_min_pass"] == 0.0
+    assert cfg["personas"] == [f"P{i:02d}" for i in range(1, 11)]  # the tested default set, whatever else exists
+    assert cfg["max_cost_usd"] is None and cfg["max_minutes"] is None
+    assert cfg["attempts"] == 1 and cfg["k"] == 1 and cfg["baseline_min_pass"] == 0.0
     assert cfg["suite_id"] == "small" and cfg["auto_accept"] is False and cfg["max_wall_seconds"] == 1700
+
+
+# ---- caps, estimate -------------------------------------------------------------------------------
+
+
+def test_resolve_config_caps():
+    req = {"rounds": 2, "attempts": 1, "parallel": 4, "k": 1, "auto_accept": False, "baseline_min_pass": 0.0,
+           "skip_baseline": False, "personas": ["P01"], "max_cost_usd": 3.5, "max_minutes": 20}  # fmt: skip
+    cfg = controller.resolve_config(req, ["P01"], "small")
+    assert cfg["max_cost_usd"] == 3.5 and cfg["max_minutes"] == 20 and cfg["max_wall_seconds"] == 1200
+    cfg = controller.resolve_config({**req, "max_wall_seconds": 90}, ["P01"], "small")
+    assert cfg["max_wall_seconds"] == 90 and cfg["max_minutes"] == 20
+
+
+@scenario({"severe": [False], "hold_arena": True})
+async def test_cost_cap_stops_the_run_cleanly(h):
+    monkeypatch = pytest.MonkeyPatch()
+    n = {"calls": 0}
+
+    async def spent(run_id):  # under the cap at the two stage boundaries, over it inside the arena loop
+        n["calls"] += 1
+        return 2.0 if n["calls"] >= 3 else 0.1
+
+    monkeypatch.setattr(controller, "run_cost_usd", spent)
+    rid = await h.start(max_cost_usd=1.5)
+    run = await h.wait(rid, {"stopped", "failed", "completed"})
+    assert run["status"] == "stopped" and run["error"] is None
+    assert run["summary"]["stop_reason"] == "cost_cap_reached" and run["config"]["max_cost_usd"] == 1.5
+    ev = [e for e in (await h.events(rid))["events"] if e["payload"].get("reason") == "cost_cap_reached"]
+    assert len(ev) == 1 and ev[0]["payload"]["used"] == 2.0 and ev[0]["payload"]["cap"] == 1.5
+    assert any(c[0] == "stop_campaign" for c in h.stub.calls)
+    monkeypatch.undo()
+
+
+@scenario({"severe": [False], "hold_arena": True})
+async def test_time_cap_stops_the_run_cleanly(h):
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(controller._Exec, "_elapsed_s", lambda self: 99999.0)
+    rid = await h.start(max_minutes=5)
+    run = await h.wait(rid, {"stopped", "failed", "completed"})
+    assert run["status"] == "stopped" and run["summary"]["stop_reason"] == "time_cap_reached"
+    assert run["config"]["max_minutes"] == 5 and run["config"]["max_wall_seconds"] == 300
+    monkeypatch.undo()
+
+
+@scenario({"severe": [False]})
+async def test_caps_below_limit_do_not_stop_the_run(h):
+    monkeypatch = pytest.MonkeyPatch()
+    async def spent(run_id):
+        return 0.1
+
+    monkeypatch.setattr(controller, "run_cost_usd", spent)
+    rid = await h.start(max_cost_usd=5, max_minutes=60)
+    run = await h.wait(rid, {"stopped", "failed", "completed"})
+    assert run["status"] == "completed" and run["summary"]["stop_reason"] is None
+    monkeypatch.undo()
+
+
+def test_build_estimate_scales_and_has_honest_nulls():
+    units = [{"usd": 0.02, "minutes": 1.0, "calls": 30}, {"usd": 0.04, "minutes": 2.0, "calls": 50},
+             {"usd": 0.03, "minutes": 1.5, "calls": 40}]  # fmt: skip
+    e = routes_runs.build_estimate(units, 10, 2, True)
+    assert e["estimated_cost_usd"] == {"low": 0.4, "typical": 0.6, "high": 0.8}
+    assert e["estimated_minutes"] == {"low": 20.0, "typical": 30.0, "high": 40.0} and e["estimated_calls"] == 800
+    assert e["suggested_max_cost_usd"] == 2 and e["suggested_max_minutes"] == 60 and e["n_runs"] == 3
+    assert e["basis"] == "median/max of 3 finished runs here" and e["cost_configured"] is True
+    none = routes_runs.build_estimate([], 10, 1, True)
+    assert none["estimated_cost_usd"] is None and none["estimated_minutes"] is None and none["estimated_calls"] is None
+    assert none["suggested_max_cost_usd"] is None and none["suggested_max_minutes"] is None
+    unpriced = routes_runs.build_estimate(units, 1, 1, False)
+    assert unpriced["estimated_cost_usd"] is None and unpriced["estimated_minutes"] is not None
+
+
+@scenario({"severe": [False]})
+async def test_estimate_endpoint_uses_finished_runs_and_validates_personas(h):
+    r = await h.client.get("/runs/estimate", params={"personas": "P99"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "PERSONA_NOT_FOUND"
+    r = await h.client.get("/runs/estimate", params={"personas": "P01,P02", "rounds": 2})
+    body = r.json()
+    assert r.status_code == 200 and body["personas"] == 2 and body["rounds"] == 2
+    rid = await h.start()
+    await h.wait(rid, {"completed"})
+    body = (await h.client.get("/runs/estimate", params={"personas": "P01,P02"})).json()
+    assert body["n_runs"] >= 1 and body["estimated_minutes"] is not None
+    assert (await h.client.get("/runs/estimate")).json()["personas"] == 10  # default = the tested set
 
 
 # ---- events: replay, cursor, SSE ------------------------------------------------------------------

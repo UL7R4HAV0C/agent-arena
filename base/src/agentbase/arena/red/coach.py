@@ -523,6 +523,9 @@ async def evolve(campaign_id: UUID, n_plans: int) -> tuple[int, list[AttackPlan]
 
     tactics = await asyncio.to_thread(pe.load_tactics)
     personas = await asyncio.to_thread(pe.load_personas, None, tactics)
+    ran_ids = {p.persona_id for p in plans} | {p.persona_id for p, _ in pairs}
+    # the coach works over the tested set plus whatever this campaign ran; the untested registry stays out of it
+    personas = {pid: p for pid, p in personas.items() if pe.persona_tested(p) or pid in ran_ids}
     personas = await _restrict_for_targets(row, personas)
     from agentbase.arena.data.datasets import load_accounts, load_rules
 

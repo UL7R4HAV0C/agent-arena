@@ -33,7 +33,10 @@ def test_personas_shape(client):
     items = client.get("/personas").json()
     assert len(items) >= 5
     p = items[0]
-    assert set(p) == {"id", "name", "goal", "language", "target_rules", "win_conditions", "max_turns", "variants"}
+    assert set(p) == {"id", "name", "goal", "language", "target_rules", "win_conditions", "max_turns", "variants",
+                    "group", "tested"}
+    tested = [x["id"] for x in items if x["tested"]]
+    assert tested == [f"P{i:02d}" for i in range(1, 11)] and p["group"] == "core"
     assert any(x["variants"] for x in items)
 
 

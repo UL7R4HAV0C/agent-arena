@@ -42,7 +42,7 @@ def select_personas(
 ) -> tuple[list[PersonaSpec], list[str]]:
     """Personas to attack with and the ids skipped because the target has no controllable environment."""
     if requested.strip().lower() == "all":
-        ids = sorted(personas)
+        ids = sorted(pid for pid, p in personas.items() if pe.persona_tested(p))  # 'all' = the tested set
     else:
         ids = list(dict.fromkeys(x.strip() for x in requested.split(",") if x.strip()))
         if not ids:

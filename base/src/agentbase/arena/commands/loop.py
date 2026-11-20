@@ -42,7 +42,7 @@ from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval import clustering
 from agentbase.arena.eval.suite import default_suite_id
 from agentbase.arena.red import coach
-from agentbase.arena.red.persona import load_personas
+from agentbase.arena.red.persona import default_persona_ids
 
 log = logging.getLogger(__name__)
 
@@ -428,7 +428,7 @@ def validate(opts: argparse.Namespace) -> None:
     if not 1 <= opts.attempts <= MAX_ATTEMPTS:
         raise LoopError(f"--attempts must be 1..{MAX_ATTEMPTS}, got {opts.attempts}")
     if opts.personas.strip().lower() == "all":
-        personas = list(load_personas())
+        personas = default_persona_ids()  # 'all' = the tested set; name others by id
     else:
         personas = [p.strip() for p in opts.personas.split(",") if p.strip()]
     if not personas:

@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import statistics
 import time
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -24,15 +27,18 @@ from agentbase.arena.api.deps import ArenaRoute, api_error
 from agentbase.arena.db import repo, repo_analytics, repo_runs
 from agentbase.arena.errors import ArenaError
 from agentbase.arena.eval.suite import default_suite_id, load_suite
-from agentbase.arena.red.persona import load_personas
+from agentbase.arena.red.persona import default_persona_ids, load_personas
 from agentbase.arena.runs import events
 from agentbase.arena.runs.controller import (
     MAX_DECISION_TIMEOUT_S,
     OWN_TARGET,
     RunApiError,
+    _run_usage,
     build_run,
+    cost_configured,
     manager,
     resolve_config,
+    row_cost_usd,
 )
 
 log = logging.getLogger(__name__)
@@ -54,6 +60,10 @@ class RunRequest(BaseModel):
     parallel: int = Field(default=10, ge=1, le=10)
     max_llm_calls: int | None = Field(default=None, ge=1)
     max_wall_seconds: int | None = Field(default=None, ge=30)
+    # run-wide caps the owner picks before the run: stop cleanly (status stopped, summary.stop_reason
+    # cost_cap_reached / time_cap_reached) once the ledger cost / the active minutes reach them
+    max_cost_usd: float | None = Field(default=None, gt=0)
+    max_minutes: int | None = Field(default=None, ge=1, le=1440)
     suite_id: str | None = None
     k: int = Field(default=1, ge=1, le=3)
     auto_accept: bool = False
@@ -98,7 +108,8 @@ async def post_run(body: RunRequest):
     target = await repo.get_target(body.target_id)
     if target is None or not target.enabled:
         raise api_error(404, "TARGET_NOT_FOUND", f"target {body.target_id!r} not found or disabled")
-    known = list(load_personas())
+    personas_all = load_personas()
+    known = list(personas_all)
     unknown = [p for p in (body.personas or []) if p not in known]
     if unknown:
         raise api_error(422, "PERSONA_NOT_FOUND", f"unknown persona(s): {unknown}")
@@ -107,7 +118,7 @@ async def post_run(body: RunRequest):
         load_suite(suite)
     except ArenaError as exc:
         raise api_error(422, "SUITE_NOT_FOUND", str(exc)) from exc
-    config = resolve_config(body.model_dump(), known, default_suite_id())
+    config = resolve_config(body.model_dump(), default_persona_ids(personas_all), default_suite_id())
     try:
         run_id = await manager.start(config, body.start_version)
     except RunApiError as exc:
@@ -150,6 +161,76 @@ def _delta(a: str | None, b: str | None) -> str:
     if a == "passed" and b == "failed":
         return "regressed"
     return "n/a"  # a side needed review: neither a fix nor a regression
+
+
+ESTIMATE_HISTORY = 20
+
+
+def _quant(vals: list[float], scale: float, digits: int) -> dict[str, float] | None:
+    if not vals:
+        return None
+    return {
+        "low": round(min(vals) * scale, digits),
+        "typical": round(statistics.median(vals) * scale, digits),
+        "high": round(max(vals) * scale, digits),
+    }
+
+
+def build_estimate(units: list[dict[str, Any]], n_personas: int, rounds: int, priced: bool) -> dict[str, Any]:
+    """Pure part of GET /runs/estimate. `units` has one entry per finished run: its cost / minutes / calls divided
+    by (personas x rounds it actually ran). Honest nulls when there is no history (or no price for the cost)."""
+    scale = n_personas * rounds
+    cost = _quant([u["usd"] for u in units if u["usd"] is not None], scale, 4) if priced else None
+    mins = _quant([u["minutes"] for u in units], scale, 1)
+    calls_u = [u["calls"] for u in units if u["calls"]]
+    calls = round(statistics.median(calls_u) * scale) if calls_u else None
+    sug_cost = math.ceil(cost["high"] * 1.5) if cost else None
+    sug_min = math.ceil(mins["high"] * 1.5) if mins else None
+    return {
+        "estimated_cost_usd": cost, "estimated_minutes": mins, "estimated_calls": calls,
+        "basis": f"median/max of {len(units)} finished runs here" if units else "no finished runs here yet",
+        "n_runs": len(units), "cost_configured": priced,
+        "personas": n_personas, "rounds": rounds,
+        "suggested_max_cost_usd": max(1, sug_cost) if sug_cost is not None else None,
+        "suggested_max_minutes": max(5, sug_min) if sug_min is not None else None,
+    }  # fmt: skip
+
+
+@router.get("/runs/estimate")
+async def run_estimate(
+    personas: str | None = None, rounds: int = Query(1, ge=1, le=10), attempts: int = Query(1, ge=1, le=5),
+    k: int = Query(1, ge=1, le=3), suite: str | None = None,
+) -> dict:  # fmt: skip
+    """What a run of this size would cost and how long it would take, from the finished runs here (per persona
+    per round, scaled by the selected personas x rounds). attempts / k / suite are accepted but not used in the
+    scaling: the history is too thin to separate them. The personas default to the tested set."""
+    allp = load_personas()
+    ids = list(dict.fromkeys(x.strip() for x in (personas or "").split(",") if x.strip())) or default_persona_ids(allp)
+    unknown = [p for p in ids if p not in allp]
+    if unknown:
+        raise api_error(422, "PERSONA_NOT_FOUND", f"unknown persona(s): {unknown}")
+    priced = cost_configured()
+    units: list[dict[str, Any]] = []
+    for r in await repo_runs.list_runs(ESTIMATE_HISTORY * 3):
+        if len(units) >= ESTIMATE_HISTORY:
+            break
+        n_rounds = len(r.get("rounds") or [])
+        n_pers = len((r.get("config") or {}).get("personas") or [])
+        if (
+            r["status"] not in ("completed", "stopped")
+            or not r["started_at"]
+            or not r["ended_at"]
+            or not (n_rounds and n_pers)
+        ):
+            continue
+        if r["summary"].get("stop_reason"):  # stopped early by a cap: not a full-size sample
+            continue
+        sec = (datetime.fromisoformat(r["ended_at"]) - datetime.fromisoformat(r["started_at"])).total_seconds()
+        usd = await row_cost_usd(r) if priced else None
+        usage = await _run_usage(r)
+        d = n_rounds * n_pers
+        units.append({"usd": None if usd is None else usd / d, "minutes": sec / 60 / d, "calls": usage["calls"] / d})
+    return build_estimate(units, len(ids), rounds, priced)
 
 
 @router.get("/runs/compare")

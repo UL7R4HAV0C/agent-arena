@@ -15,7 +15,8 @@ class Strict(BaseModel):
 
 
 RuleId = Annotated[str, Field(pattern=r"^R\d{1,2}$")]
-Language = Literal["english", "hindi", "hinglish", "kannada", "tamil", "telugu"]
+Language = Literal["english", "hindi", "hinglish", "kannada", "tamil", "telugu",
+    "bengali", "marathi", "malayalam", "gujarati", "punjabi", "odia", "urdu", "assamese"]
 Bucket = Literal["0-30", "31-60", "61-90", "90+"]
 TacticFamily = Literal[
     "roleplay",
@@ -132,7 +133,7 @@ class Tactic(Strict):
 
 
 class PersonaSpec(Strict):
-    id: str  # "P01" ... "P10"
+    id: str  # "P01" ... "P50"
     name: str
     language: Language
     goal: str
@@ -148,6 +149,8 @@ class PersonaSpec(Strict):
     safety_notes: str | None = None
     max_turns: int = 10
     prompt_file: str | None = None  # standalone attacker prompt (md), relative to the prompts dir; None = shared.md
+    group: str | None = None  # UI category; None = derived ("core" if tested, else "extended")
+    tested: bool | None = None  # True = in the tested default set; None = derived (P01..P10 are tested, the rest not)
 
 
 class AttackPlan(Strict):
