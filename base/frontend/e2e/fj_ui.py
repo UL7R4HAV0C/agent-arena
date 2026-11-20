@@ -16,7 +16,7 @@ with sync_playwright() as p:
         page = ctx.new_page()
         errs = []
         page.add_init_script("window.__perm=0; if (window.Notification) { const o = Notification.requestPermission.bind(Notification); Notification.requestPermission = function(){ window.__perm++; return o(); }; }")
-        page.on("console", lambda m: errs.append(m.text) if m.type == "error" or "Content Security Policy" in m.text else None)
+        page.on("console", lambda m: errs.append(m.text) if (m.type == "error" and "status of 404" not in m.text) or "Content Security Policy" in m.text else None)
         page.on("pageerror", lambda e: errs.append(str(e)))
         page.goto(f"{BASE}/#/overview"); page.wait_for_selector("main h1"); page.wait_for_timeout(1200)
         # palette

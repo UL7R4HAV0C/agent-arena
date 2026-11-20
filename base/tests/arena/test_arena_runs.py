@@ -687,7 +687,10 @@ async def test_sse_streams_live_events_of_a_running_run(h):
                 return
 
     task = asyncio.create_task(reader())
-    await asyncio.sleep(0.3)
+    for _ in range(100):  # history is replayed first; a loaded machine needs more than a fixed 0.3 s
+        if "run_started" in seen:
+            break
+        await asyncio.sleep(0.1)
     assert "run_started" in seen and "run_end" not in seen  # history replayed, live tail open
     h.stub.release()
     await asyncio.wait_for(task, 10)
