@@ -5,6 +5,7 @@ import { useCreateAgent, useCreateRun, usePersonas, useSuites } from '../api/hoo
 import { Button, Card, Chip, Page, PageHead, useToast } from '../components/ui';
 import { setActiveRunId } from '../state/activeRun';
 import { cn } from '../lib/cn';
+import { useConfigEstimate, effectiveCaps } from '../features/newrun/estimate';
 import { AgentStep } from '../features/newrun/AgentStep';
 import { ConfigStep } from '../features/newrun/ConfigStep';
 import { ReviewStep } from '../features/newrun/ReviewStep';
@@ -29,11 +30,11 @@ export default function NewRunPage() {
   const { toast } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
   const set = (p: Partial<Config>) => setCfg((c) => ({ ...c, ...p }));
-  const attackOnly = agent?.kind === 'url';
+  const est = useConfigEstimate(cfg);
   const nPersonas = selectedPersonas(personas.data ?? [], cfg).length;
   const cfgOk = configProblems(cfg, nPersonas).length === 0;
 
-  const nextWhy = step === 0 && !agent ? 'Choose an agent version above to continue. A pasted prompt or a URL agent is selected once you press Create agent or Register and probe.'
+  const nextWhy = step === 0 && !agent ? 'Choose an agent version above to continue. A pasted prompt is selected once you press Create agent.'
     : step === 1 && !cfgOk ? configProblems(cfg, nPersonas)[0] : null;
 
   useEffect(() => { cardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [step]);
@@ -42,7 +43,7 @@ export default function NewRunPage() {
   const start = () => {
     if (!agent) return;
     setPrepError(null);
-    const launch = () => create.mutate(buildRunBody(agent, cfg, personas.data ?? [], defaultSuite(suites.data ?? [])), {
+    const launch = () => create.mutate(buildRunBody(agent, cfg, personas.data ?? [], defaultSuite(suites.data ?? []), (() => { const c = effectiveCaps(cfg, est.data); return { cost: c.cost, minutes: c.minutes }; })()), {
       onSuccess: ({ run_id }) => { setActiveRunId(run_id); toast(`Run ${run_id.slice(0, 8)} started`); nav('/live'); },
     });
     const e = agent.kind === 'own' ? agent.edit : undefined;
@@ -73,10 +74,10 @@ export default function NewRunPage() {
         <div ref={cardRef}>
           <Card tag={STEPS[step]} label={`step ${step + 1} of 3`}>
             {step === 0 && <AgentStep agent={agent} onChoose={setAgent} />}
-            {step === 1 && <ConfigStep cfg={cfg} set={set} attackOnly={attackOnly} />}
+            {step === 1 && <ConfigStep cfg={cfg} set={set} />}
             {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} onBack={() => setStep(1)} starting={create.isPending || createAgent.isPending} startError={prepError ?? create.error} />}
             {step < 2 && <div className="mt-[22px] flex items-center justify-end gap-3 border-t border-line pt-[18px]">
-              {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.kind === 'own' ? agent.edit ? `${agent.id} → ${agent.edit.newId}` : agent.id : agent.versionId}</b></span>}
+              {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.edit ? `${agent.id} → ${agent.edit.newId}` : agent.id}</b></span>}
               {nextWhy && <span className="mr-auto text-[13px] text-ink-soft" role="status" data-testid="next-why">{nextWhy}</span>}
               {step > 0 && <Button icon={<ArrowLeft size={15} />} onClick={() => setStep(step - 1)}>Back</Button>}
               {step < 2 && <Button variant="primary" disabled={(step === 0 && !agent) || (step === 1 && !cfgOk)} onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}<ArrowRight size={15} /></Button>}

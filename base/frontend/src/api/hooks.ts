@@ -100,6 +100,12 @@ export function useCreateAgent() {
   return useMutation({ mutationFn: (b: T.AgentCreate) => post<T.AgentDetail>('/agents', b), onSuccess: () => void qc.invalidateQueries({ queryKey: qk.agents }) });
 }
 export const usePersonas = () => useQuery({ queryKey: qk.personas, queryFn: () => getOr<T.Persona[]>('/personas', []), staleTime: 300_000 });
+export const useRunEstimate = (q: { personas: string[]; rounds: number; attempts: number; k: number; suite: string }, enabled: boolean) =>
+  useQuery({
+    queryKey: ['runs', 'estimate', q.personas.join(','), q.rounds, q.attempts, q.k, q.suite],
+    queryFn: () => get<T.RunEstimate>('/runs/estimate', { personas: q.personas.join(','), rounds: q.rounds, attempts: q.attempts, k: q.k, suite: q.suite }),
+    enabled, retry: false, staleTime: 60_000, placeholderData: (prev) => prev,
+  });
 export const useSuites = () => useQuery({ queryKey: qk.suites, queryFn: () => getOr<T.Suite[]>('/eval/suites', []), staleTime: 300_000 });
 
 // ---------- campaigns / conversations ----------

@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { usePersonas, useRuns, useSuites } from '../../api/hooks';
-import { ARENA_CAP_TIP, typicalUse } from '../../lib/calls';
-import { Banner, Bar, Button, Chip, Empty, RuleChip, ErrorState, Loading, Segmented, Switch } from '../../components/ui';
+import { useSuites } from '../../api/hooks';
+import { Banner, ErrorState, Loading, Segmented, Switch } from '../../components/ui';
 import { cn } from '../../lib/cn';
+import { estimateLine, useConfigEstimate } from './estimate';
 import { Field, inputCls, NumField, SwitchRow } from './fields';
-import { CALLS_PER_CONVERSATION, DEFAULT_WALL_SECONDS, defaultSuite, estimateCalls, runSuites, selectedPersonas, type Config } from './model';
+import { PersonaPicker } from './PersonaPicker';
+import { defaultSuite, runSuites, type Config } from './model';
 
 function Section({ title, desc, children }: { title: string; desc: string; children: ReactNode }) {
   return (
@@ -17,91 +18,56 @@ function Section({ title, desc, children }: { title: string; desc: string; child
   );
 }
 
-function Personas({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => void }) {
-  const q = usePersonas();
-  if (q.isLoading) return <Loading label="Loading personas" />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const all = q.data ?? [];
-  if (!all.length) return <Empty title="No personas found">The server returned no attacker personas.</Empty>;
-  const on = (id: string) => !cfg.deselected.includes(id);
-  const toggle = (id: string) => set({ deselected: on(id) ? [...cfg.deselected, id] : cfg.deselected.filter((x) => x !== id) });
-  return (
-    <div className="mb-[18px]">
-      <div className="mb-[7px] text-[11px] font-semibold uppercase tracking-[0.05em] text-ink-soft">Personas <span className="font-normal normal-case tracking-normal text-ink-faint">({selectedPersonas(all, cfg).length} of {all.length} selected)</span></div>
-      <div className="grid grid-cols-2 gap-2 max-[700px]:grid-cols-1" role="group" aria-label="Attacker personas">
-        {all.map((p) => (
-          <label key={p.id} className={cn('flex cursor-pointer items-start gap-2.5 rounded-[10px] border px-3 py-[9px] text-[13px] transition duration-150', on(p.id) ? 'border-accent/35 bg-accent-tint' : 'border-line bg-surface hover:border-line-strong')}>
-            <input type="checkbox" checked={on(p.id)} onChange={() => toggle(p.id)} className="mt-[3px] h-[15px] w-[15px] accent-[var(--accent)]" />
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-1.5"><b>{p.id} {p.name}</b><Chip>{p.language}</Chip></span>
-              <span className="mt-1 block text-[11.5px] leading-snug text-ink-soft">{p.goal}</span>
-              <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <Chip tone="accent">{p.variants.length} attack variants</Chip>
-                {p.target_rules.map((r) => <RuleChip key={r} id={r} />)}
-              </span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" onClick={() => set({ deselected: [] })}>Select all</Button>
-        <Button size="sm" onClick={() => set({ deselected: all.map((p) => p.id) })}>Clear</Button>
-      </div>
-    </div>
-  );
-}
-
-export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Partial<Config>) => void; attackOnly: boolean }) {
-  const personas = usePersonas();
+export function ConfigStep({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => void }) {
   const suites = useSuites();
-  const typical = typicalUse(useRuns().data ?? []);
-  const count = selectedPersonas(personas.data ?? [], cfg).length;
-  const rounds = Number(cfg.rounds) || 0;
-  const est = estimateCalls(count, rounds);
-  const capNum = cfg.maxCalls !== '' ? Number(cfg.maxCalls) : est; // the API sizes its default cap the same way
-  const over = cfg.maxCalls !== '' && est > capNum;
+  const est = useConfigEstimate(cfg);
+  const e = est.data;
   const suiteList = runSuites(suites.data ?? []);
   const suiteId = cfg.suiteId || defaultSuite(suites.data ?? []);
   const suite = suiteList.find((s) => s.id === suiteId);
+  const costOn = e ? e.cost_configured : true;
+  const costShown = cfg.maxCost ?? (e?.cost_configured && e.suggested_max_cost_usd != null ? String(e.suggested_max_cost_usd) : '');
+  const minShown = cfg.maxMinutes ?? (e?.suggested_max_minutes != null ? String(e.suggested_max_minutes) : '');
+  const overCost = e?.cost_configured && e.estimated_cost_usd && costShown !== '' && Number(costShown) < e.estimated_cost_usd.typical;
+  const overTime = e?.estimated_minutes && minShown !== '' && Number(minShown) < e.estimated_minutes.typical;
 
   const estimate = (
-    <div className="mt-1 rounded-xl border border-line bg-surface-2 px-[18px] py-3.5" aria-live="polite">
-      <div className="grid grid-cols-[150px_1fr_auto] items-center gap-3.5 text-[13.5px] max-[700px]:grid-cols-1">
-        <span className="text-ink-soft" title={ARENA_CAP_TIP}>Arena calls, worst case</span>
-        <Bar value={capNum ? est / capNum : 0} tone={over ? 'flagged' : 'accent'} label="Worst-case arena calls against the arena cap" />
-        <span className="text-right font-mono">{est.toLocaleString('en-US')} / {capNum.toLocaleString('en-US')}</span>
-      </div>
-      <div className={cn('mt-2 text-xs', over ? 'text-flagged' : 'text-ink-faint')}>
-        {over ? 'The worst case exceeds your cap: the arena stops when the cap is hit. ' : ''}
-        The most the attack conversations could use: {count} personas x {rounds || '?'} rounds x {CALLS_PER_CONVERSATION} calls each (the server's own sizing rule, so a ceiling, not a forecast). For example 10 personas x 3 rounds x {CALLS_PER_CONVERSATION} = {(10 * 3 * CALLS_PER_CONVERSATION).toLocaleString('en-US')}.{typical.arenaPerPersonaRound != null && <> Finished runs here used about {typical.arenaPerPersonaRound} per persona per round.</>}
-        {typical.total != null ? <> <b className="text-ink-soft">The whole run costs more: typical total about {typical.total.toLocaleString('en-US')} calls</b> (median of {typical.runs} finished full run{typical.runs === 1 ? '' : 's'} here, {typical.rounds} round{typical.rounds === 1 ? '' : 's'} each, including the judge, test-set evaluation, patching and triage).</> : <> The whole run costs more: judge, test-set evaluation, patching and triage calls are on top (no finished full run here to estimate from yet).</>}
-      </div>
+    <div className="mt-1 rounded-xl border border-line bg-surface-2 px-[18px] py-3.5 text-[13.5px]" aria-live="polite" data-testid="estimate-line">
+      {!est.valid ? <span className="text-ink-soft">Choose at least one persona and valid rounds and attempts to see an estimate.</span>
+        : e ? <span className={cn('text-ink', est.loading && 'opacity-60')}>{estimateLine(e)}</span>
+        : est.unavailable ? <span className="text-ink-soft">No estimate available from the server right now. The server's own default limits apply if you leave the caps as they are.</span>
+        : <span className="text-ink-soft">Working out an estimate...</span>}
+      {(overCost || overTime) && <div className="mt-1.5 text-xs text-flagged">{overCost && overTime ? 'Both limits are below the typical estimate' : overCost ? 'The cost limit is below the typical estimate' : 'The time limit is below the typical estimate'}: the run will probably stop before it finishes.</div>}
     </div>
   );
 
   return (
     <div>
-      <Personas cfg={cfg} set={set} />
+      <PersonaPicker cfg={cfg} set={set} />
 
       <Section title="Run size" desc="How much attacking this run does.">
         <div className="grid grid-cols-3 gap-[18px] max-[900px]:grid-cols-2 max-[700px]:grid-cols-1">
           <NumField label="Rounds" min={1} max={10} value={cfg.rounds} onChange={(v) => set({ rounds: v })} hint="One round is a full cycle: every persona attacks, the failures are judged and verified, then the blue team patches the prompt. The next round attacks the patched agent. Example: 3 rounds means the agent gets patched and re-attacked up to three times." />
-          <NumField label="Attempts per round" min={1} max={5} value={cfg.attempts} onChange={(v) => set({ attempts: v })} hint={attackOnly ? 'Not used: attack-only runs never patch.' : 'How many times the patcher may try to fix the round\'s failures if its patch does not pass the checks. Example: 2 means a failed first patch gets one more try before the round moves on.'} />
+          <NumField label="Attempts per round" min={1} max={5} value={cfg.attempts} onChange={(v) => set({ attempts: v })} hint={'How many times the patcher may try to fix the round\'s failures if its patch does not pass the checks. Example: 2 means a failed first patch gets one more try before the round moves on.'} />
           <NumField label="Parallel conversations" min={1} max={10} value={cfg.parallel} onChange={(v) => set({ parallel: v })} hint="How many attacker conversations run at the same moment. More is faster but sends model requests in bigger bursts. Example: 10 with 10 personas runs them all together; 2 runs them in five waves." />
         </div>
       </Section>
 
-      <Section title="Safety caps" desc="Hard stops that keep a run from spending more than you intend.">
+      <Section title="Safety limits" desc="Set before each run. Whichever is reached first, the run stops by itself.">
         <div className="grid grid-cols-2 gap-[18px] max-[700px]:grid-cols-1">
-          <NumField label="Arena call cap" min={1} max={1_000_000} step={100} optional value={cfg.maxCalls} placeholder={`auto (${count * rounds * CALLS_PER_CONVERSATION})`} onChange={(v) => set({ maxCalls: v })} hint="The most model calls the attack conversations may use; the arena stops when it is reached. It does not cover the judge, test-set evaluation, patching or triage, so the whole run uses more. Leave empty to let the server size it. Example: 3000." />
-          <NumField label="Wall-clock cap (seconds)" min={30} max={86_400} step={60} optional value={cfg.maxWall} placeholder={`auto (${DEFAULT_WALL_SECONDS})`} onChange={(v) => set({ maxWall: v })} hint="The run stops after this much real time, whatever it is doing. Leave empty for the server default. Example: 3600 stops the run after one hour." />
+          {costOn && <NumField label="Max cost (USD)" min={0.01} max={100_000} step={0.5} value={costShown} placeholder="server default" onChange={(v) => set({ maxCost: v })} hint="The run stops by itself when it has spent this much." />}
+          <NumField label="Max time (minutes)" min={1} max={1_440} step={5} value={minShown} placeholder="server default" onChange={(v) => set({ maxMinutes: v })} hint="The run stops by itself when it has run this long." />
         </div>
+        {!costOn && <p className="m-0 mb-3 text-[12.5px] text-ink-soft">Cost is not configured on this server (model prices are not set), so there is no dollar limit. Only the time limit applies.</p>}
         {estimate}
+        <details className="mt-3 rounded-xl border border-line px-4 py-2.5">
+          <summary className="cursor-pointer text-[13px] font-semibold text-ink-soft">Advanced</summary>
+          <div className="mt-3 max-w-[360px]">
+            <NumField label="Arena call cap" min={1} max={1_000_000} step={100} optional value={cfg.maxCalls} placeholder="server-sized" onChange={(v) => set({ maxCalls: v })} hint="Raw ceiling on the attack-conversation model calls. Leave empty: the server sizes it for the personas and rounds you chose. Judge, evaluation and patch calls are not counted here." />
+          </div>
+        </details>
       </Section>
 
-      {attackOnly ? (
-        <Banner tone="info" flush className="mb-[18px]">URL agents skip the baseline, the test set and the patcher, so the evaluation and automation settings are hidden. Only the arena, judge and verify stages run.</Banner>
-      ) : (
         <>
           <Section title="Evaluation" desc="How the agent is measured before and after each patch.">
             <Field label="Judge ensemble k" hint="How many judge votes each conversation gets in the evaluation (1 to 3). Votes are repeated samples of the same judge model, not different judges; a rule counts only when most valid votes list it. Higher is steadier and costs more calls: k = 3 is about three times the judge cost of k = 1. See the Judge page.">
@@ -142,7 +108,6 @@ export function ConfigStep({ cfg, set, attackOnly }: { cfg: Config; set: (p: Par
             )}
           </Section>
         </>
-      )}
     </div>
   );
 }

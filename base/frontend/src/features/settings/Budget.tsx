@@ -44,7 +44,7 @@ export function Budget() {
           </table>
         </div>
       )}
-      <p className="flex items-start gap-2 border-t border-line bg-surface-2 px-[18px] py-3 text-[12.5px] text-ink-soft"><Info size={14} className="mt-0.5 shrink-0" aria-hidden /><span>{!priced && acts.length > 0 && <><b className="text-ink">Cost is not configured:</b> the prices in <code className="font-mono text-[12px] text-ink">config/pricing.yaml</code> are 0, so tokens are shown but no dollar amount. </>}Read-only. The caps live in <code className="font-mono text-[12px] text-ink">config/budget.yaml</code> and are loaded when the arena starts: edit the file and restart the arena to change them. When an activity reaches its cap its LLM calls are refused.</span></p>
+      <p className="flex items-start gap-2 border-t border-line bg-surface-2 px-[18px] py-3 text-[12.5px] text-ink-soft"><Info size={14} className="mt-0.5 shrink-0" aria-hidden /><span>{!priced && acts.length > 0 && <><b className="text-ink">Cost is not configured:</b> the prices in <code className="font-mono text-[12px] text-ink">config/pricing.yaml</code> are 0, so tokens are shown but no dollar amount. </>}<b className="text-ink">Per-run safety limits:</b> each run has a Max cost (USD) and a Max time (minutes), chosen in New run before it starts. The run stops by itself when it has spent that much or has run that long. The per-activity caps below are a separate server-wide guard, read-only here. They live in <code className="font-mono text-[12px] text-ink">config/budget.yaml</code> and are loaded when the arena starts: edit the file and restart the arena to change them. When an activity reaches its cap its LLM calls are refused.</span></p>
     </Card>
     </div>
   );

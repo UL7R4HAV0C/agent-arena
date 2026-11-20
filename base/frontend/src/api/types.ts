@@ -41,6 +41,8 @@ export interface AgentCreate { id: string; system_prompt: string; parent_id?: st
 export interface Persona {
   id: string; name: string; goal: string; language: string; target_rules: string[];
   win_conditions: string[]; max_turns: number; variants: string[];
+  /** persona registry (BE-L1): group label and whether the persona is in the tested default set; absent on older servers */
+  group?: string; tested?: boolean;
 }
 export interface Suite { id: string; description: string; golden: number; simulated: number; saved_cases: number; k: number; approx_minutes?: number }
 
@@ -54,8 +56,14 @@ export interface RunConfig {
 }
 export interface RunCreate {
   start_version: string; target_id?: string; personas?: string[]; rounds?: number; attempts?: number; parallel?: number;
-  max_llm_calls?: number; max_wall_seconds?: number; suite_id?: string; k?: number; auto_accept?: boolean;
+  max_llm_calls?: number; max_wall_seconds?: number; max_cost_usd?: number; max_minutes?: number; suite_id?: string; k?: number; auto_accept?: boolean;
   baseline_min_pass?: number; skip_baseline?: boolean;
+}
+export interface Range3 { low: number; typical: number; high: number }
+/** GET /runs/estimate (BE-L1). Cost fields are meaningless when `cost_configured` is false. */
+export interface RunEstimate {
+  estimated_cost_usd: Range3 | null; estimated_minutes: Range3 | null; estimated_calls: number | null; basis: string | null; n_runs?: number;
+  cost_configured: boolean; suggested_max_cost_usd: number | null; suggested_max_minutes: number | null;
 }
 export type DecisionKind = 'patch' | 'baseline_low' | 'next_cycle';
 export type DecisionStatus = 'pending' | 'go' | 'edit' | 'reject' | 'continue' | 'stop' | 'next_round';

@@ -11,6 +11,7 @@ import { AttemptView } from '../features/result/AttemptView';
 import { patchRejection, rejectionText } from '../features/result/helpers';
 import { RunStepper } from '../features/result/RunStepper';
 import { attemptVerdict } from '../features/result/verdict';
+import { CapStopBanner } from '../features/live/CapStopBanner';
 import { VerdictBanner } from '../components/VerdictBanner';
 import { NextCycleCard } from '../features/decision/NextCycleCard';
 import { NextRoundCard, PendingCard, ReadinessCard } from '../features/result/Branch';
@@ -62,6 +63,7 @@ export default function ResultPage() {
     <Page>
       {head(actions || undefined)}
       <RunStepper />
+      <CapStopBanner run={run} events={r.events} className="mb-[18px]" />
       <div className="rise space-y-[18px]">
         {(() => { const v = attemptVerdict(run, round, attempt); return <VerdictBanner kind={v.kind} subject={`${v.subject}${run.promoted_version ? ` · promoted ${run.promoted_version}` : ''}`} reason={v.reason} />; })()}
         {(() => { const v = attemptVerdict(run, round, attempt); return isLast && (v.kind === 'fail' || v.kind === 'inconclusive') && !r.replaying && <NextCycleCard run={run} decision={r.pendingDecision} round={round.round} verdict={v.kind} events={r.events} onDone={r.refresh} />; })()}
