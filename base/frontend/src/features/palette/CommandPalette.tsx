@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellOff, BookMarked, CirclePlus, Keyboard, MonitorPlay, OctagonX, Search, Swords } from 'lucide-react';
+import { Bell, BellOff, BookMarked, CirclePlus, Keyboard, OctagonX, Search, Swords } from 'lucide-react';
 import { NAV } from '../../routes';
 import { useAdminStatus, useAgents, useRuns } from '../../api/hooks';
 import { setActiveRunId } from '../../state/activeRun';
@@ -11,7 +11,6 @@ import { useToast } from '../../components/ui';
 import { cn } from '../../lib/cn';
 import { shortDate } from './util';
 import { disableDesktop, enableDesktop, useDesktopState } from '../notify/store';
-import { togglePresenter, usePresenter } from '../presenter/store';
 
 interface Cmd { id: string; group: 'Actions' | 'Pages' | 'Runs' | 'Agent versions'; label: string; hint?: string; icon: ReactNode; keywords?: string; run: () => void }
 
@@ -32,7 +31,6 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
   const runs = useRuns({ enabled: open });
   const agents = useAgents();
   const admin = useAdminStatus();
-  const presenter = usePresenter();
   const desktop = useDesktopState();
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -52,7 +50,6 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
     const out: Cmd[] = [
       { id: 'a-new', group: 'Actions', label: 'New run', hint: 'start a red-team run', icon: <CirclePlus size={16} />, run: go('/new') },
       { id: 'a-kill', group: 'Actions', label: admin.data ? `Kill switch: ${admin.data.killed ? 'ENGAGED' : 'off, LLM calls enabled'}` : 'Kill switch status', hint: 'open settings', keywords: 'kill switch halt', icon: <OctagonX size={16} />, run: go('/settings') },
-      { id: 'a-present', group: 'Actions', label: presenter ? 'Presenter mode: turn off' : 'Presenter mode: turn on', hint: 'bigger type, clean chart', keywords: 'present demo fullscreen', icon: <MonitorPlay size={16} />, run: () => { togglePresenter(); nav('/overview'); } },
       { id: 'a-help', group: 'Actions', label: 'Keyboard shortcuts', hint: '?', icon: <Keyboard size={16} />, run: onHelp },
     ];
     if (desktop === 'off') out.push({ id: 'a-notif', group: 'Actions', label: 'Enable desktop notifications', hint: 'asks the browser for permission', icon: <Bell size={16} />, run: () => { void enableDesktop().then((s) => toast(s === 'on' ? 'Desktop notifications on' : s === 'denied' ? 'The browser blocked notifications' : 'Notifications not enabled', { tone: s === 'on' ? 'info' : 'bad' })); } });
@@ -63,7 +60,7 @@ export function CommandPalette({ open, onClose, onHelp }: { open: boolean; onClo
     }
     for (const a of agents.data ?? []) out.push({ id: `v-${a.id}`, group: 'Agent versions', label: a.id, hint: `${a.words} words · ${a.status}`, keywords: 'version agent prompt', icon: <BookMarked size={16} />, run: go('/prompts') });
     return out;
-  }, [nav, admin.data, presenter, desktop, runs.data, agents.data, onHelp, toast]);
+  }, [nav, admin.data, desktop, runs.data, agents.data, onHelp, toast]);
 
   const shown = useMemo(() => cmds.map((c) => ({ c, s: score(c, q) })).filter((x) => x.s > 0).sort((a, b) => (q ? b.s - a.s : 0)).map((x) => x.c), [cmds, q]);
   const pos = Math.min(idx, Math.max(0, shown.length - 1));

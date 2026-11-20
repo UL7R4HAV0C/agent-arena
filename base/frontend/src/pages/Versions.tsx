@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GitBranch } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useAgents, useLineage, TEST_MODE, isTestId } from '../api/hooks';
 import { Card, Chip, Empty, ErrorState, Loading, Page, PageHead } from '../components/ui';
 import { DiffCard } from '../features/versions/DiffCard';
 import { Legend, NodeChips, VersionTree } from '../features/versions/VersionTree';
 
 export default function VersionsPage() {
+  const [sp] = useSearchParams();
   const agents = useAgents();
   const roots = useMemo(() => {
     const all = agents.data ?? [], ids = new Set(all.map((a) => a.id));
     return all.filter((a) => !a.parent_id || !ids.has(a.parent_id)).map((a) => a.id);
   }, [agents.data]);
-  const [rootPick, setRootPick] = useState<string | null>(null);
+  const [rootPick, setRootPick] = useState<string | null>(sp.get('agent'));
   const root = rootPick && roots.includes(rootPick) ? rootPick : roots.includes('bb-v0') ? 'bb-v0' : roots[0] ?? null;
   const lin = useLineage(root);
   const nodes = useMemo(() => (lin.data ?? []).filter((n) => TEST_MODE || !isTestId(n.id)), [lin.data]);

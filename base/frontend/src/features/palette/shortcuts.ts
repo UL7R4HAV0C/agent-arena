@@ -18,7 +18,6 @@ export const GO_KEYS: Array<{ key: string; path: string; label: string }> = [
 export const OTHER_KEYS: Array<{ keys: string[]; label: string }> = [
   { keys: ['Ctrl', 'K'], label: 'Command palette (Cmd+K on Mac)' },
   { keys: ['?'], label: 'This help' },
-  { keys: ['P'], label: 'Presenter mode on / off' },
   { keys: ['Esc'], label: 'Close any dialog' },
 ];
 

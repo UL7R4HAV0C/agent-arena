@@ -2,8 +2,10 @@ import type { Persona, RunCreate, Suite } from '../../api/types';
 import { numOk } from './fields';
 
 /** The agent the run will test: one of our own versions, or a registered URL agent (attack-only). */
+/** A prompt edit confirmed in step 1: the new version is created from `id` when the run starts. */
+export interface PromptEdit { newId: string; prompt: string; note: string }
 export type AgentChoice =
-  | { kind: 'own'; id: string }
+  | { kind: 'own'; id: string; edit?: PromptEdit }
   | { kind: 'url'; targetId: string; versionId: string; name: string; adapter: string; baseUrl: string };
 
 /** Form state of step 2. Numbers are kept as strings while typing; '' on an optional field means "let the API decide". */
@@ -54,7 +56,7 @@ export function configProblems(c: Config, personaCount: number): string[] {
 export function buildRunBody(agent: AgentChoice, c: Config, all: Persona[], suiteDefault: string): RunCreate {
   const personas = selectedPersonas(all, c).map((p) => p.id);
   const body: RunCreate = {
-    start_version: agent.kind === 'own' ? agent.id : agent.versionId,
+    start_version: agent.kind === 'own' ? agent.edit?.newId ?? agent.id : agent.versionId,
     target_id: agent.kind === 'own' ? 'own' : agent.targetId,
     rounds: Number(c.rounds), attempts: Number(c.attempts), parallel: Number(c.parallel), k: c.k,
     baseline_min_pass: c.baselineMin,

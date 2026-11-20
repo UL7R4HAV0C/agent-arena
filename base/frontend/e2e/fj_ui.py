@@ -1,4 +1,4 @@
-"""F-J: command palette, shortcuts help, presenter mode, notifications (mocked run transitions). Fails on any console error / CSP violation.
+"""F-J: command palette, shortcuts help, notifications (mocked run transitions). Fails on any console error / CSP violation.
 Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fj_ui.py [base_url] [out_dir]"""
 import sys, pathlib, json
 from playwright.sync_api import sync_playwright
@@ -42,28 +42,16 @@ with sync_playwright() as p:
         page.keyboard.press("?"); page.wait_for_selector("[aria-label='Keyboard shortcuts']")
         page.screenshot(path=str(OUT / f"help-{w}.png"))
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
-        # presenter
-        page.keyboard.press("p"); page.wait_for_timeout(500)
-        check(page.evaluate("document.documentElement.hasAttribute('data-presenter')"), "presenter on")
-        check(page.evaluate("localStorage.getItem('aa.presenter')") == "1", "presenter persisted")
-        sw, cw = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
-        check(sw <= cw, f"{w}: no h-scroll in presenter overview ({sw}>{cw})")
-        check(page.locator("nav[aria-label=Primary] a[href$='/settings']").count() == 0, "settings hidden in presenter")
-        check(page.locator(".wf-node").count() > 0, "chart visible in presenter")
-        page.screenshot(path=str(OUT / f"presenter-overview-{w}.png"))
-        for r in ("new", "live", "findings", "prompts"):
-            page.goto(f"{BASE}/#/{r}"); page.wait_for_selector("main h1"); page.wait_for_timeout(800)
-            sw, cw = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
-            check(sw <= cw, f"{w}: no h-scroll in presenter /{r} ({sw}>{cw})")
-        page.screenshot(path=str(OUT / f"presenter-prompts-{w}.png"))
-        page.reload(); page.wait_for_selector("main h1"); check(page.evaluate("document.documentElement.hasAttribute('data-presenter')"), "presenter survives reload")
-        page.click("button[aria-label='Presenter mode']"); page.wait_for_timeout(200)
-        check(not page.evaluate("document.documentElement.hasAttribute('data-presenter')"), "header button toggles off")
+        # presenter mode is gone: no button, no P key, no attribute
+        check(page.locator("button[aria-label='Presenter mode']").count() == 0, "no presenter button")
+        page.keyboard.press("p"); page.wait_for_timeout(200)
+        check(not page.evaluate("document.documentElement.hasAttribute('data-presenter')"), "P does nothing")
+        page.goto(f"{BASE}/#/overview"); page.wait_for_selector(".wf-node")
         # typing in a field must not trigger shortcuts
         page.goto(f"{BASE}/#/new"); page.wait_for_selector("main h1")
         inp = page.locator("main input[type=text], main textarea").first
         if inp.count():
-            inp.click(); page.keyboard.type("pg"); check(not page.evaluate("document.documentElement.hasAttribute('data-presenter')"), "typing p does not toggle presenter")
+            inp.click(); page.keyboard.type("pg"); check("/new" in page.url, "typing in a field triggers no shortcut")
         # notifications: mock /runs transitions
         state = {"status": "running"}
         run = {"id": "11111111-1111-4111-8111-111111111111", "status": "running", "start_version": "bb-v0", "current_version": "bb-v0", "promoted_version": None, "current_round": 1, "stage": "baseline", "started_at": "2026-11-20T10:00:00Z", "ended_at": None}

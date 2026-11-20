@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useCreateRun, usePersonas, useSuites } from '../api/hooks';
+import { useCreateAgent, useCreateRun, usePersonas, useSuites } from '../api/hooks';
 import { Button, Card, Chip, Page, PageHead, useToast } from '../components/ui';
 import { setActiveRunId } from '../state/activeRun';
 import { cn } from '../lib/cn';
@@ -15,10 +15,16 @@ const STEP_H = 50;
 
 export default function NewRunPage() {
   const [step, setStep] = useState(0);
-  const [agent, setAgent] = useState<AgentChoice | null>(null);
+  const [sp] = useSearchParams();
+  const preset = sp.get('agent');
+  const [agent, setAgentRaw] = useState<AgentChoice | null>(preset ? { kind: 'own', id: preset } : null);
+  const setAgent = (a: AgentChoice | null) => { made.current = null; setPrepError(null); setAgentRaw(a); };
   const [cfg, setCfg] = useState<Config>(DEFAULT_CONFIG);
   const personas = usePersonas(), suites = useSuites();
   const create = useCreateRun();
+  const createAgent = useCreateAgent();
+  const [prepError, setPrepError] = useState<unknown>(null);
+  const made = useRef<string | null>(null); // edited version already written for this wizard, so a retry does not hit AGENT_EXISTS
   const nav = useNavigate();
   const { toast } = useToast();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -32,8 +38,16 @@ export default function NewRunPage() {
   const go = (s: number) => { if (s === 0 || (s >= 1 && agent) ) { if (s === 2 && !cfgOk) return; setStep(s); } };
   const start = () => {
     if (!agent) return;
-    create.mutate(buildRunBody(agent, cfg, personas.data ?? [], defaultSuite(suites.data ?? [])), {
+    setPrepError(null);
+    const launch = () => create.mutate(buildRunBody(agent, cfg, personas.data ?? [], defaultSuite(suites.data ?? [])), {
       onSuccess: ({ run_id }) => { setActiveRunId(run_id); toast(`Run ${run_id.slice(0, 8)} started`); nav('/live'); },
+    });
+    const e = agent.kind === 'own' ? agent.edit : undefined;
+    if (!e || made.current === e.newId) { launch(); return; }
+    // the edited version is written first (same endpoint and server validation as a pasted prompt with a parent), then the run starts from it
+    createAgent.mutate({ id: e.newId, system_prompt: e.prompt, parent_id: agent.kind === 'own' ? agent.id : undefined, ...(e.note ? { label: e.note } : {}) }, {
+      onSuccess: (a) => { made.current = a.id; toast(`Version ${a.id} created from ${agent.kind === 'own' ? agent.id : ''}`); launch(); },
+      onError: (err) => setPrepError(err),
     });
   };
 
@@ -57,9 +71,9 @@ export default function NewRunPage() {
           <Card tag={STEPS[step]} label={`step ${step + 1} of 3`}>
             {step === 0 && <AgentStep agent={agent} onChoose={setAgent} />}
             {step === 1 && <ConfigStep cfg={cfg} set={set} attackOnly={attackOnly} />}
-            {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} onBack={() => setStep(1)} starting={create.isPending} startError={create.error} />}
+            {step === 2 && <ReviewStep agent={agent} cfg={cfg} onStart={start} onBack={() => setStep(1)} starting={create.isPending || createAgent.isPending} startError={prepError ?? create.error} />}
             {step < 2 && <div className="mt-[22px] flex items-center justify-end gap-3 border-t border-line pt-[18px]">
-              {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.kind === 'own' ? agent.id : agent.versionId}</b></span>}
+              {step === 0 && agent && <span className="mr-auto text-[13px] text-ink-soft">Selected: <b className="font-mono">{agent.kind === 'own' ? agent.edit ? `${agent.id} → ${agent.edit.newId}` : agent.id : agent.versionId}</b></span>}
               <Button icon={<ArrowLeft size={15} />} disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
               {step < 2 && <Button variant="primary" disabled={(step === 0 && !agent) || (step === 1 && !cfgOk)} onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}<ArrowRight size={15} /></Button>}
             </div>}

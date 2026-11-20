@@ -16,7 +16,6 @@ import { cn } from '../../lib/cn';
 import { num } from '../../lib/format';
 import { clock } from '../../features/live/useNow';
 import { GlobalUiProvider, HeaderTools } from '../../features/palette/GlobalUi';
-import { usePresenter } from '../../features/presenter/store';
 import { bindReplayRun, syncReplayUrl, useReplayFrame } from '../../features/replay/store';
 
 function KillIndicator() {
@@ -54,7 +53,6 @@ export function AppShell() {
   const pause = usePauseRun(), resume = useResumeRun(), stop = useStopRun(), unkill = useUnkill();
   const run = r.run;
   const [askStop, setAskStop] = useState(false);
-  const presenter = usePresenter();
 
   // every route gets its own tab title (the Report sets its own, with the run id)
   useEffect(() => {
@@ -103,7 +101,7 @@ export function AppShell() {
             <Chip tone={STATUS_TONE[run.status]} dot live={run.status === 'running'}>{STATUS_LABEL[run.status]}</Chip>
             <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-soft"><b className="text-ink">{run.start_version}</b>{run.current_version !== run.start_version && ` → ${run.current_version}`} · round {Math.max(1, run.current_round)}/{run.config?.rounds ?? '?'}</span>
             <span className="min-w-0 flex-1 truncate text-ink-soft" title={tickerText(run, r.events)}>{tickerText(run, r.events)}</span>
-            {!presenter && <CallsChip run={run} replayingEvents={r.replaying ? r.events.length : null} />}
+            <CallsChip run={run} replayingEvents={r.replaying ? r.events.length : null} />
             {live && (
               <>
                 {run.status === 'paused'
@@ -135,7 +133,7 @@ export function AppShell() {
           The run ends at its current point. Findings and versions created so far are kept, but no further rounds will start. A stopped run cannot be resumed.
         </ConfirmModal>
       )}
-      <main id="main-content" className="relative pm-main mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
+      <main id="main-content" className="relative mx-auto max-w-[1180px] px-8 pb-[90px] pt-11 max-[900px]:px-4 max-[900px]:pb-[70px] max-[900px]:pt-7"><Outlet /></main>
     </GlobalUiProvider>
   );
 }

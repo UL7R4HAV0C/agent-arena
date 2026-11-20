@@ -1,7 +1,7 @@
 /** Router + nav config in one place. Each page lives in its own file under src/pages (one owner per file). */
 import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Activity, BarChart3, BookMarked, CirclePlus, FileText, Flag, GitBranch, GitCompare, GitCompareArrows, LayoutDashboard, MessageSquare, SearchCheck, Settings2, Tags, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Bot, BookMarked, CirclePlus, FileText, Flag, GitBranch, GitCompare, GitCompareArrows, LayoutDashboard, MessageSquare, SearchCheck, Settings2, Tags, Users, type LucideIcon } from 'lucide-react';
 import { AppShell } from './components/shell/AppShell';
 import { Loading } from './components/ui';
 const OverviewPage = lazy(() => import('./pages/Overview'));
@@ -18,6 +18,7 @@ const PlaygroundPage = lazy(() => import('./pages/Playground'));
 const ComparePage = lazy(() => import('./pages/Compare'));
 const VersionsPage = lazy(() => import('./pages/Versions'));
 const AnalyticsPage = lazy(() => import('./pages/Analytics'));
+const AgentsPage = lazy(() => import('./pages/Agents'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 
 export interface NavItem { path: string; label: string; icon: LucideIcon; element: React.ReactElement }
@@ -32,6 +33,7 @@ export const NAV: NavItem[] = [
   { path: '/result', label: 'Result', icon: Flag, element: <ResultPage /> },
   { path: '/report', label: 'Report', icon: FileText, element: <ReportPage /> },
   { path: '/label', label: 'Label', icon: Tags, element: <LabelPage /> },
+  { path: '/agents', label: 'Agents', icon: Bot, element: <AgentsPage /> },
   { path: '/prompts', label: 'Prompts', icon: BookMarked, element: <PromptsPage /> },
   { path: '/playground', label: 'Playground', icon: MessageSquare, element: <PlaygroundPage /> },
   { path: '/compare', label: 'Compare', icon: GitCompareArrows, element: <ComparePage /> },

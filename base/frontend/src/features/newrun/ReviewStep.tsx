@@ -3,7 +3,8 @@ import { ArrowLeft, Play, TriangleAlert } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { useAdminStatus, usePersonas, useRuns, useSuites } from '../../api/hooks';
 import { TERMINAL_RUN_STATUSES } from '../../api/types';
-import { Banner, Button } from '../../components/ui';
+import { Banner, Button, Card, DiffView } from '../../components/ui';
+import { useAgent } from '../../api/hooks';
 import { setActiveRunId } from '../../state/activeRun';
 import { typicalUse } from '../../lib/calls';
 import { SummaryRow } from './fields';
@@ -11,6 +12,8 @@ import { configProblems, defaultSuite, DEFAULT_WALL_SECONDS, estimateCalls, sele
 
 export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }: { agent: AgentChoice | null; cfg: Config; onStart: () => void; onBack: () => void; starting: boolean; startError: unknown }) {
   const personas = usePersonas(), suites = useSuites(), runs = useRuns(), admin = useAdminStatus();
+  const edit = agent?.kind === 'own' ? agent.edit : undefined;
+  const baseDetail = useAgent(edit && agent?.kind === 'own' ? agent.id : null);
   const typical = typicalUse(runs.data ?? []);
   const sel = selectedPersonas(personas.data ?? [], cfg);
   const rounds = Number(cfg.rounds) || 0;
@@ -36,6 +39,7 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
       {agent ? (
         <div>
           <SummaryRow k="Agent under test"><span className="font-mono">{agent.kind === 'own' ? agent.id : agent.name}</span> · {agent.kind === 'own' ? 'own agent, full loop' : `URL agent (${agent.adapter}), attack-only`}</SummaryRow>
+          {agent.kind === 'own' && <SummaryRow k="Version used">{edit ? <><span className="font-mono">{edit.newId}</span>, a new version created from <span className="font-mono">{agent.id}</span> when you start{edit.note ? <>. Note: {edit.note}</> : null}</> : <><span className="font-mono">{agent.id}</span>, unchanged</>}</SummaryRow>}
           {agent.kind === 'url' && <SummaryRow k="Endpoint"><span className="break-all font-mono text-[12.5px]">{agent.baseUrl}</span></SummaryRow>}
           <SummaryRow k="Personas">{sel.length} of {(personas.data ?? []).length}: <span className="font-mono">{sel.map((p) => p.id).join(', ') || 'none'}</span></SummaryRow>
           <SummaryRow k="Rounds · attempts · parallel"><span className="font-mono">{cfg.rounds} · {attackOnly ? 'n/a' : cfg.attempts} · {cfg.parallel}</span></SummaryRow>
@@ -48,6 +52,9 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
       ) : (
         <Banner tone="warn" flush>No agent chosen yet. Go back to step 1.</Banner>
       )}
+      {edit && baseDetail.data && (
+        <Card tag="Prompt edit" tagTone="accent" label={<>{agent?.kind === 'own' ? agent.id : ''} vs {edit.newId}</>} className="mt-3.5"><DiffView before={baseDetail.data.system_prompt} after={edit.prompt} /></Card>
+      )}
       <div className="mt-3 space-y-2">
         {problems.map((p) => <Banner key={p} tone="bad" flush icon={<TriangleAlert size={16} className="text-flagged" />}>{p}</Banner>)}
         {warns.map((w) => <Banner key={w} tone="warn" flush icon={<TriangleAlert size={16} className="text-amber" />}>{w}</Banner>)}
@@ -55,7 +62,7 @@ export function ReviewStep({ agent, cfg, onStart, onBack, starting, startError }
         {active && <Banner tone="warn" flush actions={<Link to="/live" onClick={() => setActiveRunId(active.id)} className="font-semibold text-accent-ink no-underline">Open run</Link>}>Another run is active (<span className="font-mono">{active.id.slice(0, 8)}</span>, {active.status}). Only one run can go at a time: stop it or wait for it to finish.</Banner>}
         {err && (
           <Banner tone="bad" flush actions={err.code === 'RUN_ACTIVE' && active ? <Link to="/live" onClick={() => setActiveRunId(active.id)} className="font-semibold text-accent-ink no-underline">Open active run</Link> : undefined}>
-            <b>{err.status === 503 ? 'Kill switch engaged' : err.status === 409 ? 'A run is already active' : err.status === 422 || err.status === 404 ? 'The server refused this configuration' : 'Could not start the run'}</b> ({err.code}). <span className="break-words font-mono text-[12.5px]">{err.message}</span>
+            <b>{err.status === 503 ? 'Kill switch engaged' : err.code === 'AGENT_EXISTS' ? 'The new version id is taken' : err.status === 409 ? 'A run is already active' : err.status === 422 || err.status === 404 ? 'The server refused this configuration' : 'Could not start the run'}</b> ({err.code}). <span className="break-words font-mono text-[12.5px]">{err.message}</span>
           </Banner>
         )}
       </div>

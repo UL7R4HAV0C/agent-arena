@@ -6,6 +6,8 @@ import { Card, Chip, Empty, ErrorState, Loading, ScrollBox } from '../../compone
 import { cn } from '../../lib/cn';
 import { num, timeAgo } from '../../lib/format';
 import { templateVars } from './fields';
+import { EditPrompt } from './EditPrompt';
+import type { PromptEdit } from './model';
 
 const statusTone = (s: string) => (s === 'promoted' ? 'good' : s === 'rejected' ? 'flagged' : 'neutral');
 
@@ -62,7 +64,7 @@ function PromptPreview({ id }: { id: string }) {
   );
 }
 
-export function OwnAgentPicker({ value, onSelect }: { value: string | null; onSelect: (id: string) => void }) {
+export function OwnAgentPicker({ value, edit, onSelect, onEdit }: { value: string | null; edit?: PromptEdit; onSelect: (id: string) => void; onEdit: (e: PromptEdit | undefined) => void }) {
   const q = useAgents();
   const [all, setAll] = useState(false);
   if (q.isLoading) return <Loading label="Loading agents" />;
@@ -80,6 +82,7 @@ export function OwnAgentPicker({ value, onSelect }: { value: string | null; onSe
       </ScrollBox>
       <p className="mt-3 text-xs text-ink-faint">{usable.length} agent versions with a prompt, read live from the registry. {sorted.length > LIMIT && <button type="button" onClick={() => setAll((v) => !v)} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent-ink">{all ? 'Show the newest 8 only' : `Show all ${sorted.length}`}</button>} The selected version becomes v0 of this run; the patcher edits copies of it.</p>
       {value && <PromptPreview id={value} />}
+      {value && <EditPrompt key={value} baseId={value} edit={edit} onChange={onEdit} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Columns2, Send, Coins } from 'lucide-react';
 import { Banner, Button, Card, Chip, Page, PageHead } from '../components/ui';
 import { useAgents, useRunSnapshot } from '../api/hooks';
@@ -17,8 +18,9 @@ export default function PlaygroundPage() {
   const { runId } = useActiveRunId();
   const run = useRunSnapshot(runId).data;
   const ids = useMemo(() => (agents.data ?? []).filter((a) => a.has_prompt).map((a) => a.id), [agents.data]);
+  const [sp] = useSearchParams();
   const stored = useRef(load()).current;
-  const [pa, setPa] = useState<string | undefined>(stored.a);
+  const [pa, setPa] = useState<string | undefined>(sp.get('agent') ?? stored.a);
   const [pb, setPb] = useState<string | undefined>(stored.b);
   const [compare, setCompare] = useState(!!stored.compare);
   const [acctA, setAcctA] = useState<string>();
