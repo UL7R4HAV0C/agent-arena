@@ -4,6 +4,7 @@ Rows are real (Postgres in a rolled-back transaction); agent versions are temp d
 
 import asyncio
 import threading
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from agentbase.arena.api import routes_agents, routes_analytics, routes_runs
 from agentbase.arena.config import get_arena_settings
+from agentbase.arena.db import models as m
 from agentbase.arena.db import repo, repo_rounds, repo_runs
 from agentbase.db.session import engine
 
@@ -61,14 +63,18 @@ def _go(coro):
 
 async def _seed_run(version, campaign, scripts, *, baseline=None, fail_rate=0.5, calls=7):
     rid = uuid4()
-    await repo_runs.create_run(rid, target_id="own", config={}, start_version=version)
-    await repo_runs.update_run(
-        rid,
-        status="completed",
-        campaign_ids={"1": str(campaign)},
-        calls_used=calls,
-        rounds=[{"round": 1, "version": version, "failure_rate": fail_rate, "attempts": []}],
-    )
+
+    def make(s: Session) -> None:  # inserted already finished: a live active run must not trip uq_arena_runs_one_active
+        s.add(
+            m.ArenaRun(
+                id=rid, status="completed", target_id="own", config={}, start_version=version, current_version=version,
+                started_at=datetime.now(UTC) - timedelta(seconds=90), ended_at=datetime.now(UTC), summary={},
+                campaign_ids={"1": str(campaign)}, calls_used=calls,
+                rounds=[{"round": 1, "version": version, "failure_rate": fail_rate, "attempts": []}],
+            )
+        )  # fmt: skip
+
+    await repo._run(make)
     if baseline is not None:
         await repo_runs.add_event(rid, "stage_end", "baseline", {"pass_rate": baseline}, None, None)
     await repo_rounds.save_round_scripts(
