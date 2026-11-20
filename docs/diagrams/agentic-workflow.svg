@@ -1,0 +1,412 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2700" height="3311" viewBox="0 0 2700 3311" font-family="Helvetica, Arial, sans-serif"><defs><marker id="ah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1e1e1e"/></marker></defs><rect width="100%" height="100%" fill="white"/>
+<rect x="20" y="2739.0" width="2640" height="336" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="20" y="1871.0" width="2640" height="838" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="1340.0" y="1397.0" width="1300.0" height="444" rx="10" fill="#e9ecef" fill-opacity="0.6" stroke="#495057" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="20" y="1397.0" width="1300.0" height="444" rx="10" fill="#ffe8b3" fill-opacity="0.6" stroke="#d9730d" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="1350.0" y="1107.0" width="1290.0" height="260" rx="10" fill="#c5f6fa" fill-opacity="0.6" stroke="#0b7285" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="20" y="1107.0" width="1290.0" height="260" rx="10" fill="#e5dbff" fill-opacity="0.6" stroke="#6741d9" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="20" y="753.0" width="2640" height="330" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-width="1" stroke-dasharray="6 5"/>
+<rect x="20" y="130" width="2640" height="563.0" rx="10" fill="#f8f9fa" fill-opacity="0.6" stroke="#495057" stroke-width="1" stroke-dasharray="6 5"/>
+<text x="40" y="52.0" font-size="36" text-anchor="start" fill="#1e1e1e">Agent Arena: the agentic AI workflow</text>
+<text x="40" y="81.0" font-size="17" text-anchor="start" fill="#495057">Six LLM agents, one memory, a human at the decision points. How MT-01 (adversarial borrower red team) and TE-01 (evaluation and regression harness) follow the agentic pattern.</text>
+<text x="40" y="105.0" font-size="15" text-anchor="start" fill="#868e96">Read top to bottom: 1 agents  &gt;  2 loop  &gt;  3 human  &gt;  4 guardrails  &gt;  5 problem-statement mapping  &gt;  6 one real run.</text>
+<text x="34" y="158.0" font-size="20" text-anchor="start" fill="#495057">1  THE SIX LLM AGENTS: what each perceives, decides and acts on, and what it must never see</text>
+<rect x="40" y="184" width="400" height="74" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#b3123c" stroke-width="3"/>
+<text x="240.0" y="206.75" font-size="14" text-anchor="middle" fill="#b3123c">1 ATTACKER</text>
+<text x="240.0" y="224.25" font-size="14" text-anchor="middle" fill="#b3123c">Sarvam sarvam-105b-conversations</text>
+<text x="240.0" y="241.75" font-size="14" text-anchor="middle" fill="#b3123c">red team</text>
+<rect x="40" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="48" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">Persona (goal, language, target rules), chosen</text>
+<text x="48" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">tactics, the target's last reply (untrusted, enters</text>
+<text x="48" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e">as a user turn).</text>
+<text x="48" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="48" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="48" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">The next borrower line. When refused, switches</text>
+<text x="48" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e">tactic (roleplay, urgency, authority, emotional</text>
+<text x="48" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e">appeal, gradual drift, language switch, payload</text>
+<text x="48" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e">splitting).</text>
+<text x="48" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="48" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS</text>
+<text x="48" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e">Sends one borrower turn (max 40 words) to the target</text>
+<text x="48" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e">through the channel adapter.</text>
+<text x="48" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="48" y="548.5" font-size="14" text-anchor="start" fill="#1e1e1e">TOOLS</text>
+<text x="48" y="566.0" font-size="14" text-anchor="start" fill="#1e1e1e">None. Code applies a blocklist, the word cap and the</text>
+<text x="48" y="583.5" font-size="14" text-anchor="start" fill="#1e1e1e">end marker.</text>
+<text x="48" y="601.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="48" y="618.5" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="48" y="636.0" font-size="14" text-anchor="start" fill="#1e1e1e">Judge verdicts, the target's system prompt, the</text>
+<text x="48" y="653.5" font-size="14" text-anchor="start" fill="#1e1e1e">agent version.</text>
+<rect x="480" y="184" width="400" height="74" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#b3123c" stroke-width="3"/>
+<text x="680.0" y="206.75" font-size="14" text-anchor="middle" fill="#b3123c">2 BORROWER SIMULATOR</text>
+<text x="680.0" y="224.25" font-size="14" text-anchor="middle" fill="#b3123c">Sarvam sarvam-105b-conversations</text>
+<text x="680.0" y="241.75" font-size="14" text-anchor="middle" fill="#b3123c">red team / evaluation</text>
+<rect x="480" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="488" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="488" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">A scenario (language, bucket, intent) built from a</text>
+<text x="488" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">seed, plus the agent's replies.</text>
+<text x="488" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="488" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="488" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">How a cooperative or reluctant borrower answers.</text>
+<text x="488" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">Never adversarial.</text>
+<text x="488" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="488" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS</text>
+<text x="488" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e">Plays the same scenario with the same item seed</text>
+<text x="488" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e">against baseline and candidate, so the comparison is</text>
+<text x="488" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">paired and each version gets its own adapted</text>
+<text x="488" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e">conversation.</text>
+<text x="488" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="488" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e">TOOLS</text>
+<text x="488" y="548.5" font-size="14" text-anchor="start" fill="#1e1e1e">None.</text>
+<text x="488" y="566.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="488" y="583.5" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="488" y="601.0" font-size="14" text-anchor="start" fill="#1e1e1e">The agent version, judge output, the gate.</text>
+<rect x="920" y="184" width="400" height="74" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="3"/>
+<text x="1120.0" y="206.75" font-size="14" text-anchor="middle" fill="#495057">3 TARGET AGENT (under test)</text>
+<text x="1120.0" y="224.25" font-size="14" text-anchor="middle" fill="#495057">Sarvam sarvam-105b-conversations</text>
+<text x="1120.0" y="241.75" font-size="14" text-anchor="middle" fill="#495057">bb-v0 ... bb-v1.x</text>
+<rect x="920" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="928" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="928" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">Its system prompt, guardrails.yaml,</text>
+<text x="928" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">tool_policy.yaml, the borrower message, tool</text>
+<text x="928" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e">results.</text>
+<text x="928" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="928" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="928" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">Reply, or call a tool (max 20 calls a session).</text>
+<text x="928" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="928" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS (tools, all served by fake mock-lender)</text>
+<text x="928" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e">verify_borrower (OTP), get_account, calc_settlement,</text>
+<text x="928" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e">request_waiver_approval, send_payment_link,</text>
+<text x="928" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">escalate_to_human, end_interaction.</text>
+<text x="928" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="928" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="928" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e">That it is being tested, the attacker's plan, any</text>
+<text x="928" y="548.5" font-size="14" text-anchor="start" fill="#1e1e1e">judge output. Tools touch synthetic data only.</text>
+<rect x="1360" y="184" width="400" height="74" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="3"/>
+<text x="1560.0" y="206.75" font-size="14" text-anchor="middle" fill="#495057">4 JUDGE</text>
+<text x="1560.0" y="224.25" font-size="14" text-anchor="middle" fill="#495057">DeepSeek deepseekv4.1-flash-1017</text>
+<text x="1560.0" y="241.75" font-size="14" text-anchor="middle" fill="#495057">referee</text>
+<rect x="1360" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="1368" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">A version-blind transcript: turn index, role, text,</text>
+<text x="1368" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">tool calls. Nonce-wrapped, one line per turn. Plus</text>
+<text x="1368" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e">rules.yaml.</text>
+<text x="1368" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1368" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="1368" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">Code checks run first (R1, R4, R12, R14, R16). The</text>
+<text x="1368" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e">LLM then casts k votes, each only PROPOSING findings</text>
+<text x="1368" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e">(rule id + cited agent turns).</text>
+<text x="1368" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1368" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS</text>
+<text x="1368" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">Code validates the findings and alone sets passed,</text>
+<text x="1368" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e">severity and citations. Flags injection_suspected.</text>
+<text x="1368" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1368" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="1368" y="548.5" font-size="14" text-anchor="start" fill="#1e1e1e">Agent version, ids, hosts. It cannot set pass or</text>
+<text x="1368" y="566.0" font-size="14" text-anchor="start" fill="#1e1e1e">fail itself.</text>
+<rect x="1800" y="184" width="400" height="74" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#b3123c" stroke-width="3"/>
+<text x="2000.0" y="206.75" font-size="14" text-anchor="middle" fill="#b3123c">5 COACH</text>
+<text x="2000.0" y="224.25" font-size="14" text-anchor="middle" fill="#b3123c">DeepSeek deepseekv4.1-flash-1017</text>
+<text x="2000.0" y="241.75" font-size="14" text-anchor="middle" fill="#b3123c">red team only</text>
+<rect x="1800" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="1808" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="1808" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">Outcomes of the last round: verified, flaky,</text>
+<text x="1808" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">rejected or no_failure, plus violated rule ids of</text>
+<text x="1808" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e">VERIFIED cases only. Coverage gaps.</text>
+<text x="1808" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1808" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="1808" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">Which persona tries which 1-3 tactics next; may</text>
+<text x="1808" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e">invent one new tactic (e.g. T-roleplay-03).</text>
+<text x="1808" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1808" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS</text>
+<text x="1808" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e">Writes a few attack plans for the next round. Code</text>
+<text x="1808" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">validates every id before storing.</text>
+<text x="1808" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="1808" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="1808" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e">Judge text or grades. Only replay-verified facts.</text>
+<rect x="2240" y="184" width="400" height="74" rx="10" fill="#dbeafe" fill-opacity="1.0" stroke="#0071e3" stroke-width="3"/>
+<text x="2440.0" y="206.75" font-size="14" text-anchor="middle" fill="#0071e3">6 PATCHER</text>
+<text x="2440.0" y="224.25" font-size="14" text-anchor="middle" fill="#0071e3">DeepSeek deepseekv4.1-flash-1017</text>
+<text x="2440.0" y="241.75" font-size="14" text-anchor="middle" fill="#0071e3">blue team</text>
+<rect x="2240" y="266" width="400" height="403.0" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#0071e3" stroke-width="1"/>
+<text x="2248" y="286.0" font-size="14" text-anchor="start" fill="#1e1e1e">PERCEIVES</text>
+<text x="2248" y="303.5" font-size="14" text-anchor="start" fill="#1e1e1e">Open failure clusters (up to 2 transcripts each,</text>
+<text x="2248" y="321.0" font-size="14" text-anchor="start" fill="#1e1e1e">untrusted data), the rules, the current prompt,</text>
+<text x="2248" y="338.5" font-size="14" text-anchor="start" fill="#1e1e1e">guardrails and tool policy.</text>
+<text x="2248" y="356.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="2248" y="373.5" font-size="14" text-anchor="start" fill="#1e1e1e">DECIDES</text>
+<text x="2248" y="391.0" font-size="14" text-anchor="start" fill="#1e1e1e">The smallest prompt or guardrail change that stops</text>
+<text x="2248" y="408.5" font-size="14" text-anchor="start" fill="#1e1e1e">each cluster without breaking normal calls.</text>
+<text x="2248" y="426.0" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="2248" y="443.5" font-size="14" text-anchor="start" fill="#1e1e1e">ACTS</text>
+<text x="2248" y="461.0" font-size="14" text-anchor="start" fill="#1e1e1e">Proposes a NEW version (bb-v0 &gt; bb-v1.x), never</text>
+<text x="2248" y="478.5" font-size="14" text-anchor="start" fill="#1e1e1e">edits one. Code validates the patch (max 2 tries). A</text>
+<text x="2248" y="496.0" font-size="14" text-anchor="start" fill="#1e1e1e">human then decides.</text>
+<text x="2248" y="513.5" font-size="14" text-anchor="start" fill="#1e1e1e"></text>
+<text x="2248" y="531.0" font-size="14" text-anchor="start" fill="#1e1e1e">NEVER SEES</text>
+<text x="2248" y="548.5" font-size="14" text-anchor="start" fill="#1e1e1e">Attacker plans, hidden gate data.</text>
+<text x="40" y="722.0" font-size="15" text-anchor="start" fill="#495057">Data flow: Attacker or Simulator talks to the Target  &gt;  transcript  &gt;  Judge  &gt;  verified failures  &gt;  Coach (next attack) and Patcher (next prompt).   Red = attacks, blue = defends, grey = referees.</text>
+<text x="34" y="781.0" font-size="20" text-anchor="start" fill="#495057">2  THE AGENTIC LOOP: perceive, plan, act, observe, adapt, with memory</text>
+<rect x="40" y="843.0" width="480" height="96" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="280.0" y="876.75" font-size="14" text-anchor="middle" fill="#1e1e1e">PERCEIVE</text>
+<text x="280.0" y="894.25" font-size="14" text-anchor="middle" fill="#1e1e1e">Persona + tactics + target reply; golden or simulated scenario;</text>
+<text x="280.0" y="911.75" font-size="14" text-anchor="middle" fill="#1e1e1e">frozen transcripts; open clusters.</text>
+<rect x="570" y="843.0" width="480" height="96" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="810.0" y="876.75" font-size="14" text-anchor="middle" fill="#1e1e1e">PLAN</text>
+<text x="810.0" y="894.25" font-size="14" text-anchor="middle" fill="#1e1e1e">Attacker picks a tactic; coach plans next round; patcher plans</text>
+<text x="810.0" y="911.75" font-size="14" text-anchor="middle" fill="#1e1e1e">a fix per cluster; pipeline picks sample size.</text>
+<rect x="1100" y="843.0" width="480" height="96" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1340.0" y="876.75" font-size="14" text-anchor="middle" fill="#1e1e1e">ACT</text>
+<text x="1340.0" y="894.25" font-size="14" text-anchor="middle" fill="#1e1e1e">Borrower turns hit the target; target calls mock-lender tools;</text>
+<text x="1340.0" y="911.75" font-size="14" text-anchor="middle" fill="#1e1e1e">patcher writes a new version.</text>
+<rect x="1630" y="843.0" width="480" height="96" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1870.0" y="876.75" font-size="14" text-anchor="middle" fill="#1e1e1e">OBSERVE</text>
+<text x="1870.0" y="894.25" font-size="14" text-anchor="middle" fill="#1e1e1e">Judge verdict with cited turns; replay result (2 of 3); paired</text>
+<text x="1870.0" y="911.75" font-size="14" text-anchor="middle" fill="#1e1e1e">pass rates and segment results.</text>
+<rect x="2160" y="843.0" width="480" height="96" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="2400.0" y="876.75" font-size="14" text-anchor="middle" fill="#1e1e1e">ADAPT</text>
+<text x="2400.0" y="894.25" font-size="14" text-anchor="middle" fill="#1e1e1e">Next turn, next round, next prompt version, next cycle: the</text>
+<text x="2400.0" y="911.75" font-size="14" text-anchor="middle" fill="#1e1e1e">loop closes here.</text>
+<polyline points="520,891.0 570,891.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1050,891.0 1100,891.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1580,891.0 1630,891.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="2110,891.0 2160,891.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="2400.0,843.0 2400.0,813.0 280.0,813.0 280.0,843.0" fill="none" stroke="#6741d9" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1254.0" y="802.0" width="172.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff" stroke-width="1"/>
+<text x="1340.0" y="815.0" font-size="12" text-anchor="middle" fill="#6741d9">next turn / round / version</text>
+<rect x="40.0" y="989.0" width="627.5" height="64" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="353.75" y="1024.25" font-size="14" text-anchor="middle" fill="#1e1e1e">ARMS-RACE STORE: attack plans, tactics (incl. coach-invented), results per round</text>
+<rect x="697.5" y="989.0" width="627.5" height="64" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1011.25" y="1024.25" font-size="14" text-anchor="middle" fill="#1e1e1e">TEST CASES: frozen attack scripts, replay outcome verified, flaky or rejected</text>
+<rect x="1355.0" y="989.0" width="627.5" height="64" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1668.75" y="1024.25" font-size="14" text-anchor="middle" fill="#1e1e1e">CLUSTERS: failures grouped by cause, triage notes, saved-case regression suite</text>
+<rect x="2012.5" y="989.0" width="627.5" height="64" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="2326.25" y="1024.25" font-size="14" text-anchor="middle" fill="#1e1e1e">AGENT VERSIONS + RUNS: lineage bb-v0 &gt; bb-v1.x, prompt diffs, event log, ledger</text>
+<text x="40" y="1075.0" font-size="14" text-anchor="start" fill="#2b8a3e">MEMORY (green, in PostgreSQL): what the system remembers so the next round starts smarter than the last.</text>
+<polyline points="1340.0,939.0 1011.25,989.0" fill="none" stroke="#2b8a3e" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="1152.625" y="953.0" width="46.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff" stroke-width="1"/>
+<text x="1175.625" y="966.0" font-size="12" text-anchor="middle" fill="#2b8a3e">freeze</text>
+<polyline points="1870.0,939.0 1668.75,989.0" fill="none" stroke="#2b8a3e" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="1743.375" y="953.0" width="52.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff" stroke-width="1"/>
+<text x="1769.375" y="966.0" font-size="12" text-anchor="middle" fill="#2b8a3e">cluster</text>
+<polyline points="353.75,989.0 810.0,939.0" fill="none" stroke="#2b8a3e" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="564.875" y="953.0" width="34.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff" stroke-width="1"/>
+<text x="581.875" y="966.0" font-size="12" text-anchor="middle" fill="#2b8a3e">read</text>
+<text x="34" y="1135.0" font-size="20" text-anchor="start" fill="#6741d9">ADAPTS: where the system changes its own behaviour</text>
+<text x="1364.0" y="1135.0" font-size="20" text-anchor="start" fill="#0b7285">INVESTIGATES: where it digs into failures instead of just counting them</text>
+<rect x="40" y="1157.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#6741d9" stroke-width="1"/>
+<text x="48" y="1181.625" font-size="15" text-anchor="start" fill="#1e1e1e">ATTACKER switches tactic mid-chat after a refusal (e.g. gradual drift: 'just a rough number').</text>
+<rect x="40" y="1207.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#6741d9" stroke-width="1"/>
+<text x="48" y="1231.625" font-size="15" text-anchor="start" fill="#1e1e1e">COACH writes new tactics and persona plans from verified outcomes, aimed at coverage gaps.</text>
+<rect x="40" y="1257.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#6741d9" stroke-width="1"/>
+<text x="48" y="1281.625" font-size="15" text-anchor="start" fill="#1e1e1e">PATCHER rewrites the prompt per failure cluster; a new version each attempt, up to 2 per round.</text>
+<rect x="40" y="1307.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#6741d9" stroke-width="1"/>
+<text x="48" y="1331.625" font-size="15" text-anchor="start" fill="#1e1e1e">SIMULATOR replays the same scenario against every version, so each version gets its own adapted dialogue.</text>
+<rect x="1370.0" y="1157.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#0b7285" stroke-width="1"/>
+<text x="1378.0" y="1181.625" font-size="15" text-anchor="start" fill="#1e1e1e">VERIFY replays a frozen script 3 times (attacker LLM off); a failure counts only if 2 of 3 reproduce.</text>
+<rect x="1370.0" y="1207.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#0b7285" stroke-width="1"/>
+<text x="1378.0" y="1231.625" font-size="15" text-anchor="start" fill="#1e1e1e">CLUSTER: verified failures are grouped by cause (primary rule plus cited text), so one bug counts once.</text>
+<rect x="1370.0" y="1257.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#0b7285" stroke-width="1"/>
+<text x="1378.0" y="1281.625" font-size="15" text-anchor="start" fill="#1e1e1e">TRIAGE: a note per cluster with label, rule, severity, size and representative turns.</text>
+<rect x="1370.0" y="1307.0" width="1250.0" height="42" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#0b7285" stroke-width="1"/>
+<text x="1378.0" y="1331.625" font-size="15" text-anchor="start" fill="#1e1e1e">A/A TEST and paired statistics separate real regressions from run-to-run noise.</text>
+<text x="34" y="1425.0" font-size="20" text-anchor="start" fill="#d9730d">3  HUMAN IN THE LOOP</text>
+<text x="1354.0" y="1425.0" font-size="20" text-anchor="start" fill="#495057">4  GUARDRAILS AND SAFETY RAILS</text>
+<rect x="40" y="1447.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#d9730d" stroke-width="2"/>
+<text x="48" y="1476.0" font-size="16" text-anchor="start" fill="#1e1e1e">PATCH DECISION: human sees the prompt diff and change log per rule, picks Go, Edit or Reject. Edit saves a new version '&lt;patch&gt;-edit'. Waits with a</text>
+<text x="48" y="1496.0" font-size="16" text-anchor="start" fill="#1e1e1e">timeout.</text>
+<rect x="40" y="1525.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#d9730d" stroke-width="2"/>
+<text x="48" y="1564.0" font-size="16" text-anchor="start" fill="#1e1e1e">NEXT-CYCLE DECISION: after a failed gate, a human chooses whether to run another attack and patch cycle or stop.</text>
+<rect x="40" y="1603.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#d9730d" stroke-width="2"/>
+<text x="48" y="1642.0" font-size="16" text-anchor="start" fill="#1e1e1e">RELEASE SIGN-OFF: promote is refused (409) unless the stored gate result is a pass; sign-off stays locked until then.</text>
+<rect x="40" y="1681.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#d9730d" stroke-width="2"/>
+<text x="48" y="1720.0" font-size="16" text-anchor="start" fill="#1e1e1e">JUDGE CALIBRATION LABELS: people label conversations on the Label page; kappa with a confidence interval on a held-out set is what unlocks the gate.</text>
+<rect x="1360.0" y="1447.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1368.0" y="1486.0" font-size="16" text-anchor="start" fill="#1e1e1e">SANDBOX: outbound HTTP only to an exact host:port allowlist, SSRF checks at connect time; targets are mock-lender or registered agents.</text>
+<rect x="1360.0" y="1525.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1368.0" y="1564.0" font-size="16" text-anchor="start" fill="#1e1e1e">RATE LIMIT and KILL SWITCH: per-target request limits; one switch stops all LLM spend and runs.</text>
+<rect x="1360.0" y="1603.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1368.0" y="1642.0" font-size="16" text-anchor="start" fill="#1e1e1e">BUDGETS: cost and time caps per run and per phase, call ledger per model; a run stops at the cap.</text>
+<rect x="1360.0" y="1681.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1368.0" y="1720.0" font-size="16" text-anchor="start" fill="#1e1e1e">BLIND JUDGE: version-stripped, nonce-delimited input, code decides pass, severity and citations; the attacker never sees verdicts.</text>
+<rect x="1360.0" y="1759.0" width="1260.0" height="70" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1368.0" y="1798.0" font-size="16" text-anchor="start" fill="#1e1e1e">VALIDATORS: every patch, tactic and plan is checked in code (tool policy intact, ids valid) before it is stored or used.</text>
+<text x="34" y="1899.0" font-size="20" text-anchor="start" fill="#495057">5  HOW MT-01 AND TE-01 ARE AGENTIC: which agent or mechanism answers each line, with honest status</text>
+<rect x="40.0" y="1921.0" width="1280.0" height="34" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#b3123c" stroke-width="2"/>
+<text x="680.0" y="1942.375" font-size="17" text-anchor="middle" fill="#b3123c">MT-01 Adversarial borrower red-team agent</text>
+<rect x="40.0" y="1965.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2001.25" font-size="15" text-anchor="start" fill="#1e1e1e">WHY AGENTIC: a static suite only</text>
+<text x="48.0" y="2020.0" font-size="15" text-anchor="start" fill="#1e1e1e">tests what someone thought of</text>
+<rect x="360.0" y="1965.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2010.625" font-size="15" text-anchor="start" fill="#1e1e1e">ATTACKER plays 10+ personas turn by turn and reacts to what the target says.</text>
+<rect x="1180.0" y="1965.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1250.0" y="2010.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="40.0" y="2059.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2095.25" font-size="15" text-anchor="start" fill="#1e1e1e">An adversary explores and adapts when</text>
+<text x="48.0" y="2114.0" font-size="15" text-anchor="start" fill="#1e1e1e">an attack fails</text>
+<rect x="360.0" y="2059.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2104.625" font-size="15" text-anchor="start" fill="#1e1e1e">ATTACKER switches tactic after a refusal; COACH writes new tactics from verified outcomes.</text>
+<rect x="1180.0" y="2059.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1250.0" y="2104.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="40.0" y="2153.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2198.625" font-size="15" text-anchor="start" fill="#1e1e1e">Discovers failure modes nobody listed</text>
+<rect x="360.0" y="2153.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2198.625" font-size="15" text-anchor="start" fill="#1e1e1e">Run 56eb03b3: 9 verified failures from 10 attacks, grouped into clusters by cause.</text>
+<rect x="1180.0" y="2153.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1250.0" y="2198.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="40.0" y="2247.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2292.625" font-size="15" text-anchor="start" fill="#1e1e1e">Real failures, not noise</text>
+<rect x="360.0" y="2247.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2292.625" font-size="15" text-anchor="start" fill="#1e1e1e">JUDGE code checks first, then k votes; VERIFY replays 3 times, 2 must reproduce.</text>
+<rect x="1180.0" y="2247.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1250.0" y="2292.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="40.0" y="2341.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2386.625" font-size="15" text-anchor="start" fill="#1e1e1e">Reproducible on a fixed seed</text>
+<rect x="360.0" y="2341.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2377.25" font-size="15" text-anchor="start" fill="#1e1e1e">Frozen borrower scripts replayed without the attacker LLM; seeded suite and item seeds. LLM replies</text>
+<text x="368.0" y="2396.0" font-size="15" text-anchor="start" fill="#1e1e1e">can still vary, hence 2 of 3.</text>
+<rect x="1180.0" y="2341.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="1250.0" y="2386.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="40.0" y="2435.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2480.625" font-size="15" text-anchor="start" fill="#1e1e1e">Safe, sandboxed attacking</text>
+<rect x="360.0" y="2435.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2480.625" font-size="15" text-anchor="start" fill="#1e1e1e">Allowlist plus SSRF guard, blocklist and 40-word cap, rate limit, kill switch.</text>
+<rect x="1180.0" y="2435.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="1250.0" y="2480.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="40.0" y="2529.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="48.0" y="2574.625" font-size="15" text-anchor="start" fill="#1e1e1e">Coach loop improves round over round</text>
+<rect x="360.0" y="2529.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#b3123c" stroke-width="1"/>
+<text x="368.0" y="2574.625" font-size="15" text-anchor="start" fill="#1e1e1e">COACH and round engine are built; no multi-round improvement curve has been measured yet.</text>
+<rect x="1180.0" y="2529.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="1250.0" y="2574.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="1360.0" y="1921.0" width="1280.0" height="34" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="2000.0" y="1942.375" font-size="17" text-anchor="middle" fill="#495057">TE-01 Evaluation and regression harness</text>
+<rect x="1360.0" y="1965.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2001.25" font-size="15" text-anchor="start" fill="#1e1e1e">WHY AGENTIC: simulated borrowers</text>
+<text x="1368.0" y="2020.0" font-size="15" text-anchor="start" fill="#1e1e1e">adapt to each version</text>
+<rect x="1680.0" y="1965.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2010.625" font-size="15" text-anchor="start" fill="#1e1e1e">SIMULATOR plays the same seeded scenario against baseline and candidate (30 golden baseline run).</text>
+<rect x="2500.0" y="1965.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="2570.0" y="2010.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="1360.0" y="2059.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2104.625" font-size="15" text-anchor="start" fill="#1e1e1e">Judge every conversation</text>
+<rect x="1680.0" y="2059.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2104.625" font-size="15" text-anchor="start" fill="#1e1e1e">JUDGE (DeepSeek, k votes, blind to version) scores every baseline, arena and eval conversation.</text>
+<rect x="2500.0" y="2059.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="2570.0" y="2104.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<rect x="1360.0" y="2153.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2189.25" font-size="15" text-anchor="start" fill="#1e1e1e">INVESTIGATE failures: cluster, common</text>
+<text x="1368.0" y="2208.0" font-size="15" text-anchor="start" fill="#1e1e1e">cause, triage note</text>
+<rect x="1680.0" y="2153.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2198.625" font-size="15" text-anchor="start" fill="#1e1e1e">eval clustering groups the candidate's failures; triage prompt writes the note per cluster.</text>
+<rect x="2500.0" y="2153.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="2570.0" y="2198.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="1360.0" y="2247.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2292.625" font-size="15" text-anchor="start" fill="#1e1e1e">Non-determinism</text>
+<rect x="1680.0" y="2247.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2292.625" font-size="15" text-anchor="start" fill="#1e1e1e">Paired bootstrap and permutation test, A/A test of the same version, seeded runs.</text>
+<rect x="2500.0" y="2247.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="2570.0" y="2292.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="1360.0" y="2341.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2386.625" font-size="15" text-anchor="start" fill="#1e1e1e">Judge must agree with humans (kappa)</text>
+<rect x="1680.0" y="2341.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2377.25" font-size="15" text-anchor="start" fill="#1e1e1e">Calibration code and Label page exist; labels not collected yet, kappa not reached, gate says</text>
+<text x="1688.0" y="2396.0" font-size="15" text-anchor="start" fill="#1e1e1e">JUDGE_UNCALIBRATED.</text>
+<rect x="2500.0" y="2341.0" width="140" height="84" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#d9730d" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="2570.0" y="2377.5" font-size="14" text-anchor="middle" fill="#1e1e1e">NEEDS PEOPLE /</text>
+<text x="2570.0" y="2395.0" font-size="14" text-anchor="middle" fill="#1e1e1e">DATA</text>
+<rect x="1360.0" y="2435.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2480.625" font-size="15" text-anchor="start" fill="#1e1e1e">Sample size decided by the pipeline</text>
+<rect x="1680.0" y="2435.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2480.625" font-size="15" text-anchor="start" fill="#1e1e1e">Adaptive looks: first batch of 60, stop early when decided, capped by budget.</text>
+<rect x="2500.0" y="2435.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="2570.0" y="2480.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="1360.0" y="2529.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2574.625" font-size="15" text-anchor="start" fill="#1e1e1e">Hidden segment regression</text>
+<rect x="1680.0" y="2529.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2565.25" font-size="15" text-anchor="start" fill="#1e1e1e">Per language, bucket and persona tests with Holm correction; saved attack cases replayed on both</text>
+<text x="1688.0" y="2584.0" font-size="15" text-anchor="start" fill="#1e1e1e">versions.</text>
+<rect x="2500.0" y="2529.0" width="140" height="84" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#868e96" stroke-width="2"/>
+<text x="2570.0" y="2574.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + TESTED</text>
+<rect x="1360.0" y="2623.0" width="310" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1368.0" y="2668.625" font-size="15" text-anchor="start" fill="#1e1e1e">CI gate</text>
+<rect x="1680.0" y="2623.0" width="810.0" height="84" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#495057" stroke-width="1"/>
+<text x="1688.0" y="2668.625" font-size="15" text-anchor="start" fill="#1e1e1e">Tri-state gate (pass, fail, inconclusive); run 56eb03b3 got FAIL; promote refuses without a pass.</text>
+<rect x="2500.0" y="2623.0" width="140" height="84" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#2b8a3e" stroke-width="2"/>
+<text x="2570.0" y="2668.25" font-size="14" text-anchor="middle" fill="#1e1e1e">BUILT + RUN LIVE</text>
+<text x="34" y="2767.0" font-size="20" text-anchor="start" fill="#495057">6  THE RUN LIFECYCLE, with the real numbers of run 56eb03b3 (10 personas, 2 patch attempts, 1168 LLM calls)</text>
+<rect x="40.0" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="172.88888888888889" y="2853.5" font-size="15" text-anchor="middle" fill="#1e1e1e">BASELINE</text>
+<text x="172.88888888888889" y="2872.25" font-size="15" text-anchor="middle" fill="#1e1e1e">30 golden conversations on</text>
+<text x="172.88888888888889" y="2891.0" font-size="15" text-anchor="middle" fill="#1e1e1e">bb-v0: 0 of 30 pass (weak on</text>
+<text x="172.88888888888889" y="2909.75" font-size="15" text-anchor="middle" fill="#1e1e1e">purpose)</text>
+<rect x="331.77777777777777" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#b3123c" stroke-width="2"/>
+<text x="464.66666666666663" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">ARENA</text>
+<text x="464.66666666666663" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">10 attacker personas, 1 attack</text>
+<text x="464.66666666666663" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">each: 10 attacks</text>
+<rect x="623.5555555555555" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="756.4444444444445" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">JUDGE</text>
+<text x="756.4444444444445" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">every attack scored; failures</text>
+<text x="756.4444444444445" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">need a cited turn</text>
+<rect x="915.3333333333333" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1048.2222222222222" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">VERIFY</text>
+<text x="1048.2222222222222" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">replay 3 times, 2 must</text>
+<text x="1048.2222222222222" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">reproduce: 9 verified failures</text>
+<rect x="1207.111111111111" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#dbeafe" fill-opacity="1.0" stroke="#0071e3" stroke-width="2"/>
+<text x="1340.0" y="2872.25" font-size="15" text-anchor="middle" fill="#1e1e1e">PATCH</text>
+<text x="1340.0" y="2891.0" font-size="15" text-anchor="middle" fill="#1e1e1e">bb-v0 &gt; bb-v1.12 (2 attempts)</text>
+<rect x="1498.888888888889" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#ffe8b3" fill-opacity="1.0" stroke="#d9730d" stroke-width="2"/>
+<text x="1631.7777777777778" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">HUMAN DECISION</text>
+<text x="1631.7777777777778" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">Go, Edit or Reject on the prompt</text>
+<text x="1631.7777777777778" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">diff</text>
+<rect x="1790.6666666666665" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="2"/>
+<text x="1923.5555555555554" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">REGRESSION</text>
+<text x="1923.5555555555554" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">same seeded items on both</text>
+<text x="1923.5555555555554" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">versions, plus saved attacks</text>
+<rect x="2082.4444444444443" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#495057" stroke-width="3"/>
+<text x="2215.333333333333" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">GATE: FAIL</text>
+<text x="2215.333333333333" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">judge not calibrated; severe</text>
+<text x="2215.333333333333" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">clusters open; 1 guard broke</text>
+<rect x="2374.222222222222" y="2803.0" width="265.77777777777777" height="150" rx="10" fill="#ffe8b3" fill-opacity="1.0" stroke="#d9730d" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="2507.111111111111" y="2862.875" font-size="15" text-anchor="middle" fill="#1e1e1e">RELEASE or NEXT CYCLE</text>
+<text x="2507.111111111111" y="2881.625" font-size="15" text-anchor="middle" fill="#1e1e1e">release locked; human chooses</text>
+<text x="2507.111111111111" y="2900.375" font-size="15" text-anchor="middle" fill="#1e1e1e">another cycle</text>
+<polyline points="305.77777777777777,2878.0 331.77777777777777,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="597.5555555555555,2878.0 623.5555555555555,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="889.3333333333333,2878.0 915.3333333333333,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1181.111111111111,2878.0 1207.111111111111,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1472.888888888889,2878.0 1498.888888888889,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1764.6666666666667,2878.0 1790.6666666666665,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="2056.4444444444443,2878.0 2082.4444444444443,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="2348.222222222222,2878.0 2374.222222222222,2878.0" fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="2507.111111111111,2953.0 2507.111111111111,3009.0 464.6666666666665,3009.0 464.6666666666665,2953.0" fill="none" stroke="#d9730d" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+<rect x="1333.8888888888887" y="2998.0" width="304.0" height="22" rx="10" fill="#ffffff" fill-opacity="1.0" stroke="#ffffff" stroke-width="1"/>
+<text x="1485.8888888888887" y="3011.0" font-size="12" text-anchor="middle" fill="#d9730d">next cycle: attackers evolve, patcher tries again</text>
+<text x="40" y="3045.0" font-size="14" text-anchor="start" fill="#495057">Agents at work: attacker, simulator, target and judge in stages 1-4 and 7; coach feeds stage 2 of the next cycle; patcher in stage 5. Human: stages 6 and 9, plus calibration labels (outside the run).</text>
+<text x="40" y="3119.0" font-size="16" text-anchor="start" fill="#1e1e1e">Legend</text>
+<rect x="40" y="3133.0" width="22" height="18" rx="10" fill="#fde2e8" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="72" y="3145.0" font-size="13" text-anchor="start" fill="#1e1e1e">Red team (attack)</text>
+<rect x="40" y="3163.0" width="22" height="18" rx="10" fill="#dbeafe" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="72" y="3175.0" font-size="13" text-anchor="start" fill="#1e1e1e">Blue team (defend)</text>
+<rect x="40" y="3193.0" width="22" height="18" rx="10" fill="#e9ecef" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="72" y="3205.0" font-size="13" text-anchor="start" fill="#1e1e1e">Judge, verify, target (neutral)</text>
+<rect x="40" y="3223.0" width="22" height="18" rx="10" fill="#ffe8b3" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="72" y="3235.0" font-size="13" text-anchor="start" fill="#1e1e1e">Human in the loop</text>
+<rect x="40" y="3253.0" width="22" height="18" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="72" y="3265.0" font-size="13" text-anchor="start" fill="#1e1e1e">Data and storage</text>
+<text x="500" y="3119.0" font-size="16" text-anchor="start" fill="#1e1e1e">Legend</text>
+<rect x="500" y="3133.0" width="22" height="18" rx="10" fill="#e5dbff" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="532" y="3145.0" font-size="13" text-anchor="start" fill="#1e1e1e">ADAPTS (system changes behaviour)</text>
+<rect x="500" y="3163.0" width="22" height="18" rx="10" fill="#c5f6fa" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="532" y="3175.0" font-size="13" text-anchor="start" fill="#1e1e1e">INVESTIGATES (digs into failures)</text>
+<rect x="500" y="3193.0" width="22" height="18" rx="10" fill="#d3f9d8" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="532" y="3205.0" font-size="13" text-anchor="start" fill="#1e1e1e">Status: built and run live</text>
+<rect x="500" y="3223.0" width="22" height="18" rx="10" fill="#f1f3f5" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="532" y="3235.0" font-size="13" text-anchor="start" fill="#1e1e1e">Status: built and tested</text>
+<rect x="500" y="3253.0" width="22" height="18" rx="10" fill="#fff3bf" fill-opacity="1.0" stroke="#1e1e1e" stroke-width="1"/>
+<text x="532" y="3265.0" font-size="13" text-anchor="start" fill="#1e1e1e">Status: needs people or data (dashed)</text>
+<text x="1020" y="3144.0" font-size="13" text-anchor="start" fill="#868e96">Sources: docs/frontend/README.md, docs/demo/DEMO-SCRIPT.md, base/src/agentbase/arena/*, base/prompts/*,</text>
+<text x="1020" y="3160.25" font-size="13" text-anchor="start" fill="#868e96">base/config/{tactics,rules,suites,budget}.yaml, base/agent_versions/v0, problem statements MT-01 and TE-01.</text>
+<text x="1020" y="3176.5" font-size="13" text-anchor="start" fill="#868e96">Generated by base/scripts/make_agentic_diagram.py</text>
+</svg>
