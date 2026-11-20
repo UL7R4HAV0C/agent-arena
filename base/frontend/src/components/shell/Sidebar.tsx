@@ -111,7 +111,7 @@ export function Sidebar({ collapsed, narrow, drawer, onToggle, onClose, dotFor }
                 const Icon = n.icon;
                 return (
                   <li key={n.path}>
-                    <NavLink to={n.path} title={rail ? n.label : undefined} aria-label={rail ? n.label : undefined}
+                    <NavLink to={n.path} onClick={() => { if (narrow) onClose(); }} title={rail ? n.label : undefined} aria-label={rail ? n.label : undefined}
                       className={cn('relative flex items-center gap-3 whitespace-nowrap rounded-lg py-2 text-[13.5px] font-semibold text-ink-soft no-underline transition duration-150 ease-ease hover:bg-surface-2 hover:text-ink active:scale-[0.98] aria-[current]:bg-accent-tint aria-[current]:text-accent-ink', rail ? 'justify-center px-0' : 'px-2.5')}>
                       <Icon size={17} aria-hidden className="shrink-0" />
                       {!rail && <span>{n.label}</span>}
