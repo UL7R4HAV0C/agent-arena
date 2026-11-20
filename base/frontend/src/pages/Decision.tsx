@@ -14,7 +14,7 @@ export default function DecisionPage() {
   const r = useRun(runId);
   const d = r.pendingDecision;
   const history = decisionHistory(r.events);
-  const kicker = d ? <Chip tone="amber" dot live>Decision needed</Chip> : <Chip tone="neutral">Patch</Chip>;
+  const kicker = d ? <><Chip tone="blue" dot>Blue team</Chip><Chip tone="amber" dot live>Decision needed</Chip></> : <Chip tone="blue" dot>Blue team</Chip>;
 
   let body;
   if (loading || (runId && r.loading && !r.run)) body = <Card><Loading label="Loading the run" /></Card>;

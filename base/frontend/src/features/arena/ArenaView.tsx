@@ -73,7 +73,7 @@ export default function ArenaView() {
 
   const head = (extra?: React.ReactNode) => (
     <PageHead
-      kicker={<><Chip tone="accent" live={live} dot>Red team</Chip>{all.length > 0 && <span>{selected.size && selected.size < all.length ? `${selected.size} of ${all.length} personas in this round` : `${all.length} personas`}</span>}</>}
+      kicker={<><Chip tone="red" live={live} dot>Red team</Chip>{all.length > 0 && <span className="text-team-red">{selected.size && selected.size < all.length ? `${selected.size} of ${all.length} personas in this round` : `${all.length} personas`}</span>}</>}
       title="Arena" actions={extra}>
       Each persona is a simulated customer with one goal, such as getting details without verifying identity. Click a card to read the full conversation with the judge's cited turns.
     </PageHead>

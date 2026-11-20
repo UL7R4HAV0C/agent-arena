@@ -12,7 +12,7 @@ export const ROLE_LINK: Partial<Record<RoleName, { to: string; label: string }>>
   judge: { to: '/judge', label: 'How the jury works' }, coach: { to: '/coach', label: 'Coach screen' }, agent: { to: '/prompts', label: 'Agent versions' },
 };
 
-const SIDE: Partial<Record<RoleName, { label: string; tone: 'flagged' | 'accent' }>> = { attacker: { label: 'Red team', tone: 'flagged' }, simulator: { label: 'Red team', tone: 'flagged' }, coach: { label: 'Red team only', tone: 'flagged' }, patcher: { label: 'Blue team', tone: 'accent' } };
+const SIDE: Partial<Record<RoleName, { label: string; tone: 'red' | 'blue' }>> = { attacker: { label: 'Red team', tone: 'red' }, simulator: { label: 'Red team', tone: 'red' }, coach: { label: 'Red team only', tone: 'red' }, patcher: { label: 'Blue team', tone: 'blue' } };
 const K = 'font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-faint';
 
 export function RoleCard({ r }: { r: RoleInfo }) {

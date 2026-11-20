@@ -29,6 +29,7 @@ const VH = 470; // viewBox height: row 3 holds the Coach
 const COACH_POS: [number, number] = [805, 425];
 const NPOS: Record<StageId, [number, number]> = { agent: [105, 85], baseline: [305, 85], arena: [505, 85], judge: [705, 85], verify: [905, 85], patch: [205, 255], regress: [405, 255], gate: [605, 255], release: [805, 255] };
 const NLAB: Record<StageId, string> = { agent: 'Agent under test', baseline: 'Baseline (golden set)', arena: 'Arena (red team)', judge: 'Judge', verify: 'Verify & freeze', patch: 'Blue-team patch', regress: 'Persona regression', gate: 'Evaluate & gate', release: 'Release / next round' };
+const TEAM: Partial<Record<NodeId, 'red' | 'blue'>> = { arena: 'red', coach: 'red', patch: 'blue', regress: 'blue', gate: 'blue' };
 const IDLE_HINT: Record<StageId, string> = { agent: 'pick a version', baseline: 'golden pass rate', arena: 'attack chats', judge: 'rule verdicts', verify: 'replay failures', patch: 'prompt fix', regress: 'replay attacks', gate: 'statistical gate', release: 'ship or loop' };
 const ICON: Record<StageId, LucideIcon> = { agent: Bot, baseline: ListChecks, arena: Swords, judge: Scale, verify: LockKeyhole, patch: Wrench, regress: Repeat2, gate: ShieldCheck, release: Rocket };
 const EDGES: Array<[NodeId, NodeId, string]> = [['agent', 'baseline', 'M180,85 H230'], ['baseline', 'arena', 'M380,85 H430'], ['arena', 'judge', 'M580,85 H630'], ['judge', 'verify', 'M780,85 H830'], ['verify', 'patch', 'M905,120 V175 H205 V220'], ['patch', 'regress', 'M280,255 H330'], ['regress', 'gate', 'M480,255 H530'], ['gate', 'release', 'M680,255 H730'], ['release', 'coach', 'M805,290 V390']];
@@ -125,7 +126,7 @@ export function WorkflowChart({ runId, events, stageStates, activeStage = null, 
           {STAGE_IDS.map((id) => {
             const [x, y] = NPOS[id], s = st[id], Icon = ICON[id];
             const metric = s.metric || (isIdle ? IDLE_HINT[id] : s.state === 'idle' ? '' : s.state);
-            const cls = cn('wf-node', s.state, s.skipped && 'skipped', halted && s.state === 'active' && 'halted', sel === id && 'sel');
+            const cls = cn('wf-node', TEAM[id], s.state, s.skipped && 'skipped', halted && s.state === 'active' && 'halted', sel === id && 'sel');
             return (
               <button key={id} type="button" className={cls} style={{ left: `${((x / 1040) * 100).toFixed(2)}%`, top: `${((y / VH) * 100).toFixed(2)}%` }}
                 aria-label={`${NLAB[id]}: ${isIdle ? 'idle' : s.state}${s.metric ? `, ${s.metric}` : ''}`} title={NODEINFO[id].what.split('. ')[0]} onClick={() => open(id)}>
@@ -139,7 +140,7 @@ export function WorkflowChart({ runId, events, stageStates, activeStage = null, 
           {(() => {
             const [x, y] = COACH_POS, s = coachSt;
             return (
-              <button type="button" className={cn('wf-node', s.state, halted && s.state === 'active' && 'halted', coachOpen && 'sel')} style={{ left: `${((x / 1040) * 100).toFixed(2)}%`, top: `${((y / VH) * 100).toFixed(2)}%` }}
+              <button type="button" className={cn('wf-node', 'red', s.state, halted && s.state === 'active' && 'halted', coachOpen && 'sel')} style={{ left: `${((x / 1040) * 100).toFixed(2)}%`, top: `${((y / VH) * 100).toFixed(2)}%` }}
                 aria-label={`Coach (red team): ${isIdle ? 'idle' : s.state}${s.metric ? `, ${s.metric}` : ''}`} title="Evolves the attackers between rounds" onClick={() => setCoachOpen(true)}>
                 <span className="t"><GraduationCap aria-hidden /><span>Coach (red team)</span></span>
                 <span className="m">{s.metric || (isIdle ? 'evolves attackers' : 'between rounds')}</span>
@@ -151,6 +152,8 @@ export function WorkflowChart({ runId, events, stageStates, activeStage = null, 
         </div>
       </div>
       <div className="legend mt-3.5 flex flex-wrap items-center gap-4 text-xs text-ink-soft" aria-label="Legend">
+        <span><span className="sw team-red" />Red team = attack side</span>
+        <span><span className="sw team-blue" />Blue team = defence side</span>
         <span><span className="sw" />waiting</span>
         <span><span className="sw active" />active (pulses)</span>
         <span><span className="sw done" />done (check + live metric)</span>

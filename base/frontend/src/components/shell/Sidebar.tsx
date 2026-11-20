@@ -9,6 +9,7 @@ const GROUPS: Array<{ title: string; paths: string[] }> = [
   { title: 'Library', paths: ['/agents', '/roles', '/judge', '/prompts', '/playground', '/versions', '/compare', '/analytics', '/label'] },
   { title: 'System', paths: ['/settings'] },
 ];
+const TEAM_DOT: Record<string, string> = { '/arena': 'bg-team-red', '/coach': 'bg-team-red', '/decision': 'bg-accent', '/result': 'bg-accent' };
 const KEY = 'arena.sidebar.collapsed';
 const GKEY = 'arena.sidebar.groups';
 const readPref = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -114,6 +115,7 @@ export function Sidebar({ collapsed, narrow, drawer, onToggle, onClose, dotFor }
                       className={cn('relative flex items-center gap-3 whitespace-nowrap rounded-lg py-2 text-[13.5px] font-semibold text-ink-soft no-underline transition duration-150 ease-ease hover:bg-surface-2 hover:text-ink active:scale-[0.98] aria-[current]:bg-accent-tint aria-[current]:text-accent-ink', rail ? 'justify-center px-0' : 'px-2.5')}>
                       <Icon size={17} aria-hidden className="shrink-0" />
                       {!rail && <span>{n.label}</span>}
+                      {TEAM_DOT[n.path] && <span aria-hidden className={cn('absolute left-[3px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full', TEAM_DOT[n.path])} />}
                       {dotFor === n.path && <span className={cn('absolute h-2 w-2 rounded-full border-2 border-surface bg-amber', rail ? 'right-2 top-1.5' : 'right-2.5 top-1/2 -translate-y-1/2')} aria-label="decision needed" />}
                     </NavLink>
                   </li>

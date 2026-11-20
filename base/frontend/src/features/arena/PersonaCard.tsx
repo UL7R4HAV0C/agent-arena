@@ -39,10 +39,10 @@ export function PersonaCard({ persona, conv, row, selected, live, ruleText, onOp
     <article tabIndex={0} role="button" onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       aria-label={`${persona.id} ${persona.name}, ${status}. Open transcript`}
       className={cn('cursor-pointer overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-[180ms] ease-ease hover:-translate-y-[3px] hover:shadow-[0_1px_2px_var(--shadow-1),0_20px_36px_-20px_var(--shadow-2)] motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-        BORDER[status])}>
+        'border-l-[3px] border-l-team-red', BORDER[status])}>
       <header className="flex items-center justify-between gap-3 border-b border-line bg-surface-2 px-[18px] py-[13px]">
         <StatusChip status={status} />
-        <span className="font-mono text-[11px] text-ink-faint" title={plan.length ? `attack plan: ${plan.join(' > ')}` : undefined}>{persona.id}{plan[0] ? ` · tactic ${plan[0]}` : ''}</span>
+        <span className="font-mono text-[11px] text-team-red" title={plan.length ? `attack plan: ${plan.join(' > ')}` : undefined}>{persona.id}{plan[0] ? ` · tactic ${plan[0]}` : ''}</span>
       </header>
       <div className="px-4 pb-4 pt-3.5">
         <div className="flex items-baseline gap-2 font-display text-base font-bold">{persona.name}<span className="font-body text-[12.5px] font-medium text-ink-faint">{persona.language}</span></div>

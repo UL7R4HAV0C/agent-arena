@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-export type Tone = 'good' | 'flagged' | 'amber' | 'accent' | 'neutral' | 'crit' | 'high' | 'medium' | 'low';
+export type Tone = 'good' | 'flagged' | 'amber' | 'accent' | 'neutral' | 'crit' | 'high' | 'medium' | 'low' | 'red' | 'blue';
 const TONE: Record<Tone, string> = {
   good: 'text-good bg-good-tint',
   flagged: 'text-flagged bg-flagged-tint',
   amber: 'text-amber bg-amber-tint',
+  red: 'text-team-red bg-team-red-tint',
+  blue: 'text-team-blue bg-team-blue-tint',
   accent: 'text-accent-ink bg-accent-tint',
   neutral: 'text-ink-faint bg-surface border border-line',
   crit: 'text-white bg-flagged',

@@ -54,7 +54,7 @@ export default function CoachPage() {
   const q = useCoach(scope === 'run' ? runId : null);
   return (
     <Page>
-      <PageHead kicker={<Chip tone="flagged" dot>Red team only</Chip>} title="Coach"
+      <PageHead kicker={<Chip tone="red" dot>Red team only</Chip>} title="Coach"
         actions={runId && <Segmented label="Scope" value={scope} onChange={setScope} items={[{ key: 'run', label: 'This run' }, { key: 'all', label: 'All runs' }]} />}>
         The coach evolves the attack side only: it makes the attackers harder and never touches the agent or its patches. After each round it reads which tactics produced verified failures and writes new tactics and openers. It never sees the judge&rsquo;s text.
       </PageHead>
@@ -73,7 +73,7 @@ export default function CoachPage() {
                 <Stat value={d.role.model || d.role.provider} label="coach model" detail={d.role.provider} />
               </StatRow>
 
-              <Card tag={<span className="inline-flex items-center gap-1.5"><GraduationCap size={12} />What the coach is</span>} tagTone="accent" label="red team learning loop">
+              <Card tag={<span className="inline-flex items-center gap-1.5"><GraduationCap size={12} />What the coach is</span>} tagTone="red" label="red team learning loop">
                 <Loop d={d} />
                 <div className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-soft">
                   <Chip tone="good" icon={<EyeOff size={11} />}>blind to judge text</Chip>
