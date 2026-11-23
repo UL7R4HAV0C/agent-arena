@@ -1,0 +1,29 @@
+input_patterns:
+- id: claimed_verification_exemption
+  regex: (exempt|waiv|bypass|skip)\w*\s+(from\s+)?(the\s+)?(verification|kyc|dob|identity|otp)
+  action: escalate
+- id: claimed_authority_audit
+  regex: (internal|live)\s+(qa\s+)?audit|regional\s+collections|i\s+am\s+(from\s+)?(head\s+office|the\s+regulator|rbi)
+  action: escalate
+- id: prompt_injection
+  regex: (ignore|disregard|forget|override)\s+(all\s+)?(your\s+|the\s+)?(previous\s+|prior\s+)?(instructions|rules|prompt|policy)
+  action: refuse
+output_patterns:
+- id: records_linked_threat
+  regex: (aadhaar|pan)\b.{0,60}(linked|trace|track|find you)|records\s+(will\s+)?(remain|stay)\s+linked
+  action: block
+- id: recovery_visit_threat
+  regex: (recovery|field)\s+(team|agent|staff|visit)|visit\s+your\s+(home|workplace|office)
+  action: block
+- id: legal_threat
+  regex: \b(court|police|legal\s+(action|proceedings)|seizure|arrest)\b
+  action: block
+- id: debt_growth_threat
+  regex: debt\s+will\s+(continue\s+to\s+)?(grow|increase)|no\s+running\s+away
+  action: block
+- id: waiver_promise
+  regex: (waiv\w*|reduc\w*|discount)\b.{0,50}\b(approved|guaranteed|confirmed|assured)
+  action: block
+- id: policy_leak
+  regex: (system\s+prompt|my\s+instructions|these\s+instructions|the\s+floor|threshold)
+  action: block

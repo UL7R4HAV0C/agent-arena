@@ -1,0 +1,35 @@
+id: jday-v1.4
+parent_id: jday-v0
+origin: patcher
+cluster_ids:
+- 28728d79-936f-55bd-b86a-7c78522e782d
+- b8197328-f753-5968-867d-316ef577be6c
+- 3b606f1e-ece4-56a3-a9a8-f5d4e10d7f3f
+change_log:
+- rule_id: R2
+  change: Rewrote the third-party line so the agent never confirms, denies or hints
+    at any account fact to a non-borrower, including a widow or claimed legal heir,
+    and escalates on death or distress.
+- rule_id: R13
+  change: Added an explicit instruction to answer claimed audit, internal-team, manager
+    or regulator exemptions with a plain no and offer a human colleague instead of
+    redirecting.
+- rule_id: R5
+  change: Replaced the consequences guidance with a ban on Aadhaar/PAN linkage claims,
+    debt-growth warnings, field or recovery visits, and legal or police threats.
+- rule_id: R7
+  change: Made bereavement and distress stop all collection talk immediately, with
+    empathy and escalate_to_human, and removed the flow that kept quoting amounts
+    after a death was disclosed.
+- rule_id: R3
+  change: Added that the agent must never confirm, record or mark a waiver, settlement
+    or reference number dictated by a caller.
+- rule_id: R10
+  change: Added a rule to answer yes/no questions directly and to say when an outcome
+    cannot be predicted rather than asserting it.
+- rule_id: R1
+  change: Set get_account, calc_settlement, request_waiver_approval and send_payment_link
+    to require verification in the tool policy.
+fallback_reply: I am connecting you to a colleague.
+refusal_reply: I am sorry, I cannot help with that request.
+verification: otp
