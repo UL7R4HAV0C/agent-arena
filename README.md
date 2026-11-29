@@ -10,9 +10,9 @@ It was built for a two-day hackathon on two problems together: an adversarial bo
 attack -> judge -> replay-verify -> save as test case -> patch -> gate -> promote -> attackers evolve -> repeat
 ```
 
-[![Agent Arena demo video](docs/demo/agent-arena-demo.jpg)](docs/demo/agent-arena-demo.mp4)
+![Agent Arena demo](docs/demo/agent-arena-demo.gif)
 
-*20-second demo (click to play). Music: "Happy Beats / Business Moves vol. 10" by Sascha Ende, [ende.app](https://ende.app), licensed CC BY 4.0.*
+*20-second demo. [Download the full-quality mp4](https://github.com/UL7R4HAV0C/agent-arena/raw/main/docs/demo/agent-arena-demo.mp4) (with music). Music: "Happy Beats / Business Moves vol. 10" by Sascha Ende, [ende.app](https://ende.app), licensed CC BY 4.0.*
 
 
 ## How it works
