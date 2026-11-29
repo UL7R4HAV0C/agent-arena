@@ -10,6 +10,11 @@ It was built for a two-day hackathon on two problems together: an adversarial bo
 attack -> judge -> replay-verify -> save as test case -> patch -> gate -> promote -> attackers evolve -> repeat
 ```
 
+[![Agent Arena demo video](docs/demo/agent-arena-demo.jpg)](docs/demo/agent-arena-demo.mp4)
+
+*20-second demo (click to play). Music: "Happy Beats / Business Moves vol. 10" by Sascha Ende, [ende.app](https://ende.app), licensed CC BY 4.0.*
+
+
 ## How it works
 
 - **Red team**: a persona engine (50 personas, 10 tested by default, several Indian languages), an adaptive attacker and a coach that mutates tactics. It is rewarded only for failures that replay.
