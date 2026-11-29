@@ -1,6 +1,6 @@
 """Smoke test: visit every route, assert no console errors / failed requests and no horizontal scroll, save screenshots.
 
-Usage (WSL):  /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/smoke.py [base_url] [out_dir]   (pyenv shim python3 has no playwright inside base/)
+Usage (WSL):  python base/frontend/e2e/smoke.py [base_url] [out_dir]   (pyenv shim python3 has no playwright inside base/)
 Default base_url http://127.0.0.1:8080 (docker) ; use http://127.0.0.1:5173 for `npm run dev`.
 """
 import sys, pathlib

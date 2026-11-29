@@ -1,5 +1,5 @@
 """Team colours check: red team chips are crimson (not severity red), no console errors / horizontal scroll, screenshots.
-Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fv_teams.py [base_url] [out_dir]"""
+Usage: python base/frontend/e2e/fv_teams.py [base_url] [out_dir]"""
 import sys, pathlib
 from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080"

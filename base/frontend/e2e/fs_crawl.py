@@ -1,5 +1,5 @@
 """Crawl the real UI for the demo runs and record every /api GET it issues -> base/scripts/demo_urls.json.
-Writes are aborted (GET only). Usage (WSL): /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fs_crawl.py [base_url] [out.json]
+Writes are aborted (GET only). Usage (WSL): python base/frontend/e2e/fs_crawl.py [base_url] [out.json]
 Run it against the app WITHOUT demo mode, on a database that holds the demo runs (the export script reads demo_urls.json)."""
 import json, sys, pathlib
 from urllib.parse import urlparse, parse_qsl, urlencode

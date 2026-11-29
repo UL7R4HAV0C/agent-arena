@@ -1,5 +1,5 @@
 """F-X3: Replay mode. Plays REAL recorded runs back (no data is invented, nothing is POSTed, no LLM call is made).
-Usage: python fx3_replay.py [base_url] [--quick]   (python: /home/pv76/.pyenv/versions/3.11.9/bin/python)
+Usage: python fx3_replay.py [base_url] [--quick]   (python: python)
   --quick  skips the full demo-speed pass (about 80 s) and runs everything else at 60x.
 Checks: demo-speed timing + chart nodes light in order, seek screenshots (10/40/70/100 %) on Overview, Live and Arena,
 arena bubbles appear progressively, decision card auto-resolves, no non-GET /api request, no console errors, no horizontal

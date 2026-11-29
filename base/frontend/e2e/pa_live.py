@@ -1,5 +1,5 @@
 """P-A check: Overview + Live run with mocked /api/runs* payloads (per docs/frontend/CONTRACT.md).
-Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/pa_live.py [base_url] [out_dir]
+Usage: python base/frontend/e2e/pa_live.py [base_url] [out_dir]
 Mocks live only here; the app never contains dummy data."""
 import sys, json, pathlib, re
 from datetime import datetime, timedelta, timezone

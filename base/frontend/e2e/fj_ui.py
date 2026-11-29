@@ -1,5 +1,5 @@
 """F-J: command palette, shortcuts help, notifications (mocked run transitions). Fails on any console error / CSP violation.
-Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fj_ui.py [base_url] [out_dir]"""
+Usage: python base/frontend/e2e/fj_ui.py [base_url] [out_dir]"""
 import sys, pathlib, json
 from playwright.sync_api import sync_playwright
 

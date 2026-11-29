@@ -50,7 +50,7 @@ WSL: npm run dev
 ```
 
 Serves http://127.0.0.1:5173; the vite proxy in `vite.config.ts` maps `/api` to `127.0.0.1:8000` and strips the prefix,
-like nginx. Caveat: with the repo on `/mnt/c` the file watcher inside WSL often misses edits (no hot reload). Either
+like nginx. Caveat: with the repo on a Windows drive mounted into WSL the file watcher inside WSL often misses edits (no hot reload). Either
 run dev from the Windows side (PowerShell or Git Bash in VS Code) or rebuild the container. Other scripts:
 `npm run build` (typecheck + build), `npm run typecheck`, `npm run lint`.
 
@@ -88,7 +88,7 @@ Details, event payloads and error codes: `docs/frontend/CONTRACT.md`.
 
 - **Restart BOTH `agents` and `arena` after changing arena settings** (`config.py`, `.env`). The agents service has
   its own rate-limit settings (`ARENA_LLM_RPM`), and the source tree is bind-mounted but NOT hot-reloaded. A stale
-  agents container once capped a gate at 60 calls/min (see `internal notes`).
+  agents container once capped a gate at 60 calls/min.
   `WSL: docker compose restart agents arena` (from `base/`).
 - **One run at a time.** A second start returns 409 RUN_ACTIVE. After an arena restart, a run left `running` becomes
   `interrupted`.
@@ -105,7 +105,7 @@ Details, event payloads and error codes: `docs/frontend/CONTRACT.md`.
 
 ## e2e scripts (`base/frontend/e2e/`, Playwright)
 
-Use `/home/pv76/.pyenv/versions/3.11.9/bin/python` (it has playwright). Most take `[base_url]` (default differs per
+Use `python` (it has playwright). Most take `[base_url]` (default differs per
 script: 8080 or 5173; pass it explicitly). Screenshots go to `/tmp` or the session scratchpad.
 
 | Script | What it does | Spends credits |
@@ -146,7 +146,7 @@ recorded real run (the 10-persona run `56eb03b3...` plus the human-in-the-loop r
 Re-export the bundle (needs the real runs in a running stack; GET requests only):
 
 ```
-WSL: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fs_crawl.py      # records every /api GET the UI issues -> base/scripts/demo_urls.json
+WSL: python base/frontend/e2e/fs_crawl.py      # records every /api GET the UI issues -> base/scripts/demo_urls.json
 WSL: python3 base/scripts/export_demo_bundle.py [--run <uuid> ...] [--api http://127.0.0.1:8080/api]
 ```
 

@@ -1,6 +1,6 @@
 # Agent Arena frontend + runs API contract (captain's spec, 2026-11-19)
 
-Source facts: internal notes (endpoint map, gaps). Design: (original design prototype) (editorial design tokens, copy its look). NO dummy data in the product: every number comes from the API; where the API has nothing yet the UI shows an honest empty state.
+Source facts: the endpoint map and known gaps. Design: (original design prototype) (editorial design tokens, copy its look). NO dummy data in the product: every number comes from the API; where the API has nothing yet the UI shows an honest empty state.
 
 ## Decisions (captain, user asleep)
 1. Human decision pause is AFTER `/patch` and BEFORE persona regression/eval (diff is cheap to show, no eval spend on a patch the human edits). Actions: `go` (recommendation), `edit` (user submits edited system_prompt -> new version, then continue), `reject` (discard patch, try next attempt / end round).

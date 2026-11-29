@@ -1,5 +1,5 @@
 """F-U2: Coach = red team only copy, Coach node in the workflow chart, Playground 'Breach to fix' (mocked endpoints), shared VersionPicker.
-Usage: python fu2_coach_breach_picker.py [base_url]   (python: /home/pv76/.pyenv/versions/3.11.9/bin/python)"""
+Usage: python fu2_coach_breach_picker.py [base_url]   (python: python)"""
 import sys, json, pathlib
 from playwright.sync_api import sync_playwright
 

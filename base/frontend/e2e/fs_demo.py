@@ -1,7 +1,7 @@
 """Demo mode on an EMPTY backend: every /api/** request is answered 404 (and counted, demo mode must send none).
 Flow: empty-state card -> 'Watch the demo run' -> walk every page at 1280 and 1920 (console errors, horizontal scroll,
 'not in the recording' / error states, read-only writes) -> exit demo.
-Usage (WSL): /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fs_demo.py [base_url] [out_dir]"""
+Usage (WSL): python base/frontend/e2e/fs_demo.py [base_url] [out_dir]"""
 import sys, pathlib
 from playwright.sync_api import sync_playwright
 

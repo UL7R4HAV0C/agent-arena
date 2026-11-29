@@ -1,5 +1,5 @@
 """F-J: Analytics page on real data, plus mocked empty and error states. No console errors, no h-scroll at 1280/1024.
-Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/fj_analytics.py [base_url] [out_dir]"""
+Usage: python base/frontend/e2e/fj_analytics.py [base_url] [out_dir]"""
 import sys, pathlib
 from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080"

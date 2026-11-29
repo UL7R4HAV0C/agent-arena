@@ -55,7 +55,7 @@ Say: "The attacker adapts turn by turn. The judge cites the exact turn that brok
 URL: http://127.0.0.1:8080/#/findings?run=56eb03b3-2889-4ca5-9aa1-3b868c78e58d
 Say: "A failure only counts if it replays: the attacker's script is frozen and run again (2 of 3 must reproduce).
 Similar failures are clustered so one bug counts once. These become regression tests."
-Mention: baseline on bb-v0 was 0 of 30 golden conversations passing (`internal notes`): real, not a bug.
+Mention: baseline on bb-v0 was 0 of 30 golden conversations passing: real, not a bug.
 
 ## 4. Human decision on the patch (runs B and C, 2 min)
 
@@ -108,7 +108,7 @@ Limited, said plainly:
 Only if the API is healthy and caps allow. Keep it small; talk over the wait; fall back to replay at any point.
 URL: http://127.0.0.1:8080/#/new . Settings: start version bb-v0, personas P06 and P09, rounds 1, attempts 1,
 parallel 10, suite live-lite, auto-accept OFF, skip baseline ON (run C, 7 calls) or OFF (run B, 33 calls).
-Measured durations (runs B and C events; gate numbers after the Nov 20 speed fix, `internal notes`):
+Measured durations (runs B and C events; gate numbers after the Nov 20 speed fix):
 
 | Stage | Duration |
 |---|---|
@@ -148,4 +148,4 @@ decision appears. Never start two runs (409). If something stalls: Live run page
 - [ ] The three replay links above load and play (open each once).
 - [ ] After any config or settings change: `docker compose restart agents arena`.
 - [ ] Rebuild UI after code changes: `docker compose up -d --build frontend` (use `DOCKER_CONFIG` with an empty `{}` config.json if the credential helper fails; see `docs/frontend/README.md`).
-- [ ] Browser: 1280 px wide window, zoom 100%, one tab, console closed. Optional smoke: `/home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/smoke.py http://127.0.0.1:8080`.
+- [ ] Browser: 1280 px wide window, zoom 100%, one tab, console closed. Optional smoke: `python base/frontend/e2e/smoke.py http://127.0.0.1:8080`.

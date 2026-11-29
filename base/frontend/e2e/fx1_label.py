@@ -1,6 +1,6 @@
 """F-X1: Label page. GETs hit the real API except /labels/queue and /labels/progress, which are fed from a REAL conversation
 (the real labels tables are empty, nothing is assigned). Every POST is mocked, so no real label/assignment/calibration is written.
-Usage: python fx1_label.py [base_url]   (python: /home/pv76/.pyenv/versions/3.11.9/bin/python)"""
+Usage: python fx1_label.py [base_url]   (python: python)"""
 import sys, json, pathlib, urllib.request
 from playwright.sync_api import sync_playwright
 

@@ -1,7 +1,7 @@
 """V-2: sign-off flow end to end with the API mocked via page.route (no LLM, no real writes).
 Scenarios: (1) four checks fail -> sign-off locked + plain explanation; (2) all four automated checks ok -> name field, button enabled only
 with a name, POST signoff, success state, release summary (version, prompt hash, rounds, failure-rate trend, calls, markdown); (3) signoff 409 -> error banner.
-Usage: /home/pv76/.pyenv/versions/3.11.9/bin/python base/frontend/e2e/v2_signoff.py [base_url]"""
+Usage: python base/frontend/e2e/v2_signoff.py [base_url]"""
 import copy, json, pathlib, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(pathlib.Path(__file__).parent))

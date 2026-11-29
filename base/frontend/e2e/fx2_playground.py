@@ -1,5 +1,5 @@
 """F-X2: Playground. Mocked chats via page.route, then exactly 2 real exchanges (compare bb-v0 vs bb-v1.9, then one preset on A).
-Usage: python fx2_playground.py [base_url] [--no-real]   (python: /home/pv76/.pyenv/versions/3.11.9/bin/python)"""
+Usage: python fx2_playground.py [base_url] [--no-real]   (python: python)"""
 import sys, json, pathlib
 from playwright.sync_api import sync_playwright
 

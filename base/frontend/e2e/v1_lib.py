@@ -1,5 +1,5 @@
 """V-1 shared helpers: browser watchers (console errors, failed /api requests, horizontal scroll), screenshots, API ground truth.
-Python: /home/pv76/.pyenv/versions/3.11.9/bin/python  (playwright installed there)."""
+Python: python  (playwright installed there)."""
 import json, pathlib, time, urllib.request, urllib.error
 
 BASE = "http://127.0.0.1:8080"

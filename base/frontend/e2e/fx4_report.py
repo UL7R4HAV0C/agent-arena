@@ -1,5 +1,5 @@
 """F-X4: Report page. One printable report per run, all from real API data. GET only, no LLM call, no run started.
-Usage: python fx4_report.py [base_url] [--runs id,id]   (python: /home/pv76/.pyenv/versions/3.11.9/bin/python)
+Usage: python fx4_report.py [base_url] [--runs id,id]   (python: python)
 Checks per run: sections render, screen + print screenshots, PDF, markdown download matches the API numbers, copy summary,
 no console errors, no horizontal scroll (1280/1024), only GET /api requests. Plus nav entry, Result/Overview links, selector."""
 import json, pathlib, re, subprocess, sys, urllib.request
